@@ -59,8 +59,11 @@ printf '%s\n' "$SSH_EXPECTED_FINGERPRINT" \
 : > "$ACTUAL_PATH"
 : > "$KNOWN_HOSTS_PATH"
 while IFS= read -r scanned_key; do
+    # Skip blank lines and comments (newer ssh-keyscan builds print banner lines).
+    [[ -z "${scanned_key//[[:space:]]/}" || "$scanned_key" == \#* ]] && continue
     printf '%s\n' "$scanned_key" > "$SINGLE_KEY_PATH"
-    fingerprint="$(ssh-keygen -lf "$SINGLE_KEY_PATH" -E sha256 | awk '{print $2}')"
+    fingerprint="$(ssh-keygen -lf "$SINGLE_KEY_PATH" -E sha256 2>/dev/null | awk '{print $2}')" || continue
+    [[ -n "$fingerprint" ]] || continue
     printf '%s\n' "$fingerprint" >> "$ACTUAL_PATH"
 
     if grep -Fqx "$fingerprint" "$EXPECTED_PATH"; then
