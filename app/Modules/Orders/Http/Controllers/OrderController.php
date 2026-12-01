@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
+use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Http\Requests\StoreOrderRequest;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
@@ -15,6 +16,7 @@ use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
+use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
@@ -49,6 +51,7 @@ class OrderController extends Controller
      * @bodyParam city string required Ciudad. Example: Bogota
      * @bodyParam department string required Departamento configurado. Example: Cundinamarca
      * @bodyParam notes string Notas del pedido. Example: Entregar en recepcion
+     * @bodyParam idempotency_key string Clave UUID unica por envio de checkout (tambien header Idempotency-Key). Reintentos con la misma clave devuelven el pedido original. Example: 0b9f0c8e-3c1a-4f7e-9a51-2d0f6c4b7e11
      *
      * @response 302 {"redirect":"orders.submitted|empresa.orders.show|cart.index"}
      * @response 403 {"message":"Rol sin permisos para crear pedidos"}
@@ -66,6 +69,20 @@ class OrderController extends Controller
         if ($user && ! $user->canCreateOrders()) {
             return redirect()->route('empresa.dashboard')
                 ->withErrors('Tu rol de empresa no permite crear pedidos.');
+        }
+
+        $idempotencyKey = $request->validated('idempotency_key');
+
+        // A retry of an already processed submission must answer with the original
+        // order even though the cart was cleared by the first request.
+        try {
+            $existing = $createOrderAction->findSubmittedOrder($user, $idempotencyKey);
+        } catch (DomainException $exception) {
+            return redirect()->route('checkout.show')->withErrors($exception->getMessage());
+        }
+
+        if ($existing !== null) {
+            return $this->redirectToSubmittedOrder($existing);
         }
 
         $requiresApproval = $user !== null && $user->orderRequiresApproval();
@@ -88,6 +105,10 @@ class OrderController extends Controller
 
         try {
             $order = $createOrderAction->execute($request->user(), $data);
+        } catch (DuplicateOrderSubmissionException $duplicate) {
+            // Lost the race against a concurrent request with the same key: the
+            // winner clears the cart and issues the upload token; do not repeat it.
+            return $this->redirectToSubmittedOrder($duplicate->order);
         } catch (DomainException $exception) {
             return back()->withErrors($exception->getMessage())->withInput();
         }
@@ -344,6 +365,28 @@ class OrderController extends Controller
         }
 
         abort(403);
+    }
+
+    /**
+     * Response for a repeated submission: same destination as the original one,
+     * without clearing the cart again or issuing another upload token.
+     */
+    private function redirectToSubmittedOrder(Order $order): RedirectResponse
+    {
+        if ($order->user_id === null) {
+            // The concurrent original request may save the session after this one.
+            $this->rememberGuestOrder($order);
+        }
+
+        if ($order->status === OrderStatus::PendingApproval) {
+            return redirect()
+                ->route('empresa.orders.show', $order)
+                ->with('status', 'Esta solicitud ya había sido enviada. Queda pendiente de aprobación por el administrador de tu empresa.');
+        }
+
+        return redirect()
+            ->route('orders.submitted', ['order' => $order])
+            ->with('status', 'Este pedido ya había sido registrado. No se creó un pedido duplicado.');
     }
 
     private function rememberGuestOrder(Order $order): void

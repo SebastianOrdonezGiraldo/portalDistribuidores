@@ -6,10 +6,13 @@ use App\Models\User;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Orders\DTOs\CreateOrderData;
+use App\Modules\Orders\DTOs\TierAdvisorData;
 use App\Modules\Orders\Events\OrderPlaced;
+use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
+use App\Modules\Orders\Pricing\OrderPricingResult;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
 use App\Modules\Orders\Pricing\TierPrice;
 use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
@@ -18,9 +21,11 @@ use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Support\OrderLineVat;
+use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,6 +38,11 @@ use Illuminate\Support\Str;
  * (including tier pricing and commercial rule decisions), assigns the final OC
  * number, creates local HOLDs for submitted orders and dispatches OrderPlaced only
  * when no internal approval is pending.
+ *
+ * Idempotency: when CreateOrderData carries an idempotency key, the key is
+ * written on the order row (UNIQUE index). A repeated or concurrent submission
+ * with the same key never creates a second order nor second HOLDs; it raises
+ * DuplicateOrderSubmissionException with the original order instead.
  */
 class CreateOrderAction
 {
@@ -51,9 +61,12 @@ class CreateOrderAction
      * Persist an order and its items from normalized checkout data.
      *
      * @throws DomainException when the cart cannot become a valid order
+     * @throws DuplicateOrderSubmissionException when the idempotency key was already used by this owner
      */
     public function execute(?User $user, CreateOrderData $data): Order
     {
+        $this->guardAgainstReplay($user, $data->idempotencyKey);
+
         $productIds = collect($data->items)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->all();
         $variantIds = collect($data->items)
             ->pluck('variant_id')
@@ -113,7 +126,75 @@ class CreateOrderAction
             throw new DomainException('Selecciona un método de pago para continuar.');
         }
 
-        $order = DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor) {
+        try {
+            $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor);
+        } catch (UniqueConstraintViolationException $exception) {
+            // Concurrent submission with the same key: PostgreSQL makes the loser
+            // wait on the UNIQUE index until the winner commits, then fails here.
+            // Its whole transaction (items + HOLDs) was rolled back.
+            if ($data->idempotencyKey !== null) {
+                $this->guardAgainstReplay($user, $data->idempotencyKey);
+            }
+
+            throw $exception;
+        }
+
+        $this->orderStatusTransitionService->recordInitialStatus(
+            $order,
+            $user,
+            'Estado inicial registrado al crear la cotización.'
+        );
+
+        if (! $data->requiresApproval) {
+            event(new OrderPlaced($order));
+        }
+
+        return $order;
+    }
+
+    /**
+     * Find the order already created for this submission key, scoped to its owner.
+     *
+     * @throws DomainException when the key belongs to an order of another owner
+     */
+    public function findSubmittedOrder(?User $user, ?string $idempotencyKey): ?Order
+    {
+        if ($idempotencyKey === null || $idempotencyKey === '') {
+            return null;
+        }
+
+        $order = Order::query()->where('idempotency_key', $idempotencyKey)->first();
+
+        if ($order === null) {
+            return null;
+        }
+
+        $ownerId = $order->user_id !== null ? (int) $order->user_id : null;
+
+        if ($ownerId !== ($user?->id !== null ? (int) $user->id : null)) {
+            throw new DomainException('No fue posible confirmar este envío. Recarga el checkout e intenta de nuevo.');
+        }
+
+        return $order;
+    }
+
+    private function guardAgainstReplay(?User $user, ?string $idempotencyKey): void
+    {
+        $existing = $this->findSubmittedOrder($user, $idempotencyKey);
+
+        if ($existing !== null) {
+            throw new DuplicateOrderSubmissionException($existing);
+        }
+    }
+
+    private function persistOrder(
+        ?User $user,
+        CreateOrderData $data,
+        OrderPricingResult $pricing,
+        DistributorTier $pricingTier,
+        ?TierAdvisorData $advisor,
+    ): Order {
+        return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor) {
             $status = $data->requiresApproval
                 ? OrderStatus::PendingApproval
                 : OrderStatus::Submitted;
@@ -128,6 +209,9 @@ class CreateOrderAction
                 'distributor_id' => $user?->distributor_id,
                 'user_id' => $user?->id,
                 'oc_number' => Order::OC_PREFIX.'TMP-'.Str::upper(Str::random(8)),
+                // First write of the transaction: a concurrent duplicate blocks here,
+                // before any item or HOLD is written.
+                'idempotency_key' => $data->idempotencyKey,
                 'contact_name' => $data->contactName,
                 'contact_email' => $data->contactEmail,
                 'phone' => $data->phone,
@@ -169,18 +253,6 @@ class CreateOrderAction
 
             return $order->refresh();
         });
-
-        $this->orderStatusTransitionService->recordInitialStatus(
-            $order,
-            $user,
-            'Estado inicial registrado al crear la cotización.'
-        );
-
-        if (! $data->requiresApproval) {
-            event(new OrderPlaced($order));
-        }
-
-        return $order;
     }
 
     /**

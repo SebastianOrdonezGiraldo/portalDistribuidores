@@ -15,6 +15,11 @@ class StoreOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        // API clients (future mobile app) may send the key as a header.
+        if (! $this->filled('idempotency_key') && $this->hasHeader('Idempotency-Key')) {
+            $this->merge(['idempotency_key' => (string) $this->header('Idempotency-Key')]);
+        }
+
         if (! $this->filled('checkout_intent')) {
             $this->merge(['checkout_intent' => 'quote']);
         }
@@ -35,6 +40,8 @@ class StoreOrderRequest extends FormRequest
             'city' => ['required', 'string', 'max:120'],
             'department' => ['required', 'string', 'max:120', Rule::in($departments)],
             'notes' => ['nullable', 'string', 'max:1000'],
+            // Nullable: checkout pages rendered by the previous release do not send it.
+            'idempotency_key' => ['nullable', 'string', 'uuid'],
             'checkout_intent' => ['required', 'string', Rule::in(['quote', 'pay'])],
             'payment_method' => [
                 Rule::requiredIf(fn () => $intent === 'pay'),
@@ -85,6 +92,10 @@ class StoreOrderRequest extends FormRequest
             'notes' => [
                 'description' => 'Notas opcionales para el pedido.',
                 'example' => 'Entregar en horario de oficina.',
+            ],
+            'idempotency_key' => [
+                'description' => 'UUID unico por envio de checkout; tambien se acepta el header Idempotency-Key. Un reintento con la misma clave devuelve el pedido original.',
+                'example' => '0b9f0c8e-3c1a-4f7e-9a51-2d0f6c4b7e11',
             ],
             'checkout_intent' => [
                 'description' => 'quote = solo cotizar; pay = pagar ahora.',

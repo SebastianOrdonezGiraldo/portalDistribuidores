@@ -59,6 +59,7 @@ class Order extends Model
         'distributor_id',
         'user_id',
         'oc_number',
+        'idempotency_key',
         'contact_name',
         'contact_email',
         'company_name',
