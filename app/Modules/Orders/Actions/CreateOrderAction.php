@@ -64,9 +64,9 @@ class CreateOrderAction
     /**
      * Persist an order and its items from normalized checkout data.
      *
-     * @throws DomainException when the cart cannot become a valid order
      * @param  Closure|null  $withinTransaction  runs last, inside the order transaction (receives the Order)
      *
+     * @throws DomainException when the cart cannot become a valid order
      * @throws DuplicateOrderSubmissionException when the idempotency key was already used by this owner
      */
     public function execute(?User $user, CreateOrderData $data, ?Closure $withinTransaction = null): Order
