@@ -9,7 +9,7 @@ estados, inventario asociado, PDF de cotizacion y notificaciones por correo.
 
 - Mantener el carrito en sesion.
 - Crear pedidos desde checkout con snapshots de producto/variante.
-- Un carrito = un pedido: `CartService::checkoutKey()` (`cart-{id}` del carrito en BD o `guest-{token}` de sesion) viaja oculto en el checkout y se guarda en `orders.idempotency_key` (UNIQUE). El carrito en BD se elimina dentro de la transaccion del pedido; `POST /orders` se serializa por sesion (`Route::block`). Un reintento o una segunda pestana devuelve el pedido original solo si quien pregunta ya tiene acceso a el.
+- Un carrito = un pedido: `CartService::checkoutKey()` (`cart-{id}` del carrito en BD o `guest-{token}` de sesion; el token lo crea `add()`, nunca un GET) viaja oculto en el checkout y se guarda en `orders.idempotency_key` (UNIQUE). El carrito en BD se bloquea, verifica y elimina al inicio de la transaccion del pedido (orden carts -> products); una copia de sesion cuyo token ya tiene pedido se descarta. `POST /orders` y las mutaciones del carrito se serializan por sesion (`Route::block`). `orders:assert-checkout-infrastructure` valida en el deploy la cola/cache cargadas.
 - Validar y aplicar transiciones de estado.
 - Crear, ajustar y liberar HOLDs locales sin mutar el stock base sincronizado.
 - Generar PDFs privados de cotizacion.

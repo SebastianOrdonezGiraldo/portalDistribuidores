@@ -123,10 +123,11 @@ class OrderController extends Controller
             'guest_session_hash' => $cartService->guestSessionHash(),
         ]));
 
-        // The exact database cart read above is locked, re-checked and deleted inside
-        // the order transaction: a concurrent request either sees that cart or sees
-        // the committed order, and a cart changed meanwhile aborts the order. Never
-        // cleared again after the commit (another device may already own a new cart).
+        // The exact database cart read above is locked (first, before inventory rows),
+        // re-checked and deleted inside the order transaction: a concurrent request
+        // either sees that cart or the committed order, and a cart changed meanwhile
+        // aborts the order. Never cleared again after the commit (another device may
+        // already own a new cart).
         $consumeCart = $cartService->isPersistent()
             ? fn () => $cartService->consumeCheckedOutCart()
             : null;
@@ -394,10 +395,15 @@ class OrderController extends Controller
         }
 
         // Guest orders also carry the hash of the session that placed them, so the
-        // same browser keeps access even if its session payload was lost/overwritten.
+        // same browser keeps access if its session payload was lost/overwritten. The
+        // link is only honoured within one session lifetime from the order: an
+        // expired or abandoned session id cannot recover the order later. Logging
+        // in/out rotates the id, which revokes it.
         return $user === null
             && $order->user_id === null
             && is_string($order->guest_session_hash)
+            && $order->created_at !== null
+            && $order->created_at->greaterThan(now()->subMinutes((int) config('session.lifetime', 120)))
             && hash_equals($order->guest_session_hash, hash('sha256', session()->getId()));
     }
 

@@ -4,8 +4,10 @@ namespace App\Modules\Orders\Services\Cart;
 
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Orders\Exceptions\CheckoutCartGoneException;
 use App\Modules\Orders\Models\Cart;
 use App\Modules\Orders\Models\CartItem;
+use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingLine;
 use App\Modules\Orders\Pricing\OrderPricingResult;
@@ -65,6 +67,7 @@ class CartService
         }
 
         $items = $this->rawItems();
+        $hadLines = $items !== [];
         $lineKey = $this->buildLineKey($product->id, $variant?->id);
 
         if (! isset($items[$lineKey])) {
@@ -89,9 +92,14 @@ class CartService
         Session::put(self::SESSION_KEY, $items);
 
         // Created by a mutation, never by a GET: concurrent checkout renders of the
-        // same session must all read the same token.
+        // same session must all read the same token. A tokenless cart that already
+        // had lines (filled before tokens existed) keeps its session-derived key, so
+        // a write racing with its checkout cannot relabel those lines with a new key.
         if (! is_string(Session::get(self::GUEST_CART_TOKEN_SESSION_KEY))) {
-            Session::put(self::GUEST_CART_TOKEN_SESSION_KEY, (string) Str::uuid());
+            Session::put(
+                self::GUEST_CART_TOKEN_SESSION_KEY,
+                $hadLines ? $this->legacyGuestToken() : (string) Str::uuid(),
+            );
         }
 
         $this->forgetResolved();
@@ -281,22 +289,17 @@ class CartService
             return $this->resolvedCartId !== null ? 'cart-'.$this->resolvedCartId : null;
         }
 
-        $token = Session::get(self::GUEST_CART_TOKEN_SESSION_KEY);
-
-        if (is_string($token) && $token !== '') {
-            return 'guest-'.$token;
-        }
-
-        // Session carts filled before tokens existed: derive a stable key from the
-        // session id instead of writing a token during a read.
-        return 'guest-s'.substr(hash('sha256', Session::getId()), 0, 40);
+        return $this->guestKey();
     }
 
     /**
      * Consume the exact database cart that checkout read, under the same row lock
-     * that every cart mutation takes. Must run inside the order transaction.
+     * that every cart mutation takes. Must run inside the order transaction and
+     * BEFORE inventory rows are locked: carts → products is the lock order of
+     * every cart mutation too (cart row FOR UPDATE, then FK KEY SHARE on products).
      *
-     * @throws DomainException when that cart no longer exists or its lines changed
+     * @throws CheckoutCartGoneException when that cart no longer exists
+     * @throws DomainException when its lines changed since the snapshot
      */
     public function consumeCheckedOutCart(): void
     {
@@ -305,7 +308,11 @@ class CartService
             ? Cart::query()->whereKey($this->resolvedCartId)->where('user_id', $user->id)->lockForUpdate()->first()
             : null;
 
-        if ($cart === null || $this->rawFingerprint($this->rawItemsForCart($cart)) !== $this->resolvedRawFingerprint) {
+        if ($cart === null) {
+            throw new CheckoutCartGoneException;
+        }
+
+        if ($this->rawFingerprint($this->rawItemsForCart($cart)) !== $this->resolvedRawFingerprint) {
             throw new DomainException('Tu carrito cambió mientras se confirmaba el pedido. Revisa el checkout e intenta de nuevo.');
         }
 
@@ -328,13 +335,14 @@ class CartService
      */
     public function fingerprint(): string
     {
-        $lines = $this->items()
-            ->map(fn (array $line): string => $line['product']->id.':'.($line['variant']?->id ?? '-').':'.(int) $line['qty'].':'.$line['unit_label'])
-            ->sort()
-            ->values()
-            ->all();
-
-        return hash('sha256', implode('|', $lines));
+        return $this->hashLines($this->items()
+            ->map(fn (array $line): array => [
+                (int) $line['product']->id,
+                $line['variant']?->id !== null ? (int) $line['variant']->id : null,
+                (int) $line['qty'],
+                (string) $line['unit_label'],
+            ])
+            ->all());
     }
 
     /**
@@ -540,7 +548,7 @@ class CartService
             $raw = $cart ? $this->rawItemsForCart($cart) : [];
             $this->resolvedCartId = $cart?->id;
         } else {
-            $raw = Session::get(self::SESSION_KEY, []);
+            $raw = $this->guestRawItems();
             $this->resolvedCartId = null;
         }
 
@@ -554,13 +562,71 @@ class CartService
      */
     private function rawFingerprint(array $raw): string
     {
-        $lines = collect($raw)
-            ->map(fn (array $item): string => (int) $item['product_id'].':'.($item['variant_id'] ?? '-').':'.(int) $item['qty'].':'.($item['unit_label'] ?? ''))
-            ->sort()
-            ->values()
-            ->all();
+        return $this->hashLines(collect($raw)
+            ->map(fn (array $item): array => [
+                (int) $item['product_id'],
+                isset($item['variant_id']) ? (int) $item['variant_id'] : null,
+                (int) $item['qty'],
+                (string) ($item['unit_label'] ?? ''),
+            ])
+            ->all());
+    }
 
-        return hash('sha256', implode('|', $lines));
+    /**
+     * Unambiguous hash of cart lines: structured JSON (no separator that a
+     * user-controlled unit_label could forge), order-independent.
+     *
+     * @param  array<int|string, array{0:int, 1:int|null, 2:int, 3:string}>  $lines
+     */
+    private function hashLines(array $lines): string
+    {
+        $lines = array_values($lines);
+        usort($lines, fn (array $a, array $b): int => [$a[0], $a[1] ?? 0, $a[3], $a[2]] <=> [$b[0], $b[1] ?? 0, $b[3], $b[2]]);
+
+        return hash('sha256', (string) json_encode($lines, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    private function guestKey(): string
+    {
+        $token = Session::get(self::GUEST_CART_TOKEN_SESSION_KEY);
+
+        return 'guest-'.(is_string($token) && $token !== '' ? $token : $this->legacyGuestToken());
+    }
+
+    /**
+     * Stable token for session carts filled before tokens existed, derived from
+     * the session id so that reading it never writes the session.
+     */
+    private function legacyGuestToken(): string
+    {
+        return 's'.substr(hash('sha256', Session::getId()), 0, 40);
+    }
+
+    /**
+     * Session cart lines, dropping a copy that was already turned into an order.
+     *
+     * A late session write (a slow concurrent request that loaded the session
+     * before checkout) can restore lines whose key is already on an order. Those
+     * lines are discarded instead of being ordered again or replaying that order.
+     *
+     * @return array<string, array{product_id:int, variant_id:int|null, qty:int, unit_label:string}>
+     */
+    private function guestRawItems(): array
+    {
+        $raw = Session::get(self::SESSION_KEY, []);
+
+        if (! is_array($raw) || $raw === []) {
+            return [];
+        }
+
+        if (Order::query()->where('idempotency_key', $this->guestKey())->exists()) {
+            Session::forget(self::SESSION_KEY);
+            Session::forget(self::GUEST_CART_TOKEN_SESSION_KEY);
+
+            return [];
+        }
+
+        return $raw;
     }
 
     public function count(): int
@@ -596,7 +662,7 @@ class CartService
             return $cart ? $this->rawItemsForCart($cart) : [];
         }
 
-        return Session::get(self::SESSION_KEY, []);
+        return $this->guestRawItems();
     }
 
     /**

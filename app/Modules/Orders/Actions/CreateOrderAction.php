@@ -8,6 +8,7 @@ use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Orders\DTOs\CreateOrderData;
 use App\Modules\Orders\DTOs\TierAdvisorData;
 use App\Modules\Orders\Events\OrderPlaced;
+use App\Modules\Orders\Exceptions\CheckoutCartGoneException;
 use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
@@ -45,8 +46,8 @@ use Illuminate\Support\Str;
  * written on the order row (UNIQUE index). A repeated or concurrent submission
  * with the same key never creates a second order nor second HOLDs; it raises
  * DuplicateOrderSubmissionException with the original order instead.
- * $withinTransaction lets the caller consume its source (the cart) atomically
- * with the order.
+ * $withinTransaction lets the caller lock and consume its source (the cart)
+ * atomically with the order, before inventory rows are locked.
  */
 class CreateOrderAction
 {
@@ -64,7 +65,7 @@ class CreateOrderAction
     /**
      * Persist an order and its items from normalized checkout data.
      *
-     * @param  Closure|null  $withinTransaction  runs last, inside the order transaction (receives the Order)
+     * @param  Closure|null  $withinTransaction  runs first inside the order transaction (lock and consume the cart)
      *
      * @throws DomainException when the cart cannot become a valid order
      * @throws DuplicateOrderSubmissionException when the idempotency key was already used by this owner
@@ -134,6 +135,12 @@ class CreateOrderAction
 
         try {
             $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor, $withinTransaction);
+        } catch (CheckoutCartGoneException $exception) {
+            // Waited on the cart row lock while a concurrent checkout of the same
+            // cart committed: answer with that order if it exists.
+            $this->guardAgainstReplay($user, $data->idempotencyKey);
+
+            throw $exception;
         } catch (UniqueConstraintViolationException $exception) {
             // Concurrent submission with the same key: PostgreSQL makes the loser
             // wait on the UNIQUE index until the winner commits, then fails here.
@@ -194,6 +201,12 @@ class CreateOrderAction
         ?Closure $withinTransaction,
     ): Order {
         return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor, $withinTransaction) {
+            // First: lock/consume the source (cart) before any inventory row is
+            // locked, the same carts → products order used by cart mutations.
+            if ($withinTransaction !== null) {
+                $withinTransaction();
+            }
+
             $status = $data->requiresApproval
                 ? OrderStatus::PendingApproval
                 : OrderStatus::Submitted;
@@ -266,10 +279,6 @@ class CreateOrderAction
 
             if (! $data->requiresApproval) {
                 event(new OrderPlaced($order));
-            }
-
-            if ($withinTransaction !== null) {
-                $withinTransaction($order);
             }
 
             return $order;
