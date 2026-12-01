@@ -139,16 +139,6 @@ class CreateOrderAction
             throw $exception;
         }
 
-        $this->orderStatusTransitionService->recordInitialStatus(
-            $order,
-            $user,
-            'Estado inicial registrado al crear la cotización.'
-        );
-
-        if (! $data->requiresApproval) {
-            event(new OrderPlaced($order));
-        }
-
         return $order;
     }
 
@@ -251,7 +241,24 @@ class CreateOrderAction
                 $this->orderInventoryService->holdForOrder($order, $user, 'checkout_submitted');
             }
 
-            return $order->refresh();
+            $order->refresh();
+
+            // Status history and the PDF/email chain are part of the same unit of
+            // work: once the idempotency key is committed, a retry only replays the
+            // order, so nothing after the commit may be required for it to be
+            // complete. With the database queue (QUEUE_CONNECTION=database) the
+            // queued jobs commit or roll back together with the order.
+            $this->orderStatusTransitionService->recordInitialStatus(
+                $order,
+                $user,
+                'Estado inicial registrado al crear la cotización.'
+            );
+
+            if (! $data->requiresApproval) {
+                event(new OrderPlaced($order));
+            }
+
+            return $order;
         });
     }
 

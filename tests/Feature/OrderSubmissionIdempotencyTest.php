@@ -8,14 +8,17 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Inventory\Models\InventoryHold;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
+use App\Modules\Orders\Events\OrderPlaced;
 use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Shared\Enums\UserRole;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -164,6 +167,56 @@ class OrderSubmissionIdempotencyTest extends TestCase
             ->assertRedirect(route('orders.submitted', ['order' => $order]));
         $this->get(route('orders.submitted', ['order' => $order]))->assertOk();
         $this->assertDatabaseCount('orders', 1);
+    }
+
+    public function test_replay_clears_a_leftover_cart_identical_to_the_order(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $key = (string) Str::uuid();
+
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($key));
+
+        // Same lines left in the cart, as if clearing it had failed after the commit.
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertRedirect();
+
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertSame(0, app(CartService::class)->count());
+    }
+
+    public function test_failure_in_order_placed_rolls_back_everything_so_a_retry_completes_the_order(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $key = (string) Str::uuid();
+        $failures = 1;
+
+        Event::listen(OrderPlaced::class, function () use (&$failures): void {
+            if ($failures-- > 0) {
+                throw new RuntimeException('queue unavailable');
+            }
+        });
+
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertServerError();
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(0, InventoryHold::query()->count());
+        $this->assertSame(0.0, (float) $product->fresh()->reserved_stock);
+
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertRedirect();
+
+        $order = Order::query()->sole();
+        $this->assertTrue($order->statusHistory()->exists());
+        $this->assertSame(2.0, (float) $product->fresh()->reserved_stock);
+        $this->assertSame(0, app(CartService::class)->count());
+    }
+
+    public function test_order_submission_route_serializes_requests_of_the_same_session(): void
+    {
+        $route = app('router')->getRoutes()->getByName('orders.store');
+
+        $this->assertNotNull($route->locksFor());
     }
 
     /**

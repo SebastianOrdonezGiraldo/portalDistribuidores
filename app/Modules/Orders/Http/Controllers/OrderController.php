@@ -82,7 +82,7 @@ class OrderController extends Controller
         }
 
         if ($existing !== null) {
-            return $this->redirectToSubmittedOrder($existing);
+            return $this->redirectToSubmittedOrder($existing, $cartService);
         }
 
         $requiresApproval = $user !== null && $user->orderRequiresApproval();
@@ -108,7 +108,7 @@ class OrderController extends Controller
         } catch (DuplicateOrderSubmissionException $duplicate) {
             // Lost the race against a concurrent request with the same key: the
             // winner clears the cart and issues the upload token; do not repeat it.
-            return $this->redirectToSubmittedOrder($duplicate->order);
+            return $this->redirectToSubmittedOrder($duplicate->order, $cartService);
         } catch (DomainException $exception) {
             return back()->withErrors($exception->getMessage())->withInput();
         }
@@ -369,10 +369,18 @@ class OrderController extends Controller
 
     /**
      * Response for a repeated submission: same destination as the original one,
-     * without clearing the cart again or issuing another upload token.
+     * without issuing another upload token (orders.show issues one on demand).
+     *
+     * The cart is cleared only when it still holds exactly the submitted lines:
+     * that is the leftover of the original submission (e.g. it failed after the
+     * commit), while a cart refilled with something else is a new purchase.
      */
-    private function redirectToSubmittedOrder(Order $order): RedirectResponse
+    private function redirectToSubmittedOrder(Order $order, CartService $cartService): RedirectResponse
     {
+        if ($this->cartMatchesOrder($cartService, $order)) {
+            $cartService->clear();
+        }
+
         if ($order->user_id === null) {
             // The concurrent original request may save the session after this one.
             $this->rememberGuestOrder($order);
@@ -389,7 +397,29 @@ class OrderController extends Controller
             ->with('status', 'Este pedido ya había sido registrado. No se creó un pedido duplicado.');
     }
 
-    private function rememberGuestOrder(Order $order): void
+    private function cartMatchesOrder(CartService $cartService, Order $order): bool
+    {
+        $cartLines = $cartService->items()
+            ->map(fn (array $line): string => $line['product']->id.':'.($line['variant']?->id ?? '-').':'.(int) $line['qty'])
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($cartLines === []) {
+            return false;
+        }
+
+        $orderLines = $order->items()
+            ->get(['product_id', 'product_variant_id', 'qty'])
+            ->map(fn ($item): string => $item->product_id.':'.($item->product_variant_id ?? '-').':'.(int) $item->qty)
+            ->sort()
+            ->values()
+            ->all();
+
+        return $cartLines === $orderLines;
+    }
+
+        private function rememberGuestOrder(Order $order): void
     {
         $guestOrderIds = collect(session(self::GUEST_ORDERS_SESSION_KEY, []))
             ->map(fn ($id) => (int) $id)

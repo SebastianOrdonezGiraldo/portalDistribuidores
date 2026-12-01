@@ -72,6 +72,9 @@ Route::delete('/cart/{lineKey}', [CartController::class, 'destroy'])
 Route::get('/checkout', CheckoutController::class)->name('checkout.show');
 Route::post('/orders', [OrderController::class, 'store'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    // Serialize concurrent submissions of the same session (double click, two
+    // tabs) so a losing request cannot write back a stale session cart.
+    ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('orders.store');
 Route::get('/orders/{order}/submitted', [OrderController::class, 'submitted'])->name('orders.submitted');
 Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
