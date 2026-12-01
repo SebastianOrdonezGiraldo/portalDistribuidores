@@ -402,7 +402,6 @@ class OrderController extends Controller
         return $user === null
             && $order->user_id === null
             && is_string($order->guest_session_hash)
-            && $order->created_at !== null
             && $order->created_at->greaterThan(now()->subMinutes((int) config('session.lifetime', 120)))
             && hash_equals($order->guest_session_hash, hash('sha256', session()->getId()));
     }
