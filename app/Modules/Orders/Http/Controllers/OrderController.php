@@ -15,6 +15,7 @@ use App\Modules\Orders\Services\OrderPdfGenerator;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
+use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -30,6 +31,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class OrderController extends Controller
 {
     private const GUEST_ORDERS_SESSION_KEY = 'orders.guest_access';
+
+    private const UNCONFIRMED_CHECKOUT_MESSAGE = 'Revisa el resumen de tu pedido y confírmalo de nuevo desde el checkout.';
 
     private const STALE_CHECKOUT_MESSAGE = 'Este checkout ya no corresponde a tu carrito actual: el pedido pudo haberse registrado ya o el carrito cambió. Revisa tus pedidos o tu carrito antes de continuar.';
 
@@ -81,7 +84,17 @@ class OrderController extends Controller
         $postedFingerprint = $request->validated('cart_fingerprint');
         $currentKey = $cartService->checkoutKey();
 
-        if ($postedKey !== null && $postedKey !== $currentKey) {
+        // Both are rendered by the current checkout. A form without them (an older
+        // page, a client that did not read checkout) has no identity: it never
+        // creates an order, it goes back to checkout with the cart untouched.
+        if (! is_string($postedKey) || ! is_string($postedFingerprint)) {
+            return redirect()
+                ->route($currentKey !== null ? 'checkout.show' : 'cart.index')
+                ->withErrors(self::UNCONFIRMED_CHECKOUT_MESSAGE)
+                ->withInput();
+        }
+
+        if ($postedKey !== $currentKey) {
             // The cart this form was rendered for no longer exists: it was already
             // turned into an order (retry, double click, other tab) or replaced.
             $existing = $createOrderAction->findSubmittedOrder($user, $postedKey);
@@ -95,11 +108,7 @@ class OrderController extends Controller
                 ->withErrors(self::STALE_CHECKOUT_MESSAGE);
         }
 
-        if ($currentKey === null) {
-            return redirect()->route('cart.index')->withErrors('No hay productos en el carrito.');
-        }
-
-        if ($postedFingerprint !== null && ! hash_equals($cartService->fingerprint(), $postedFingerprint)) {
+        if (! hash_equals($cartService->fingerprint(), $postedFingerprint)) {
             return redirect()
                 ->route('checkout.show')
                 ->withErrors('Tu carrito cambió desde que abriste el checkout. Revisa el resumen y confirma de nuevo.');
@@ -123,17 +132,16 @@ class OrderController extends Controller
             'guest_session_hash' => $cartService->guestSessionHash(),
         ]));
 
-        // The exact database cart read above is locked (first, before inventory rows),
-        // re-checked and deleted inside the order transaction: a concurrent request
-        // either sees that cart or the committed order, and a cart changed meanwhile
-        // aborts the order. Never cleared again after the commit (another device may
-        // already own a new cart).
-        $consumeCart = $cartService->isPersistent()
-            ? fn () => $cartService->consumeCheckedOutCart()
-            : null;
+        // The exact database cart read above is locked and verified first in the
+        // order transaction and deleted last (carts → products → cart_items). A
+        // concurrent request either sees that cart or the committed order, a cart
+        // changed meanwhile aborts the order, and no clear() runs after the commit
+        // (another device may already own a new cart).
+        $lockCart = $cartService->isPersistent() ? fn () => $cartService->lockCheckedOutCart() : null;
+        $consumeCart = $cartService->isPersistent() ? fn () => $cartService->deleteCheckedOutCart() : null;
 
         try {
-            $order = $createOrderAction->execute($user, $data, $consumeCart);
+            $order = $createOrderAction->execute($user, $data, $lockCart, $consumeCart);
         } catch (DuplicateOrderSubmissionException $duplicate) {
             // Lost the race against a concurrent request for the same cart.
             if ($this->canReplayOrder($duplicate->order)) {
@@ -398,12 +406,12 @@ class OrderController extends Controller
         // same browser keeps access if its session payload was lost/overwritten. The
         // link is only honoured within one session lifetime from the order: an
         // expired or abandoned session id cannot recover the order later. Logging
-        // in/out rotates the id, which revokes it.
+        // in/out revokes it (GuestOrderAccess::revokeForSession).
         return $user === null
             && $order->user_id === null
             && is_string($order->guest_session_hash)
             && $order->created_at->greaterThan(now()->subMinutes((int) config('session.lifetime', 120)))
-            && hash_equals($order->guest_session_hash, hash('sha256', session()->getId()));
+            && hash_equals($order->guest_session_hash, GuestOrderAccess::hashFor(session()->getId()));
     }
 
     private function unauthorizedOrderAccessResponse(): RedirectResponse

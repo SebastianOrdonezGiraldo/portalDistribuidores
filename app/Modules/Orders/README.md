@@ -9,7 +9,8 @@ estados, inventario asociado, PDF de cotizacion y notificaciones por correo.
 
 - Mantener el carrito en sesion.
 - Crear pedidos desde checkout con snapshots de producto/variante.
-- Un carrito = un pedido: `CartService::checkoutKey()` (`cart-{id}` del carrito en BD o `guest-{token}` de sesion; el token lo crea `add()`, nunca un GET) viaja oculto en el checkout y se guarda en `orders.idempotency_key` (UNIQUE). El carrito en BD se bloquea, verifica y elimina al inicio de la transaccion del pedido (orden carts -> products); una copia de sesion cuyo token ya tiene pedido se descarta. `POST /orders` y las mutaciones del carrito se serializan por sesion (`Route::block`). `orders:assert-checkout-infrastructure` valida en el deploy la cola/cache cargadas.
+- Un carrito = un pedido: `CartService::checkoutKey()` (`cart-{id}` del carrito en BD o `guest-{token}` de sesion; el token lo crea `add()`, nunca un GET) y `cart_fingerprint` viajan ocultos en el checkout y ambos son obligatorios en `POST /orders` (sin ellos se vuelve al checkout). La clave se guarda en `orders.idempotency_key` (UNIQUE). Carritos de invitado sin token (anteriores) se descartan con aviso, tambien antes del login. `POST /orders` y las mutaciones del carrito se serializan por sesion (`Route::block`). `orders:assert-checkout-infrastructure` valida en el deploy la cola/cache cargadas.
+- Orden de bloqueos al crear un pedido: fila `carts` (FOR UPDATE + verificacion de lineas) -> `products`/`product_variants` (HOLDs y FKs) -> borrado de esa fila `carts` exacta (cascada a `cart_items`) al final de la transaccion. Las mutaciones del carrito toman `carts` -> `cart_items`; los borrados de catalogo `products` -> `cart_items`. No mover el borrado del carrito antes de las reservas.
 - Validar y aplicar transiciones de estado.
 - Crear, ajustar y liberar HOLDs locales sin mutar el stock base sincronizado.
 - Generar PDFs privados de cotizacion.

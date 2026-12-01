@@ -8,6 +8,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Orders\Http\Controllers\CartController;
 use App\Modules\Orders\Services\Cart\CartService;
+use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,11 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
+        // Before the session id rotates: lines without identity must not travel to
+        // the new session, and links bound to the old id are revoked.
+        $cartService->discardUnidentifiedSessionCart();
+        GuestOrderAccess::revokeForSession($request->session()->getId());
+
         $request->session()->regenerate();
 
         $pendingCartRedirect = $this->consumePendingCart($request, $cartService);
@@ -78,6 +84,7 @@ class AuthenticatedSessionController extends Controller
     {
         Auth::guard('web')->logout();
 
+        GuestOrderAccess::revokeForSession($request->session()->getId());
         $request->session()->invalidate();
 
         $request->session()->regenerateToken();

@@ -11,6 +11,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingLine;
 use App\Modules\Orders\Pricing\OrderPricingResult;
+use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Orders\Support\OrderLineVat;
 use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -67,7 +68,6 @@ class CartService
         }
 
         $items = $this->rawItems();
-        $hadLines = $items !== [];
         $lineKey = $this->buildLineKey($product->id, $variant?->id);
 
         if (! isset($items[$lineKey])) {
@@ -92,14 +92,10 @@ class CartService
         Session::put(self::SESSION_KEY, $items);
 
         // Created by a mutation, never by a GET: concurrent checkout renders of the
-        // same session must all read the same token. A tokenless cart that already
-        // had lines (filled before tokens existed) keeps its session-derived key, so
-        // a write racing with its checkout cannot relabel those lines with a new key.
+        // same session must all read the same token. rawItems() already discarded
+        // any tokenless (pre-deploy) lines, so a missing token means a new cart.
         if (! is_string(Session::get(self::GUEST_CART_TOKEN_SESSION_KEY))) {
-            Session::put(
-                self::GUEST_CART_TOKEN_SESSION_KEY,
-                $hadLines ? $this->legacyGuestToken() : (string) Str::uuid(),
-            );
+            Session::put(self::GUEST_CART_TOKEN_SESSION_KEY, (string) Str::uuid());
         }
 
         $this->forgetResolved();
@@ -293,15 +289,20 @@ class CartService
     }
 
     /**
-     * Consume the exact database cart that checkout read, under the same row lock
-     * that every cart mutation takes. Must run inside the order transaction and
-     * BEFORE inventory rows are locked: carts → products is the lock order of
-     * every cart mutation too (cart row FOR UPDATE, then FK KEY SHARE on products).
+     * Step 1 of consuming the database cart, first statement of the order
+     * transaction: lock the exact cart row checkout read (the same row lock every
+     * cart mutation takes) and verify its lines are the snapshot's. Holding this
+     * lock blocks add/update/remove until the order commits.
+     *
+     * Lock order (documented in the Orders README): carts row → products/variants
+     * (HOLDs, FK checks) → cart_items (deleted last by deleteCheckedOutCart()).
+     * Catalog deletes take products/variants → cart_items (cascade) and cart
+     * mutations take carts → cart_items, so no cycle exists.
      *
      * @throws CheckoutCartGoneException when that cart no longer exists
      * @throws DomainException when its lines changed since the snapshot
      */
-    public function consumeCheckedOutCart(): void
+    public function lockCheckedOutCart(): void
     {
         $user = Auth::user();
         $cart = $this->resolvedCartId !== null && $user !== null
@@ -315,8 +316,19 @@ class CartService
         if ($this->rawFingerprint($this->rawItemsForCart($cart)) !== $this->resolvedRawFingerprint) {
             throw new DomainException('Tu carrito cambió mientras se confirmaba el pedido. Revisa el checkout e intenta de nuevo.');
         }
+    }
 
-        $cart->delete();
+    /**
+     * Step 2, last statement of the order transaction: delete the exact cart row
+     * locked by lockCheckedOutCart() (its lines cascade). Never a lookup by user,
+     * so a new cart of another device is never touched.
+     */
+    public function deleteCheckedOutCart(): void
+    {
+        if ($this->resolvedCartId !== null) {
+            Cart::query()->whereKey($this->resolvedCartId)->delete();
+        }
+
         Session::forget(self::CART_REFERENCE_SESSION_KEY);
         Session::forget(self::SESSION_KEY);
         $this->forgetResolved();
@@ -327,7 +339,7 @@ class CartService
      */
     public function guestSessionHash(): ?string
     {
-        return Auth::check() ? null : hash('sha256', Session::getId());
+        return Auth::check() ? null : GuestOrderAccess::hashFor(Session::getId());
     }
 
     /**
@@ -586,20 +598,32 @@ class CartService
         return hash('sha256', (string) json_encode($lines, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
-    private function guestKey(): string
+    /**
+     * Session cart lines without a token predate this release (or were written
+     * back by a stale request): they have no identity to deduplicate on, so they
+     * are discarded with a notice rather than risk ordering them twice. Also
+     * called before session transitions (login) that would carry them over.
+     */
+    public function discardUnidentifiedSessionCart(): void
+    {
+        $raw = Session::get(self::SESSION_KEY, []);
+        $token = Session::get(self::GUEST_CART_TOKEN_SESSION_KEY);
+
+        if (! is_array($raw) || $raw === [] || (is_string($token) && $token !== '')) {
+            return;
+        }
+
+        Session::forget(self::SESSION_KEY);
+        Session::forget(self::GUEST_CART_TOKEN_SESSION_KEY);
+        Session::flash('warning', 'Actualizamos el carrito y tuvimos que vaciar el tuyo. Agrega de nuevo los productos, por favor.');
+        $this->forgetResolved();
+    }
+
+    private function guestKey(): ?string
     {
         $token = Session::get(self::GUEST_CART_TOKEN_SESSION_KEY);
 
-        return 'guest-'.(is_string($token) && $token !== '' ? $token : $this->legacyGuestToken());
-    }
-
-    /**
-     * Stable token for session carts filled before tokens existed, derived from
-     * the session id so that reading it never writes the session.
-     */
-    private function legacyGuestToken(): string
-    {
-        return 's'.substr(hash('sha256', Session::getId()), 0, 40);
+        return is_string($token) && $token !== '' ? 'guest-'.$token : null;
     }
 
     /**
@@ -607,7 +631,8 @@ class CartService
      *
      * A late session write (a slow concurrent request that loaded the session
      * before checkout) can restore lines whose key is already on an order. Those
-     * lines are discarded instead of being ordered again or replaying that order.
+     * lines, and lines without any token, are discarded instead of being ordered
+     * again or replaying that order.
      *
      * @return array<string, array{product_id:int, variant_id:int|null, qty:int, unit_label:string}>
      */
@@ -619,9 +644,18 @@ class CartService
             return [];
         }
 
-        if (Order::query()->where('idempotency_key', $this->guestKey())->exists()) {
+        $key = $this->guestKey();
+
+        if ($key === null) {
+            $this->discardUnidentifiedSessionCart();
+
+            return [];
+        }
+
+        if (Order::query()->where('idempotency_key', $key)->exists()) {
             Session::forget(self::SESSION_KEY);
             Session::forget(self::GUEST_CART_TOKEN_SESSION_KEY);
+            Session::flash('warning', 'Ese carrito ya se convirtió en un pedido. Puedes verlo en la confirmación que recibiste.');
 
             return [];
         }

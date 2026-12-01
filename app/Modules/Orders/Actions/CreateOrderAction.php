@@ -46,8 +46,9 @@ use Illuminate\Support\Str;
  * written on the order row (UNIQUE index). A repeated or concurrent submission
  * with the same key never creates a second order nor second HOLDs; it raises
  * DuplicateOrderSubmissionException with the original order instead.
- * $withinTransaction lets the caller lock and consume its source (the cart)
- * atomically with the order, before inventory rows are locked.
+ * $lockSource runs first in the order transaction (lock + verify the cart row)
+ * and $consumeSource runs last (delete that exact row), so the lock order is
+ * carts → products/variants → cart_items for every writer.
  */
 class CreateOrderAction
 {
@@ -65,12 +66,13 @@ class CreateOrderAction
     /**
      * Persist an order and its items from normalized checkout data.
      *
-     * @param  Closure|null  $withinTransaction  runs first inside the order transaction (lock and consume the cart)
+     * @param  Closure|null  $lockSource  first statement of the order transaction (lock and verify the cart)
+     * @param  Closure|null  $consumeSource  last statement of the order transaction (delete the exact cart)
      *
      * @throws DomainException when the cart cannot become a valid order
      * @throws DuplicateOrderSubmissionException when the idempotency key was already used by this owner
      */
-    public function execute(?User $user, CreateOrderData $data, ?Closure $withinTransaction = null): Order
+    public function execute(?User $user, CreateOrderData $data, ?Closure $lockSource = null, ?Closure $consumeSource = null): Order
     {
         $this->guardAgainstReplay($user, $data->idempotencyKey);
 
@@ -134,7 +136,7 @@ class CreateOrderAction
         }
 
         try {
-            $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor, $withinTransaction);
+            $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor, $lockSource, $consumeSource);
         } catch (CheckoutCartGoneException $exception) {
             // Waited on the cart row lock while a concurrent checkout of the same
             // cart committed: answer with that order if it exists.
@@ -198,13 +200,13 @@ class CreateOrderAction
         OrderPricingResult $pricing,
         DistributorTier $pricingTier,
         ?TierAdvisorData $advisor,
-        ?Closure $withinTransaction,
+        ?Closure $lockSource,
+        ?Closure $consumeSource,
     ): Order {
-        return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor, $withinTransaction) {
-            // First: lock/consume the source (cart) before any inventory row is
-            // locked, the same carts → products order used by cart mutations.
-            if ($withinTransaction !== null) {
-                $withinTransaction();
+        return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor, $lockSource, $consumeSource) {
+            // First: lock and verify the source (cart row) before any inventory row.
+            if ($lockSource !== null) {
+                $lockSource();
             }
 
             $status = $data->requiresApproval
@@ -279,6 +281,13 @@ class CreateOrderAction
 
             if (! $data->requiresApproval) {
                 event(new OrderPlaced($order));
+            }
+
+            // Last: delete the exact source row. Deleting it earlier would hold its
+            // cart_items rows while waiting for products, the reverse of catalog
+            // deletes (products → cart_items cascade): a deadlock cycle.
+            if ($consumeSource !== null) {
+                $consumeSource();
             }
 
             return $order;
