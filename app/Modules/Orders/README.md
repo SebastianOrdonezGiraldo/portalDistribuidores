@@ -9,7 +9,7 @@ estados, inventario asociado, PDF de cotizacion y notificaciones por correo.
 
 - Mantener el carrito en sesion.
 - Crear pedidos desde checkout con snapshots de producto/variante.
-- Envio de checkout idempotente: `idempotency_key` (campo oculto o header `Idempotency-Key`, UUID) con indice UNIQUE en `orders`; un reintento o doble envio devuelve el pedido original sin crear otro ni duplicar HOLDs.
+- Un carrito = un pedido: `CartService::checkoutKey()` (`cart-{id}` del carrito en BD o `guest-{token}` de sesion) viaja oculto en el checkout y se guarda en `orders.idempotency_key` (UNIQUE). El carrito en BD se elimina dentro de la transaccion del pedido; `POST /orders` se serializa por sesion (`Route::block`). Un reintento o una segunda pestana devuelve el pedido original solo si quien pregunta ya tiene acceso a el.
 - Validar y aplicar transiciones de estado.
 - Crear, ajustar y liberar HOLDs locales sin mutar el stock base sincronizado.
 - Generar PDFs privados de cotizacion.

@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 
 /**
  * Cart facade used by catalog, checkout and order creation.
@@ -30,6 +31,9 @@ class CartService
     private const SESSION_KEY = 'orders.cart.items';
 
     private const CART_REFERENCE_SESSION_KEY = 'orders.cart.id';
+
+    /** Random identity of the current guest cart; rotated when the cart is consumed. */
+    private const GUEST_CART_TOKEN_SESSION_KEY = 'orders.cart.checkout_token';
 
     private ?Collection $resolvedItems = null;
 
@@ -242,7 +246,61 @@ class CartService
         }
 
         Session::forget(self::SESSION_KEY);
+        Session::forget(self::GUEST_CART_TOKEN_SESSION_KEY);
         $this->forgetResolved();
+    }
+
+    /**
+     * Idempotency identity of the cart instance being checked out.
+     *
+     * It is shared by every tab or device that renders checkout for the same cart
+     * and changes once the cart is consumed: a distributor cart row is deleted
+     * (its id is never reused) and the guest token is rotated by clear(). Stored
+     * on orders.idempotency_key (UNIQUE), it lets one cart become one order.
+     */
+    public function checkoutKey(): ?string
+    {
+        if ($this->items()->isEmpty()) {
+            return null;
+        }
+
+        if ($this->usesPersistentCart()) {
+            $cart = $this->persistentCart();
+
+            return $cart ? 'cart-'.$cart->id : null;
+        }
+
+        $token = Session::get(self::GUEST_CART_TOKEN_SESSION_KEY);
+
+        if (! is_string($token) || $token === '') {
+            $token = (string) Str::uuid();
+            Session::put(self::GUEST_CART_TOKEN_SESSION_KEY, $token);
+        }
+
+        return 'guest-'.$token;
+    }
+
+    /**
+     * Fingerprint of the resolved lines, to detect a cart changed after checkout rendered.
+     */
+    public function fingerprint(): string
+    {
+        $lines = $this->items()
+            ->map(fn (array $line): string => $line['product']->id.':'.($line['variant']?->id ?? '-').':'.(int) $line['qty'].':'.$line['unit_label'])
+            ->sort()
+            ->values()
+            ->all();
+
+        return hash('sha256', implode('|', $lines));
+    }
+
+    /**
+     * Whether the cart lives in the database (distributors) and can therefore be
+     * consumed inside the order transaction.
+     */
+    public function isPersistent(): bool
+    {
+        return $this->usesPersistentCart();
     }
 
     /**

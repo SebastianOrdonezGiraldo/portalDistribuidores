@@ -15,7 +15,7 @@ class StoreOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        // API clients (future mobile app) may send the key as a header.
+        // API clients (future mobile app) may send the cart key as a header.
         if (! $this->filled('idempotency_key') && $this->hasHeader('Idempotency-Key')) {
             $this->merge(['idempotency_key' => (string) $this->header('Idempotency-Key')]);
         }
@@ -40,8 +40,9 @@ class StoreOrderRequest extends FormRequest
             'city' => ['required', 'string', 'max:120'],
             'department' => ['required', 'string', 'max:120', Rule::in($departments)],
             'notes' => ['nullable', 'string', 'max:1000'],
-            // Nullable: checkout pages rendered by the previous release do not send it.
-            'idempotency_key' => ['nullable', 'string', 'uuid'],
+            // Nullable: checkout pages rendered by the previous release do not send them.
+            'idempotency_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
+            'cart_fingerprint' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'checkout_intent' => ['required', 'string', Rule::in(['quote', 'pay'])],
             'payment_method' => [
                 Rule::requiredIf(fn () => $intent === 'pay'),
@@ -94,8 +95,12 @@ class StoreOrderRequest extends FormRequest
                 'example' => 'Entregar en horario de oficina.',
             ],
             'idempotency_key' => [
-                'description' => 'UUID unico por envio de checkout; tambien se acepta el header Idempotency-Key. Un reintento con la misma clave devuelve el pedido original.',
-                'example' => '0b9f0c8e-3c1a-4f7e-9a51-2d0f6c4b7e11',
+                'description' => 'Identidad del carrito mostrada en el checkout (CartService::checkoutKey); tambien se acepta el header Idempotency-Key. Si ese carrito ya se convirtio en pedido, el reintento devuelve el pedido original.',
+                'example' => 'cart-42',
+            ],
+            'cart_fingerprint' => [
+                'description' => 'Huella SHA-256 del contenido del carrito al renderizar el checkout; si cambio, se pide revisar el checkout.',
+                'example' => str_repeat('a', 64),
             ],
             'checkout_intent' => [
                 'description' => 'quote = solo cotizar; pay = pagar ahora.',

@@ -9,7 +9,7 @@ use App\Modules\Inventory\Models\InventoryHold;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
 use App\Modules\Orders\Events\OrderPlaced;
-use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
+use App\Modules\Orders\Models\Cart;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Shared\Enums\UserRole;
@@ -17,13 +17,12 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
 /**
- * A checkout submission (one idempotency key) must create at most one order and
- * one set of inventory HOLDs, whatever the number of times it reaches the server.
+ * One cart instance becomes at most one order with one set of HOLDs, whatever
+ * the number of tabs, devices, clicks or retries that submit it.
  */
 class OrderSubmissionIdempotencyTest extends TestCase
 {
@@ -36,159 +35,218 @@ class OrderSubmissionIdempotencyTest extends TestCase
         Mail::fake();
     }
 
-    public function test_checkout_form_carries_a_fresh_idempotency_key(): void
+    public function test_every_tab_of_the_same_cart_renders_the_same_key(): void
     {
         [$user, $product] = $this->distributorWithProduct();
         $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
 
-        $first = $this->actingAs($user)->get(route('checkout.show'))->assertOk()->getContent();
-        $second = $this->actingAs($user)->get(route('checkout.show'))->assertOk()->getContent();
+        $tabA = $this->renderCheckout($user);
+        $tabB = $this->renderCheckout($user);
 
-        preg_match('/name="idempotency_key" value="([^"]+)"/', $first, $a);
-        preg_match('/name="idempotency_key" value="([^"]+)"/', $second, $b);
-
-        $this->assertTrue(Str::isUuid($a[1] ?? ''));
-        $this->assertTrue(Str::isUuid($b[1] ?? ''));
-        $this->assertNotSame($a[1], $b[1]);
+        $this->assertSame('cart-'.Cart::query()->sole()->id, $tabA['idempotency_key']);
+        $this->assertSame($tabA, $tabB);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $tabA['cart_fingerprint']);
     }
 
-    public function test_resubmitting_the_same_key_returns_the_original_order_without_new_holds(): void
+    public function test_guest_tabs_share_a_key_that_rotates_after_the_order(): void
+    {
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+
+        $tabA = $this->renderCheckout();
+        $this->assertSame($tabA, $this->renderCheckout());
+        $this->assertStringStartsWith('guest-', $tabA['idempotency_key']);
+
+        $this->post(route('orders.store'), $this->payload($tabA));
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+
+        $this->assertNotSame($tabA['idempotency_key'], $this->renderCheckout()['idempotency_key']);
+    }
+
+    /**
+     * Two tabs rendered from the same cart, submitted one after the other.
+     */
+    public function test_second_tab_returns_the_first_order_without_new_holds(): void
     {
         [$user, $product] = $this->distributorWithProduct();
-        $key = (string) Str::uuid();
-
         $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertRedirect();
+        $tabA = $this->renderCheckout($user);
+        $tabB = $this->renderCheckout($user);
 
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tabA))->assertRedirect();
         $order = Order::query()->sole();
-        $this->assertSame($key, $order->idempotency_key);
 
-        // Browser retry after the first response was lost: the cart is already
-        // empty, the key must still lead to the original order (not "cart empty").
         $this->actingAs($user)
-            ->post(route('orders.store'), $this->payload($key))
+            ->post(route('orders.store'), $this->payload($tabB))
             ->assertRedirect(route('orders.submitted', ['order' => $order]))
             ->assertSessionHasNoErrors();
 
-        // Even with a refilled cart, the same submission never becomes a new order
-        // and the new cart is left untouched for a real next order.
+        $this->assertOneOrderWithOneHold($product, 2.0);
+        $this->assertSame($tabA['idempotency_key'], $order->idempotency_key);
+        $this->assertSame(0, Cart::query()->count());
+    }
+
+    public function test_second_tab_after_the_cart_was_refilled_does_not_order_the_new_cart(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $tabB = $this->renderCheckout($user);
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($this->renderCheckout($user)));
+        $order = Order::query()->sole();
+
         $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 3]);
         $this->actingAs($user)
-            ->post(route('orders.store'), $this->payload($key))
+            ->post(route('orders.store'), $this->payload($tabB))
             ->assertRedirect(route('orders.submitted', ['order' => $order]));
 
-        $this->assertDatabaseCount('orders', 1);
-        $this->assertSame(1, InventoryHold::query()->count());
-        $this->assertSame(2.0, (float) $product->fresh()->reserved_stock);
-        // count() sums units: the refilled cart (qty 3) was not cleared by the replay.
+        $this->assertOneOrderWithOneHold($product, 2.0);
         $this->assertSame(3, app(CartService::class)->count());
     }
 
-    public function test_a_new_key_creates_a_new_order(): void
+    /**
+     * Concurrent tabs: request B read the cart before request A committed. A real
+     * order with a real HOLD is created in between, then B reaches its INSERT.
+     */
+    public function test_concurrent_tab_loses_on_the_cart_key_and_keeps_a_single_hold(): void
     {
         [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $tab = $this->renderCheckout($user);
+        $cartId = Cart::query()->sole()->id;
+        $fired = false;
 
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload((string) Str::uuid()));
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload((string) Str::uuid()));
+        // Fires inside B's CreateOrderAction::execute, after B's replay lookup and
+        // before B's transaction: request A runs to completion in that window.
+        Product::retrieved(function () use (&$fired, $user, $product, $cartId, $tab): void {
+            $insideExecute = collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))
+                ->contains(fn (array $frame): bool => ($frame['class'] ?? null) === CreateOrderAction::class);
 
-        $this->assertDatabaseCount('orders', 2);
-        $this->assertSame(2.0, (float) $product->fresh()->reserved_stock);
-    }
+            if ($fired || ! $insideExecute) {
+                return;
+            }
 
-    public function test_submission_without_key_keeps_previous_behaviour(): void
-    {
-        [$user, $product] = $this->distributorWithProduct();
+            $fired = true;
+            $data = CreateOrderData::fromArray(array_merge($this->payload($tab), [
+                'items' => [['product_id' => $product->id, 'variant_id' => null, 'qty' => 2, 'unit_label' => 'unidad']],
+            ]));
+            app(CreateOrderAction::class)->execute($user, $data, fn () => Cart::query()->whereKey($cartId)->delete());
+        });
 
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload(null))->assertRedirect();
+        $response = $this->actingAs($user)->post(route('orders.store'), $this->payload($tab));
 
-        $this->assertNull(Order::query()->sole()->idempotency_key);
-    }
-
-    public function test_idempotency_key_header_is_accepted_for_api_clients(): void
-    {
-        [$user, $product] = $this->distributorWithProduct();
-        $key = (string) Str::uuid();
-
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload(null), ['Idempotency-Key' => $key]);
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload(null), ['Idempotency-Key' => $key]);
-
-        $this->assertSame($key, Order::query()->sole()->idempotency_key);
-    }
-
-    public function test_invalid_key_is_rejected(): void
-    {
-        [$user, $product] = $this->distributorWithProduct();
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-
-        $this->actingAs($user)
-            ->post(route('orders.store'), $this->payload('not-a-uuid'))
-            ->assertSessionHasErrors('idempotency_key');
-
-        $this->assertDatabaseCount('orders', 0);
-    }
-
-    public function test_key_of_another_owner_is_never_replayed(): void
-    {
-        [$owner, $product] = $this->distributorWithProduct();
-        [$other] = $this->distributorWithProduct();
-        $key = (string) Str::uuid();
-
-        $this->actingAs($owner)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($owner)->post(route('orders.store'), $this->payload($key));
+        $this->assertTrue($fired);
         $order = Order::query()->sole();
-
-        $this->actingAs($other)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->actingAs($other)
-            ->post(route('orders.store'), $this->payload($key))
-            ->assertRedirect(route('checkout.show'))
-            ->assertSessionHasErrors();
-
-        $this->assertDatabaseCount('orders', 1);
-        $this->assertSame($owner->id, $order->fresh()->user_id);
+        $response->assertRedirect(route('orders.submitted', ['order' => $order]));
+        $this->assertOneOrderWithOneHold($product, 2.0);
+        $this->assertDatabaseCount('order_items', 1);
     }
 
-    public function test_guest_retry_keeps_access_to_the_original_order(): void
+    public function test_guest_key_does_not_grant_access_from_another_session(): void
     {
-        $product = Product::factory()->create(['price' => 20000, 'silver_price' => 20000, 'stock' => 10]);
-        $key = (string) Str::uuid();
-
+        $product = $this->product();
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
-        $this->post(route('orders.store'), $this->payload($key));
+        $tab = $this->renderCheckout();
+        $this->post(route('orders.store'), $this->payload($tab));
         $order = Order::query()->sole();
 
         $this->flushSession();
 
-        $this->post(route('orders.store'), $this->payload($key))
-            ->assertRedirect(route('orders.submitted', ['order' => $order]));
-        $this->get(route('orders.submitted', ['order' => $order]))->assertOk();
+        $this->post(route('orders.store'), $this->payload($tab))
+            ->assertRedirect(route('cart.index'))
+            ->assertSessionHasErrors();
+        $this->get(route('orders.submitted', ['order' => $order]))->assertRedirect();
         $this->assertDatabaseCount('orders', 1);
     }
 
-    public function test_replay_clears_a_leftover_cart_identical_to_the_order(): void
+    public function test_guest_retry_in_the_same_session_returns_the_order(): void
+    {
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $tab = $this->renderCheckout();
+        $this->post(route('orders.store'), $this->payload($tab));
+        $order = Order::query()->sole();
+
+        $this->post(route('orders.store'), $this->payload($tab))
+            ->assertRedirect(route('orders.submitted', ['order' => $order]));
+        $this->assertOneOrderWithOneHold($product, 1.0);
+    }
+
+    public function test_foreign_and_unknown_keys_get_the_same_answer(): void
+    {
+        [$owner, $product] = $this->distributorWithProduct();
+        [$other] = $this->distributorWithProduct();
+        $this->actingAs($owner)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $ownerTab = $this->renderCheckout($owner);
+        $this->actingAs($owner)->post(route('orders.store'), $this->payload($ownerTab));
+
+        $this->actingAs($other)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $otherTab = $this->renderCheckout($other);
+
+        $foreign = $this->actingAs($other)->post(route('orders.store'), $this->payload($ownerTab));
+        $unknown = $this->actingAs($other)->post(route('orders.store'), $this->payload([
+            'idempotency_key' => 'cart-999999',
+            'cart_fingerprint' => $otherTab['cart_fingerprint'],
+        ]));
+
+        $foreign->assertRedirect(route('checkout.show'));
+        $unknown->assertRedirect(route('checkout.show'));
+        $this->assertSame(
+            $foreign->getSession()->get('errors')->all(),
+            $unknown->getSession()->get('errors')->all(),
+        );
+        $this->assertDatabaseCount('orders', 1);
+    }
+
+    public function test_changed_cart_requires_reviewing_checkout(): void
     {
         [$user, $product] = $this->distributorWithProduct();
-        $key = (string) Str::uuid();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $tab = $this->renderCheckout($user);
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
 
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload($key));
+        $this->actingAs($user)
+            ->post(route('orders.store'), $this->payload($tab))
+            ->assertRedirect(route('checkout.show'))
+            ->assertSessionHasErrors();
+        $this->assertDatabaseCount('orders', 0);
+    }
 
-        // Same lines left in the cart, as if clearing it had failed after the commit.
-        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertRedirect();
+    public function test_form_without_key_still_gets_one_order_per_cart(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $cartId = Cart::query()->sole()->id;
 
+        $this->actingAs($user)->post(route('orders.store'), $this->payload([]))->assertRedirect();
+        $this->actingAs($user)
+            ->post(route('orders.store'), $this->payload([]))
+            ->assertRedirect(route('cart.index'));
+
+        $this->assertSame('cart-'.$cartId, Order::query()->sole()->idempotency_key);
+    }
+
+    public function test_invalid_key_is_rejected_and_checkout_recovers(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+
+        $this->actingAs($user)
+            ->post(route('orders.store'), $this->payload(['idempotency_key' => 'no valido!']))
+            ->assertSessionHasErrors('idempotency_key');
+        $this->actingAs($user)
+            ->post(route('orders.store'), $this->payload(['idempotency_key' => ['x']]))
+            ->assertSessionHasErrors('idempotency_key');
+
+        // The form never echoes the rejected value back: it renders the server key.
+        $tab = $this->renderCheckout($user);
+        $this->assertSame('cart-'.Cart::query()->sole()->id, $tab['idempotency_key']);
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertSessionHasNoErrors();
         $this->assertDatabaseCount('orders', 1);
-        $this->assertSame(0, app(CartService::class)->count());
     }
 
     public function test_failure_in_order_placed_rolls_back_everything_so_a_retry_completes_the_order(): void
     {
         [$user, $product] = $this->distributorWithProduct();
-        $key = (string) Str::uuid();
         $failures = 1;
 
         Event::listen(OrderPlaced::class, function () use (&$failures): void {
@@ -198,18 +256,19 @@ class OrderSubmissionIdempotencyTest extends TestCase
         });
 
         $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
-        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertServerError();
+        $tab = $this->renderCheckout($user);
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertServerError();
 
         $this->assertDatabaseCount('orders', 0);
         $this->assertSame(0, InventoryHold::query()->count());
         $this->assertSame(0.0, (float) $product->fresh()->reserved_stock);
+        $this->assertSame(1, Cart::query()->count());
 
-        $this->actingAs($user)->post(route('orders.store'), $this->payload($key))->assertRedirect();
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertRedirect();
 
-        $order = Order::query()->sole();
-        $this->assertTrue($order->statusHistory()->exists());
-        $this->assertSame(2.0, (float) $product->fresh()->reserved_stock);
-        $this->assertSame(0, app(CartService::class)->count());
+        $this->assertTrue(Order::query()->sole()->statusHistory()->exists());
+        $this->assertOneOrderWithOneHold($product, 2.0);
+        $this->assertSame(0, Cart::query()->count());
     }
 
     public function test_order_submission_route_serializes_requests_of_the_same_session(): void
@@ -220,40 +279,24 @@ class OrderSubmissionIdempotencyTest extends TestCase
     }
 
     /**
-     * Concurrent double click: the second request passed the replay lookup before
-     * the first committed. The UNIQUE index must stop it and roll back its HOLDs.
+     * @return array{idempotency_key: string, cart_fingerprint: string}
      */
-    public function test_concurrent_submission_loses_on_unique_index_and_rolls_back_holds(): void
+    private function renderCheckout(?User $user = null): array
     {
-        [$user, $product] = $this->distributorWithProduct();
-        $key = (string) Str::uuid();
-        $winner = null;
+        $request = $user ? $this->actingAs($user) : $this;
+        $html = $request->get(route('checkout.show'))->assertOk()->getContent();
 
-        // Product::retrieved fires after the replay lookup and before the order
-        // transaction: simulate the other request committing in that window.
-        Product::retrieved(function () use (&$winner, $user, $key): void {
-            $winner ??= Order::factory()->create([
-                'user_id' => $user->id,
-                'distributor_id' => $user->distributor_id,
-                'idempotency_key' => $key,
-            ]);
-        });
+        preg_match('/name="idempotency_key" value="([^"]*)"/', $html, $key);
+        preg_match('/name="cart_fingerprint" value="([^"]*)"/', $html, $fingerprint);
 
-        $data = CreateOrderData::fromArray(array_merge($this->payload($key), [
-            'items' => [['product_id' => $product->id, 'variant_id' => null, 'qty' => 2, 'unit_label' => 'unidades']],
-        ]));
+        return ['idempotency_key' => $key[1] ?? '', 'cart_fingerprint' => $fingerprint[1] ?? ''];
+    }
 
-        try {
-            app(CreateOrderAction::class)->execute($user, $data);
-            $this->fail('Expected DuplicateOrderSubmissionException.');
-        } catch (DuplicateOrderSubmissionException $duplicate) {
-            $this->assertTrue($duplicate->order->is($winner));
-        }
-
+    private function assertOneOrderWithOneHold(Product $product, float $reserved): void
+    {
         $this->assertDatabaseCount('orders', 1);
-        $this->assertSame(0, InventoryHold::query()->count());
-        $this->assertDatabaseCount('order_items', 0);
-        $this->assertSame(0.0, (float) $product->fresh()->reserved_stock);
+        $this->assertSame(1, InventoryHold::query()->count());
+        $this->assertSame($reserved, (float) $product->fresh()->reserved_stock);
     }
 
     /**
@@ -267,17 +310,22 @@ class OrderSubmissionIdempotencyTest extends TestCase
             'distributor_id' => $distributor->id,
             'email_verified_at' => now(),
         ]);
-        $product = Product::factory()->create(['price' => 20000, 'silver_price' => 20000, 'stock' => 10]);
 
-        return [$user, $product];
+        return [$user, $this->product()];
+    }
+
+    private function product(): Product
+    {
+        return Product::factory()->create(['price' => 20000, 'silver_price' => 20000, 'stock' => 10]);
     }
 
     /**
-     * @return array<string, string>
+     * @param  array<string, mixed>  $checkout
+     * @return array<string, mixed>
      */
-    private function payload(?string $key): array
+    private function payload(array $checkout): array
     {
-        return array_filter([
+        return array_merge([
             'contact_name' => 'Comprador Test',
             'contact_email' => 'comprador@test.com',
             'phone' => '3005550000',
@@ -286,7 +334,6 @@ class OrderSubmissionIdempotencyTest extends TestCase
             'company_address' => 'Calle 123 #45-67',
             'city' => 'Bogotá',
             'department' => 'Bogotá D.C.',
-            'idempotency_key' => $key,
-        ], fn ($value) => $value !== null);
+        ], $checkout);
     }
 }

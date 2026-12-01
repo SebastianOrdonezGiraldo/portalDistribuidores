@@ -25,6 +25,7 @@ use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
+use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,10 +40,13 @@ use Illuminate\Support\Str;
  * number, creates local HOLDs for submitted orders and dispatches OrderPlaced only
  * when no internal approval is pending.
  *
- * Idempotency: when CreateOrderData carries an idempotency key, the key is
+ * Idempotency: when CreateOrderData carries an idempotency key (for web checkout,
+ * the identity of the cart instance, see CartService::checkoutKey()), the key is
  * written on the order row (UNIQUE index). A repeated or concurrent submission
  * with the same key never creates a second order nor second HOLDs; it raises
  * DuplicateOrderSubmissionException with the original order instead.
+ * $withinTransaction lets the caller consume its source (the cart) atomically
+ * with the order.
  */
 class CreateOrderAction
 {
@@ -61,9 +65,11 @@ class CreateOrderAction
      * Persist an order and its items from normalized checkout data.
      *
      * @throws DomainException when the cart cannot become a valid order
+     * @param  Closure|null  $withinTransaction  runs last, inside the order transaction (receives the Order)
+     *
      * @throws DuplicateOrderSubmissionException when the idempotency key was already used by this owner
      */
-    public function execute(?User $user, CreateOrderData $data): Order
+    public function execute(?User $user, CreateOrderData $data, ?Closure $withinTransaction = null): Order
     {
         $this->guardAgainstReplay($user, $data->idempotencyKey);
 
@@ -127,7 +133,7 @@ class CreateOrderAction
         }
 
         try {
-            $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor);
+            $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor, $withinTransaction);
         } catch (UniqueConstraintViolationException $exception) {
             // Concurrent submission with the same key: PostgreSQL makes the loser
             // wait on the UNIQUE index until the winner commits, then fails here.
@@ -145,7 +151,9 @@ class CreateOrderAction
     /**
      * Find the order already created for this submission key, scoped to its owner.
      *
-     * @throws DomainException when the key belongs to an order of another owner
+     * An order of another owner is reported as not found, so the answer never
+     * distinguishes a foreign key from an unknown one. Guest orders (no owner)
+     * still need a session-level access check by the caller.
      */
     public function findSubmittedOrder(?User $user, ?string $idempotencyKey): ?Order
     {
@@ -162,7 +170,7 @@ class CreateOrderAction
         $ownerId = $order->user_id !== null ? (int) $order->user_id : null;
 
         if ($ownerId !== ($user?->id !== null ? (int) $user->id : null)) {
-            throw new DomainException('No fue posible confirmar este envío. Recarga el checkout e intenta de nuevo.');
+            return null;
         }
 
         return $order;
@@ -183,8 +191,9 @@ class CreateOrderAction
         OrderPricingResult $pricing,
         DistributorTier $pricingTier,
         ?TierAdvisorData $advisor,
+        ?Closure $withinTransaction,
     ): Order {
-        return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor) {
+        return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor, $withinTransaction) {
             $status = $data->requiresApproval
                 ? OrderStatus::PendingApproval
                 : OrderStatus::Submitted;
@@ -256,6 +265,10 @@ class CreateOrderAction
 
             if (! $data->requiresApproval) {
                 event(new OrderPlaced($order));
+            }
+
+            if ($withinTransaction !== null) {
+                $withinTransaction($order);
             }
 
             return $order;

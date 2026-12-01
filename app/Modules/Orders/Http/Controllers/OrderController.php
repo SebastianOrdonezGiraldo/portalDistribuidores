@@ -31,6 +31,8 @@ class OrderController extends Controller
 {
     private const GUEST_ORDERS_SESSION_KEY = 'orders.guest_access';
 
+    private const STALE_CHECKOUT_MESSAGE = 'Este checkout ya no corresponde a tu carrito actual: el pedido pudo haberse registrado ya o el carrito cambió. Revisa tus pedidos o tu carrito antes de continuar.';
+
     private const SESSION_EXPIRED_MESSAGE = 'Tu sesión expiró o ya no es válida. Inicia sesión para continuar con tu pedido.';
 
     /**
@@ -51,7 +53,8 @@ class OrderController extends Controller
      * @bodyParam city string required Ciudad. Example: Bogota
      * @bodyParam department string required Departamento configurado. Example: Cundinamarca
      * @bodyParam notes string Notas del pedido. Example: Entregar en recepcion
-     * @bodyParam idempotency_key string Clave UUID unica por envio de checkout (tambien header Idempotency-Key). Reintentos con la misma clave devuelven el pedido original. Example: 0b9f0c8e-3c1a-4f7e-9a51-2d0f6c4b7e11
+     * @bodyParam idempotency_key string Identidad del carrito que se muestra en el checkout (tambien header Idempotency-Key). Un reintento para un carrito ya convertido devuelve el pedido original. Example: cart-42
+     * @bodyParam cart_fingerprint string Huella del contenido del carrito al renderizar el checkout. Example: 3f1a...
      *
      * @response 302 {"redirect":"orders.submitted|empresa.orders.show|cart.index"}
      * @response 403 {"message":"Rol sin permisos para crear pedidos"}
@@ -71,18 +74,35 @@ class OrderController extends Controller
                 ->withErrors('Tu rol de empresa no permite crear pedidos.');
         }
 
-        $idempotencyKey = $request->validated('idempotency_key');
+        // The key identifies the cart instance (CartService::checkoutKey()): every tab
+        // or device rendering checkout for the same cart posts the same key, and the
+        // cart is consumed with the order, so one cart can become only one order.
+        $postedKey = $request->validated('idempotency_key');
+        $postedFingerprint = $request->validated('cart_fingerprint');
+        $currentKey = $cartService->checkoutKey();
 
-        // A retry of an already processed submission must answer with the original
-        // order even though the cart was cleared by the first request.
-        try {
-            $existing = $createOrderAction->findSubmittedOrder($user, $idempotencyKey);
-        } catch (DomainException $exception) {
-            return redirect()->route('checkout.show')->withErrors($exception->getMessage());
+        if ($postedKey !== null && $postedKey !== $currentKey) {
+            // The cart this form was rendered for no longer exists: it was already
+            // turned into an order (retry, double click, other tab) or replaced.
+            $existing = $createOrderAction->findSubmittedOrder($user, $postedKey);
+
+            if ($existing !== null && $this->canReplayOrder($existing)) {
+                return $this->redirectToSubmittedOrder($existing);
+            }
+
+            return redirect()
+                ->route($currentKey !== null ? 'checkout.show' : 'cart.index')
+                ->withErrors(self::STALE_CHECKOUT_MESSAGE);
         }
 
-        if ($existing !== null) {
-            return $this->redirectToSubmittedOrder($existing, $cartService);
+        if ($currentKey === null) {
+            return redirect()->route('cart.index')->withErrors('No hay productos en el carrito.');
+        }
+
+        if ($postedFingerprint !== null && ! hash_equals($cartService->fingerprint(), $postedFingerprint)) {
+            return redirect()
+                ->route('checkout.show')
+                ->withErrors('Tu carrito cambió desde que abriste el checkout. Revisa el resumen y confirma de nuevo.');
         }
 
         $requiresApproval = $user !== null && $user->orderRequiresApproval();
@@ -94,21 +114,29 @@ class OrderController extends Controller
             'unit_label' => $line['unit_label'],
         ])->all();
 
-        if ($items === []) {
-            return redirect()->route('cart.index')->withErrors('No hay productos en el carrito.');
-        }
-
         $data = CreateOrderData::fromArray(array_merge($request->validated(), [
             'items' => $items,
             'requires_approval' => $requiresApproval,
+            // Server-derived, never the posted value: old forms without a key and
+            // API clients get the same one-cart-one-order guarantee.
+            'idempotency_key' => $currentKey,
         ]));
 
+        // A database cart is deleted inside the order transaction, so a concurrent
+        // request either sees the cart or sees the committed order, never neither.
+        $consumeCart = $cartService->isPersistent()
+            ? fn () => $cartService->clear()
+            : null;
+
         try {
-            $order = $createOrderAction->execute($request->user(), $data);
+            $order = $createOrderAction->execute($user, $data, $consumeCart);
         } catch (DuplicateOrderSubmissionException $duplicate) {
-            // Lost the race against a concurrent request with the same key: the
-            // winner clears the cart and issues the upload token; do not repeat it.
-            return $this->redirectToSubmittedOrder($duplicate->order, $cartService);
+            // Lost the race against a concurrent request for the same cart.
+            if ($this->canReplayOrder($duplicate->order)) {
+                return $this->redirectToSubmittedOrder($duplicate->order);
+            }
+
+            return redirect()->route('cart.index')->withErrors(self::STALE_CHECKOUT_MESSAGE);
         } catch (DomainException $exception) {
             return back()->withErrors($exception->getMessage())->withInput();
         }
@@ -369,23 +397,11 @@ class OrderController extends Controller
 
     /**
      * Response for a repeated submission: same destination as the original one,
-     * without issuing another upload token (orders.show issues one on demand).
-     *
-     * The cart is cleared only when it still holds exactly the submitted lines:
-     * that is the leftover of the original submission (e.g. it failed after the
-     * commit), while a cart refilled with something else is a new purchase.
+     * without touching the current cart or issuing another upload token
+     * (orders.show issues one on demand).
      */
-    private function redirectToSubmittedOrder(Order $order, CartService $cartService): RedirectResponse
+    private function redirectToSubmittedOrder(Order $order): RedirectResponse
     {
-        if ($this->cartMatchesOrder($cartService, $order)) {
-            $cartService->clear();
-        }
-
-        if ($order->user_id === null) {
-            // The concurrent original request may save the session after this one.
-            $this->rememberGuestOrder($order);
-        }
-
         if ($order->status === OrderStatus::PendingApproval) {
             return redirect()
                 ->route('empresa.orders.show', $order)
@@ -397,29 +413,16 @@ class OrderController extends Controller
             ->with('status', 'Este pedido ya había sido registrado. No se creó un pedido duplicado.');
     }
 
-    private function cartMatchesOrder(CartService $cartService, Order $order): bool
+    /**
+     * A replay never grants access: the requester must already be able to see the
+     * order (owner, or guest session that created it). A key alone is not a credential.
+     */
+    private function canReplayOrder(Order $order): bool
     {
-        $cartLines = $cartService->items()
-            ->map(fn (array $line): string => $line['product']->id.':'.($line['variant']?->id ?? '-').':'.(int) $line['qty'])
-            ->sort()
-            ->values()
-            ->all();
-
-        if ($cartLines === []) {
-            return false;
-        }
-
-        $orderLines = $order->items()
-            ->get(['product_id', 'product_variant_id', 'qty'])
-            ->map(fn ($item): string => $item->product_id.':'.($item->product_variant_id ?? '-').':'.(int) $item->qty)
-            ->sort()
-            ->values()
-            ->all();
-
-        return $cartLines === $orderLines;
+        return $this->canAccessOrder($order);
     }
 
-        private function rememberGuestOrder(Order $order): void
+    private function rememberGuestOrder(Order $order): void
     {
         $guestOrderIds = collect(session(self::GUEST_ORDERS_SESSION_KEY, []))
             ->map(fn ($id) => (int) $id)
