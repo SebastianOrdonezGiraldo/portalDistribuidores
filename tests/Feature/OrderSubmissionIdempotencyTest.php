@@ -13,6 +13,7 @@ use App\Modules\Orders\Models\Cart;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Orders\Services\OrderInventoryService;
+use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Shared\Enums\UserRole;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Database\Events\QueryExecuted;
@@ -578,6 +579,32 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $this->assertNull(session('orders.cart.items'));
         $this->assertNull($order->fresh()->guest_session_hash);
         $this->assertDatabaseCount('orders', 1);
+    }
+
+    /**
+     * A checkout that outlives the session lock (30 s) can commit after login
+     * revoked its session: the revocation still applies to that order.
+     */
+    public function test_revocation_also_covers_an_order_committed_after_it(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $tab = $this->renderCheckout();
+
+        // Login of this session runs first and revokes its id...
+        GuestOrderAccess::revokeForSession($this->browserSessionId);
+
+        // ...then the slow checkout commits with the old id's hash.
+        $this->post(route('orders.store'), $this->payload($tab));
+        $order = Order::query()->sole();
+        $this->assertSame(GuestOrderAccess::hashFor($this->browserSessionId), $order->guest_session_hash);
+
+        session()->forget('orders.guest_access');
+        session()->save();
+
+        $this->get(route('orders.submitted', ['order' => $order]))->assertRedirect();
+        $this->assertDatabaseHas('revoked_guest_sessions', ['session_hash' => $order->guest_session_hash]);
     }
 
     public function test_guest_keeps_access_when_its_session_payload_is_lost(): void

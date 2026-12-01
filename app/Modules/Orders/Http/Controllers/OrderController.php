@@ -406,12 +406,14 @@ class OrderController extends Controller
         // same browser keeps access if its session payload was lost/overwritten. The
         // link is only honoured within one session lifetime from the order: an
         // expired or abandoned session id cannot recover the order later. Logging
-        // in/out revokes it (GuestOrderAccess::revokeForSession).
+        // in/out revokes it (GuestOrderAccess::revokeForSession), durably: an order
+        // committed after the revocation is refused too.
         return $user === null
             && $order->user_id === null
             && is_string($order->guest_session_hash)
             && $order->created_at->greaterThan(now()->subMinutes((int) config('session.lifetime', 120)))
-            && hash_equals($order->guest_session_hash, GuestOrderAccess::hashFor(session()->getId()));
+            && hash_equals($order->guest_session_hash, GuestOrderAccess::hashFor(session()->getId()))
+            && ! GuestOrderAccess::isRevoked($order->guest_session_hash);
     }
 
     private function unauthorizedOrderAccessResponse(): RedirectResponse

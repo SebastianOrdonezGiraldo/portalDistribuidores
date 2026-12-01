@@ -211,36 +211,6 @@ class CreateOrderAction
         }
     }
 
-    /**
-     * Lock every product and variant of the order in id order (the order used by
-     * OrderInventoryService) before order_items are inserted. Each item insert
-     * takes FOR KEY SHARE on its product and variant through the foreign keys;
-     * upgrading to FOR UPDATE later (HOLDs) would let two checkouts sharing a
-     * product each hold the share lock the other needs (deadlock 40P01).
-     */
-    private function lockInventoryRows(OrderPricingResult $pricing): void
-    {
-        $productIds = $pricing->lines
-            ->map(fn (OrderPricingLine $line): int => (int) $line->product->id)
-            ->unique()
-            ->sort()
-            ->values()
-            ->all();
-        $variantIds = $pricing->lines
-            ->map(fn (OrderPricingLine $line): ?int => $line->variant !== null ? (int) $line->variant->id : null)
-            ->filter()
-            ->unique()
-            ->sort()
-            ->values()
-            ->all();
-
-        Product::query()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->pluck('id');
-
-        if ($variantIds !== []) {
-            ProductVariant::query()->whereIn('id', $variantIds)->orderBy('id')->lockForUpdate()->pluck('id');
-        }
-    }
-
     private function persistOrder(
         ?User $user,
         CreateOrderData $data,
@@ -257,7 +227,12 @@ class CreateOrderAction
             }
 
             // Second: products and variants, before any row that references them.
-            $this->lockInventoryRows($pricing);
+            // Products, then variants, in id order (OrderInventoryService::lockInventoryRows):
+            // order_items take FOR KEY SHARE on them, so they are locked before.
+            $this->orderInventoryService->lockInventoryRows(
+                $pricing->lines->map(fn (OrderPricingLine $line): int => (int) $line->product->id),
+                $pricing->lines->map(fn (OrderPricingLine $line): ?int => $line->variant?->id),
+            );
 
             $status = $data->requiresApproval
                 ? OrderStatus::PendingApproval
