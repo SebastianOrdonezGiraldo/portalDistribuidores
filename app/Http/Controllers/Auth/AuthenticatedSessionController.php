@@ -49,12 +49,16 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request, CartService $cartService): RedirectResponse
     {
+        // SessionGuard::login() already migrates the session id inside
+        // authenticate(): remember the guest id to revoke its order links.
+        $guestSessionId = $request->session()->getId();
+
         $request->authenticate();
 
-        // Before the session id rotates: lines without identity must not travel to
-        // the new session, and links bound to the old id are revoked.
+        // Lines without identity must not travel to the new session, and links
+        // bound to the guest session id are revoked.
         $cartService->discardUnidentifiedSessionCart();
-        GuestOrderAccess::revokeForSession($request->session()->getId());
+        GuestOrderAccess::revokeForSession($guestSessionId);
 
         $request->session()->regenerate();
 
