@@ -30,7 +30,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
-    private const GUEST_ORDERS_SESSION_KEY = 'orders.guest_access';
+    private const GUEST_ORDERS_SESSION_KEY = GuestOrderAccess::SESSION_KEY;
 
     private const UNCONFIRMED_CHECKOUT_MESSAGE = 'Revisa el resumen de tu pedido y confírmalo de nuevo desde el checkout.';
 
@@ -394,11 +394,7 @@ class OrderController extends Controller
             return true;
         }
 
-        $guestOrderIds = collect(session(self::GUEST_ORDERS_SESSION_KEY, []))
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        if (in_array((int) $order->id, $guestOrderIds, true)) {
+        if (GuestOrderAccess::sessionGrants($order)) {
             return true;
         }
 

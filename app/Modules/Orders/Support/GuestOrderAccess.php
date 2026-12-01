@@ -12,6 +12,27 @@ final class GuestOrderAccess
 {
     public const REVOKED_TABLE = 'revoked_guest_sessions';
 
+    /** Session payload key listing the guest orders this browser placed. */
+    public const SESSION_KEY = 'orders.guest_access';
+
+    /**
+     * Whether the current session's own guest list grants access to the order.
+     *
+     * A revoked session id never grants anything: a late request (a checkout that
+     * finished after login destroyed that id) can write the list back under the
+     * old id. Access that legitimately moved to the new id on login is unaffected,
+     * because only the old id is revoked.
+     */
+    public static function sessionGrants(Order $order): bool
+    {
+        $guestOrderIds = collect(session(self::SESSION_KEY, []))
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return in_array((int) $order->id, $guestOrderIds, true)
+            && ! self::isRevoked(self::hashFor(session()->getId()));
+    }
+
     public static function hashFor(string $sessionId): string
     {
         return hash('sha256', $sessionId);

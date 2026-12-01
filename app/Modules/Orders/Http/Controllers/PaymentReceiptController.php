@@ -7,6 +7,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
+use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -155,10 +156,6 @@ class PaymentReceiptController extends Controller
 
     private function hasGuestAccess(Order $order): bool
     {
-        $guestOrderIds = collect(session('orders.guest_access', []))
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        return in_array((int) $order->id, $guestOrderIds, true);
+        return GuestOrderAccess::sessionGrants($order);
     }
 }

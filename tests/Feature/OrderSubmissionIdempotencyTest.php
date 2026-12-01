@@ -607,6 +607,36 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $this->assertDatabaseHas('revoked_guest_sessions', ['session_hash' => $order->guest_session_hash]);
     }
 
+    /**
+     * A late request of a revoked session id writes orders.guest_access back
+     * under that id: the list must not grant access from a revoked id, while
+     * access that moved to the new id on login keeps working.
+     */
+    public function test_revoked_session_id_never_grants_access_through_its_guest_list(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $this->post(route('orders.store'), $this->payload($this->renderCheckout()));
+        $order = Order::query()->sole();
+        $this->get(route('orders.submitted', ['order' => $order]))->assertOk();
+
+        // Login destroyed this id; a late checkout response restores its list.
+        GuestOrderAccess::revokeForSession($this->browserSessionId);
+        session([GuestOrderAccess::SESSION_KEY => [$order->id]]);
+        session()->save();
+
+        $this->get(route('orders.submitted', ['order' => $order]))->assertRedirect();
+        $this->assertFalse(GuestOrderAccess::sessionGrants($order));
+
+        // The same list under a new, non-revoked id (migrated on login) still works.
+        $this->useBrowserSession();
+        session([GuestOrderAccess::SESSION_KEY => [$order->id]]);
+        session()->save();
+
+        $this->get(route('orders.submitted', ['order' => $order]))->assertOk();
+    }
+
     public function test_guest_keeps_access_when_its_session_payload_is_lost(): void
     {
         $this->useBrowserSession();
