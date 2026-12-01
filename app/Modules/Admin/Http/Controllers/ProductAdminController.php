@@ -303,6 +303,11 @@ class ProductAdminController extends Controller
         }
 
         $product = DB::transaction(function () use ($updateAction, $variantSyncService, $product, $productPayload, $validatedPayload) {
+            // Lock the parent row first, like checkout and stock updates (product,
+            // then its variants). update() skips the UPDATE when nothing changed,
+            // and the variant sync writes variants before the parent aggregate:
+            // without this lock the order would invert and could deadlock (40P01).
+            $product = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $updatedProduct = $updateAction->execute($product, $productPayload);
             $variantSyncService->sync($updatedProduct, $validatedPayload);
 
