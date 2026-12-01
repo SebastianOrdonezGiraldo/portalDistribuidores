@@ -12,10 +12,13 @@ use App\Modules\Orders\Events\OrderPlaced;
 use App\Modules\Orders\Models\Cart;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
+use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Shared\Enums\UserRole;
+use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -355,9 +358,11 @@ class OrderSubmissionIdempotencyTest extends TestCase
     }
 
     /**
-     * Lock order carts → products/variants → cart_items: the cart row is read
-     * under lock before any HOLD exists and deleted only after the HOLDs, so a
-     * catalog delete (products → cart_items cascade) cannot form a cycle.
+     * Lock order carts → products/variants → order_items/HOLDs → cart delete: the
+     * cart row is read under lock first; products are locked before order_items
+     * (whose FKs take FOR KEY SHARE) so two carts sharing a product cannot
+     * deadlock; the cart is deleted only after the HOLDs, so a catalog delete
+     * (products → cart_items cascade) cannot form a cycle either.
      */
     public function test_cart_is_locked_first_and_deleted_last(): void
     {
@@ -371,6 +376,10 @@ class OrderSubmissionIdempotencyTest extends TestCase
 
             if (str_starts_with($sql, 'select * from "carts" where "carts"."id" = ?') && $this->insideCreateOrderAction()) {
                 $events[] = 'lock cart';
+            } elseif (str_starts_with($sql, 'select "id" from "products"') && $this->insideCreateOrderAction()) {
+                $events[] = 'lock products';
+            } elseif (str_starts_with($sql, 'insert into "order_items"')) {
+                $events[] = 'items';
             } elseif (str_starts_with($sql, 'insert into "inventory_holds"')) {
                 $events[] = 'hold';
             } elseif (str_starts_with($sql, 'delete from "carts"')) {
@@ -380,7 +389,7 @@ class OrderSubmissionIdempotencyTest extends TestCase
 
         $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertRedirect();
 
-        $this->assertSame(['lock cart', 'hold', 'delete cart'], array_values(array_unique($events)));
+        $this->assertSame(['lock cart', 'lock products', 'items', 'hold', 'delete cart'], array_values(array_unique($events)));
         $this->assertOneOrderWithOneHold($product, 2.0);
     }
 
@@ -656,6 +665,66 @@ class OrderSubmissionIdempotencyTest extends TestCase
         foreach (['orders.store', 'cart.store', 'cart.update', 'cart.destroy'] as $name) {
             $this->assertNotNull(app('router')->getRoutes()->getByName($name)->locksFor(), $name);
         }
+
+        // Login revokes guest links: it must wait for an order of the same session.
+        $login = app('router')->getRoutes()->match(Request::create('/login', 'POST'));
+        $this->assertNotNull($login->locksFor());
+    }
+
+    public function test_deleting_the_order_never_lets_its_guest_cart_be_ordered_again(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $staleItems = session('orders.cart.items');
+        $staleToken = session('orders.cart.checkout_token');
+        $tab = $this->renderCheckout();
+        $this->post(route('orders.store'), $this->payload($tab));
+        $order = Order::query()->sole();
+
+        // An admin deletes the order (as OrderAdminController::destroy does)...
+        DB::transaction(function () use ($order): void {
+            app(OrderInventoryService::class)->releaseForOrder($order, null, 'order_deleted');
+            $order->delete();
+        });
+        $this->assertDatabaseHas('order_checkout_keys', ['checkout_key' => $tab['idempotency_key'], 'order_id' => null]);
+
+        // ...and a stale copy of the cart comes back to the session.
+        session(['orders.cart.items' => $staleItems, 'orders.cart.checkout_token' => $staleToken]);
+        session()->save();
+
+        $this->post(route('orders.store'), $this->payload($tab))->assertRedirect(route('cart.index'));
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(0, InventoryHold::query()->where('status', InventoryHold::STATUS_ACTIVE)->count());
+        $this->assertSame(0.0, (float) $product->fresh()->reserved_stock);
+        $this->assertNull(session('orders.cart.items'));
+    }
+
+    public function test_consumed_key_is_rejected_even_if_the_cart_copy_survives(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $tab = $this->renderCheckout();
+        // Consumed by an order that was deleted afterwards (order_id set to NULL).
+        DB::table('order_checkout_keys')->insert(['checkout_key' => $tab['idempotency_key'], 'order_id' => null, 'created_at' => now()]);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(CreateOrderAction::CONSUMED_CART_MESSAGE);
+
+        app(CreateOrderAction::class)->execute(null, CreateOrderData::fromArray([
+            'contact_name' => 'Invitado',
+            'contact_email' => 'invitado@test.com',
+            'phone' => '3001112233',
+            'company_name' => 'Empresa',
+            'company_nit' => '900111222',
+            'company_address' => 'Calle 1',
+            'city' => 'Bogota',
+            'department' => 'Cundinamarca',
+            'items' => [['product_id' => $product->id, 'variant_id' => null, 'qty' => 1, 'unit_label' => 'unidades']],
+            'idempotency_key' => $tab['idempotency_key'],
+        ]));
     }
 
     /**

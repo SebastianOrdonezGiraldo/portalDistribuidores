@@ -13,6 +13,7 @@ use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
+use App\Modules\Orders\Pricing\OrderPricingLine;
 use App\Modules\Orders\Pricing\OrderPricingResult;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
 use App\Modules\Orders\Pricing\TierPrice;
@@ -21,6 +22,7 @@ use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
+use App\Modules\Orders\Support\ConsumedCheckoutKeys;
 use App\Modules\Orders\Support\OrderLineVat;
 use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Enums\OrderStatus;
@@ -52,6 +54,8 @@ use Illuminate\Support\Str;
  */
 class CreateOrderAction
 {
+    public const CONSUMED_CART_MESSAGE = 'Este carrito ya se usó para un pedido. Agrega de nuevo los productos, por favor.';
+
     public function __construct(
         private readonly OrderStatusTransitionService $orderStatusTransitionService,
         private readonly OrderInventoryService $orderInventoryService,
@@ -75,6 +79,7 @@ class CreateOrderAction
     public function execute(?User $user, CreateOrderData $data, ?Closure $lockSource = null, ?Closure $consumeSource = null): Order
     {
         $this->guardAgainstReplay($user, $data->idempotencyKey);
+        $this->guardAgainstConsumedKey($data->idempotencyKey);
 
         $productIds = collect($data->items)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->all();
         $variantIds = collect($data->items)
@@ -149,6 +154,8 @@ class CreateOrderAction
             // Its whole transaction (items + HOLDs) was rolled back.
             if ($data->idempotencyKey !== null) {
                 $this->guardAgainstReplay($user, $data->idempotencyKey);
+                // The key is consumed but its order was deleted afterwards.
+                $this->guardAgainstConsumedKey($data->idempotencyKey);
             }
 
             throw $exception;
@@ -194,6 +201,46 @@ class CreateOrderAction
         }
     }
 
+    /**
+     * A cart instance becomes at most one order, even after that order is deleted.
+     */
+    private function guardAgainstConsumedKey(?string $idempotencyKey): void
+    {
+        if (ConsumedCheckoutKeys::isConsumed($idempotencyKey)) {
+            throw new DomainException(self::CONSUMED_CART_MESSAGE);
+        }
+    }
+
+    /**
+     * Lock every product and variant of the order in id order (the order used by
+     * OrderInventoryService) before order_items are inserted. Each item insert
+     * takes FOR KEY SHARE on its product and variant through the foreign keys;
+     * upgrading to FOR UPDATE later (HOLDs) would let two checkouts sharing a
+     * product each hold the share lock the other needs (deadlock 40P01).
+     */
+    private function lockInventoryRows(OrderPricingResult $pricing): void
+    {
+        $productIds = $pricing->lines
+            ->map(fn (OrderPricingLine $line): int => (int) $line->product->id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        $variantIds = $pricing->lines
+            ->map(fn (OrderPricingLine $line): ?int => $line->variant !== null ? (int) $line->variant->id : null)
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        Product::query()->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->pluck('id');
+
+        if ($variantIds !== []) {
+            ProductVariant::query()->whereIn('id', $variantIds)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+    }
+
     private function persistOrder(
         ?User $user,
         CreateOrderData $data,
@@ -208,6 +255,9 @@ class CreateOrderAction
             if ($lockSource !== null) {
                 $lockSource();
             }
+
+            // Second: products and variants, before any row that references them.
+            $this->lockInventoryRows($pricing);
 
             $status = $data->requiresApproval
                 ? OrderStatus::PendingApproval
@@ -243,6 +293,10 @@ class CreateOrderAction
                 'distributor_tier_snapshot' => $pricingTier,
                 'total_amount' => 0,
             ], $this->snapshotMapper->headerAttributes($pricing), $this->orderAdvisorResolver->snapshotAttributes($advisor)));
+
+            if ($data->idempotencyKey !== null) {
+                ConsumedCheckoutKeys::record($data->idempotencyKey, (int) $order->id);
+            }
 
             foreach ($pricing->lines as $line) {
                 $order->items()->create(array_merge([

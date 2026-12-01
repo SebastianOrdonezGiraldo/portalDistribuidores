@@ -11,6 +11,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingLine;
 use App\Modules\Orders\Pricing\OrderPricingResult;
+use App\Modules\Orders\Support\ConsumedCheckoutKeys;
 use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Orders\Support\OrderLineVat;
 use App\Modules\Shared\Enums\DistributorTier;
@@ -652,7 +653,7 @@ class CartService
             return [];
         }
 
-        if (Order::query()->where('idempotency_key', $key)->exists()) {
+        if (ConsumedCheckoutKeys::isConsumed($key)) {
             Session::forget(self::SESSION_KEY);
             Session::forget(self::GUEST_CART_TOKEN_SESSION_KEY);
             Session::flash('warning', 'Ese carrito ya se convirtió en un pedido. Puedes verlo en la confirmación que recibiste.');
