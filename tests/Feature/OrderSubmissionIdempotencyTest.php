@@ -77,7 +77,8 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
         $this->assertSame(1, InventoryHold::query()->count());
         $this->assertSame(2.0, (float) $product->fresh()->reserved_stock);
-        $this->assertSame(1, app(CartService::class)->count());
+        // count() sums units: the refilled cart (qty 3) was not cleared by the replay.
+        $this->assertSame(3, app(CartService::class)->count());
     }
 
     public function test_a_new_key_creates_a_new_order(): void
