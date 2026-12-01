@@ -55,11 +55,21 @@ class Order extends Model
 
     public const OC_PADDING = 6;
 
+    /**
+     * Guest access link (hash of the placing session id); never serialized.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'guest_session_hash',
+    ];
+
     protected $fillable = [
         'distributor_id',
         'user_id',
         'oc_number',
         'idempotency_key',
+        'guest_session_hash',
         'contact_name',
         'contact_email',
         'company_name',

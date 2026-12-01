@@ -120,12 +120,15 @@ class OrderController extends Controller
             // Server-derived, never the posted value: old forms without a key and
             // API clients get the same one-cart-one-order guarantee.
             'idempotency_key' => $currentKey,
+            'guest_session_hash' => $cartService->guestSessionHash(),
         ]));
 
-        // A database cart is deleted inside the order transaction, so a concurrent
-        // request either sees the cart or sees the committed order, never neither.
+        // The exact database cart read above is locked, re-checked and deleted inside
+        // the order transaction: a concurrent request either sees that cart or sees
+        // the committed order, and a cart changed meanwhile aborts the order. Never
+        // cleared again after the commit (another device may already own a new cart).
         $consumeCart = $cartService->isPersistent()
-            ? fn () => $cartService->clear()
+            ? fn () => $cartService->consumeCheckedOutCart()
             : null;
 
         try {
@@ -142,7 +145,10 @@ class OrderController extends Controller
         }
 
         $this->rememberGuestOrder($order);
-        $cartService->clear();
+
+        if (! $cartService->isPersistent()) {
+            $cartService->clear();
+        }
 
         $paymentUploadUrl = null;
 
@@ -383,7 +389,16 @@ class OrderController extends Controller
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        return in_array((int) $order->id, $guestOrderIds, true);
+        if (in_array((int) $order->id, $guestOrderIds, true)) {
+            return true;
+        }
+
+        // Guest orders also carry the hash of the session that placed them, so the
+        // same browser keeps access even if its session payload was lost/overwritten.
+        return $user === null
+            && $order->user_id === null
+            && is_string($order->guest_session_hash)
+            && hash_equals($order->guest_session_hash, hash('sha256', session()->getId()));
     }
 
     private function unauthorizedOrderAccessResponse(): RedirectResponse

@@ -24,6 +24,7 @@ final readonly class CreateOrderData
         public string $checkoutIntent = 'quote',
         public ?PaymentMethod $paymentMethod = null,
         public ?string $idempotencyKey = null,
+        public ?string $guestSessionHash = null,
     ) {}
 
     public static function fromArray(array $payload): self
@@ -61,6 +62,7 @@ final readonly class CreateOrderData
             idempotencyKey: is_string($payload['idempotency_key'] ?? null) && $payload['idempotency_key'] !== ''
                 ? $payload['idempotency_key']
                 : null,
+            guestSessionHash: is_string($payload['guest_session_hash'] ?? null) ? $payload['guest_session_hash'] : null,
         );
     }
 

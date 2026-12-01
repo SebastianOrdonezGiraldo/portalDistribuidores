@@ -37,6 +37,11 @@ class CartService
 
     private ?Collection $resolvedItems = null;
 
+    /** Cart row and raw lines read together with $resolvedItems (one snapshot). */
+    private ?int $resolvedCartId = null;
+
+    private ?string $resolvedRawFingerprint = null;
+
     private ?OrderPricingResult $pricingResult = null;
 
     public function __construct(
@@ -82,6 +87,13 @@ class CartService
         $items[$lineKey]['unit_label'] = $unitLabel;
 
         Session::put(self::SESSION_KEY, $items);
+
+        // Created by a mutation, never by a GET: concurrent checkout renders of the
+        // same session must all read the same token.
+        if (! is_string(Session::get(self::GUEST_CART_TOKEN_SESSION_KEY))) {
+            Session::put(self::GUEST_CART_TOKEN_SESSION_KEY, (string) Str::uuid());
+        }
+
         $this->forgetResolved();
     }
 
@@ -260,24 +272,55 @@ class CartService
      */
     public function checkoutKey(): ?string
     {
+        // items() takes the snapshot: identity and lines come from the same read.
         if ($this->items()->isEmpty()) {
             return null;
         }
 
         if ($this->usesPersistentCart()) {
-            $cart = $this->persistentCart();
-
-            return $cart ? 'cart-'.$cart->id : null;
+            return $this->resolvedCartId !== null ? 'cart-'.$this->resolvedCartId : null;
         }
 
         $token = Session::get(self::GUEST_CART_TOKEN_SESSION_KEY);
 
-        if (! is_string($token) || $token === '') {
-            $token = (string) Str::uuid();
-            Session::put(self::GUEST_CART_TOKEN_SESSION_KEY, $token);
+        if (is_string($token) && $token !== '') {
+            return 'guest-'.$token;
         }
 
-        return 'guest-'.$token;
+        // Session carts filled before tokens existed: derive a stable key from the
+        // session id instead of writing a token during a read.
+        return 'guest-s'.substr(hash('sha256', Session::getId()), 0, 40);
+    }
+
+    /**
+     * Consume the exact database cart that checkout read, under the same row lock
+     * that every cart mutation takes. Must run inside the order transaction.
+     *
+     * @throws DomainException when that cart no longer exists or its lines changed
+     */
+    public function consumeCheckedOutCart(): void
+    {
+        $user = Auth::user();
+        $cart = $this->resolvedCartId !== null && $user !== null
+            ? Cart::query()->whereKey($this->resolvedCartId)->where('user_id', $user->id)->lockForUpdate()->first()
+            : null;
+
+        if ($cart === null || $this->rawFingerprint($this->rawItemsForCart($cart)) !== $this->resolvedRawFingerprint) {
+            throw new DomainException('Tu carrito cambió mientras se confirmaba el pedido. Revisa el checkout e intenta de nuevo.');
+        }
+
+        $cart->delete();
+        Session::forget(self::CART_REFERENCE_SESSION_KEY);
+        Session::forget(self::SESSION_KEY);
+        $this->forgetResolved();
+    }
+
+    /**
+     * Hash of the guest session, persisted on guest orders as their access link.
+     */
+    public function guestSessionHash(): ?string
+    {
+        return Auth::check() ? null : hash('sha256', Session::getId());
     }
 
     /**
@@ -336,7 +379,7 @@ class CartService
             return $this->resolvedItems;
         }
 
-        $raw = $this->rawItems();
+        $raw = $this->readSnapshot();
 
         if ($raw === []) {
             $this->resolvedItems = collect();
@@ -481,6 +524,43 @@ class CartService
     {
         $this->resolvedItems = null;
         $this->pricingResult = null;
+        $this->resolvedCartId = null;
+        $this->resolvedRawFingerprint = null;
+    }
+
+    /**
+     * Read the raw lines and, for database carts, remember which row they came from.
+     *
+     * @return array<string, array{product_id:int, variant_id:int|null, qty:int, unit_label:string}>
+     */
+    private function readSnapshot(): array
+    {
+        if ($this->usesPersistentCart()) {
+            $cart = $this->persistentCart();
+            $raw = $cart ? $this->rawItemsForCart($cart) : [];
+            $this->resolvedCartId = $cart?->id;
+        } else {
+            $raw = Session::get(self::SESSION_KEY, []);
+            $this->resolvedCartId = null;
+        }
+
+        $this->resolvedRawFingerprint = $this->rawFingerprint($raw);
+
+        return $raw;
+    }
+
+    /**
+     * @param  array<string, array{product_id:int, variant_id:int|null, qty:int, unit_label:string}>  $raw
+     */
+    private function rawFingerprint(array $raw): string
+    {
+        $lines = collect($raw)
+            ->map(fn (array $item): string => (int) $item['product_id'].':'.($item['variant_id'] ?? '-').':'.(int) $item['qty'].':'.($item['unit_label'] ?? ''))
+            ->sort()
+            ->values()
+            ->all();
+
+        return hash('sha256', implode('|', $lines));
     }
 
     public function count(): int

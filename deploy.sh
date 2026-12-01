@@ -413,6 +413,7 @@ DB_PASSWORD_VALUE="$(read_env_value DB_PASSWORD)"
 DB_SSLMODE_VALUE="$(read_env_value DB_SSLMODE)"
 QUEUE_CONNECTION_VALUE="$(read_env_value QUEUE_CONNECTION)"; QUEUE_CONNECTION_VALUE="${QUEUE_CONNECTION_VALUE:-database}"
 CACHE_STORE_VALUE="$(read_env_value CACHE_STORE)"; CACHE_STORE_VALUE="${CACHE_STORE_VALUE:-database}"
+DB_QUEUE_CONNECTION_VALUE="$(read_env_value DB_QUEUE_CONNECTION)"
 DB_QUEUE_VALUE="$(read_env_value DB_QUEUE)"; DB_QUEUE_VALUE="${DB_QUEUE_VALUE:-default}"
 DB_QUEUE_RETRY_AFTER_VALUE="$(read_env_value DB_QUEUE_RETRY_AFTER)"; DB_QUEUE_RETRY_AFTER_VALUE="${DB_QUEUE_RETRY_AFTER_VALUE:-660}"
 SESSION_SECURE_COOKIE_VALUE="$(read_env_value SESSION_SECURE_COOKIE)"
@@ -436,6 +437,9 @@ TECH_SHEETS_DISK_VALUE="$(read_env_value TECH_SHEETS_DISK)"; TECH_SHEETS_DISK_VA
 [[ "$QUEUE_CONNECTION_VALUE" == "database" ]] || fail "QUEUE_CONNECTION must be database."
 [[ "$CACHE_STORE_VALUE" == "database" ]] || fail "CACHE_STORE must be database."
 [[ "$DB_QUEUE_VALUE" == "default" ]] || fail "DB_QUEUE must be default."
+# Order creation dispatches its PDF/email jobs inside the order transaction: the
+# jobs table must live on the default DB connection to commit/roll back with it.
+[[ -z "$DB_QUEUE_CONNECTION_VALUE" ]] || fail "DB_QUEUE_CONNECTION must be unset (jobs share the order transaction)."
 [[ "$DB_QUEUE_RETRY_AFTER_VALUE" =~ ^[0-9]+$ ]] || fail "DB_QUEUE_RETRY_AFTER must be numeric."
 (( DB_QUEUE_RETRY_AFTER_VALUE > 600 )) || fail "DB_QUEUE_RETRY_AFTER must exceed the worker timeout."
 [[ "${SESSION_SECURE_COOKIE_VALUE,,}" == "true" ]] || fail "SESSION_SECURE_COOKIE must be true."

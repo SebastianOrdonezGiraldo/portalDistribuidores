@@ -17,6 +17,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -50,6 +51,7 @@ class OrderSubmissionIdempotencyTest extends TestCase
 
     public function test_guest_tabs_share_a_key_that_rotates_after_the_order(): void
     {
+        $this->useBrowserSession();
         $product = $this->product();
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
 
@@ -118,10 +120,7 @@ class OrderSubmissionIdempotencyTest extends TestCase
         // Fires inside B's CreateOrderAction::execute, after B's replay lookup and
         // before B's transaction: request A runs to completion in that window.
         Product::retrieved(function () use (&$fired, $user, $product, $cartId, $tab): void {
-            $insideExecute = collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))
-                ->contains(fn (array $frame): bool => ($frame['class'] ?? null) === CreateOrderAction::class);
-
-            if ($fired || ! $insideExecute) {
+            if ($fired || ! $this->insideCreateOrderAction()) {
                 return;
             }
 
@@ -143,13 +142,16 @@ class OrderSubmissionIdempotencyTest extends TestCase
 
     public function test_guest_key_does_not_grant_access_from_another_session(): void
     {
+        $this->useBrowserSession();
         $product = $this->product();
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
         $tab = $this->renderCheckout();
         $this->post(route('orders.store'), $this->payload($tab));
         $order = Order::query()->sole();
 
-        $this->flushSession();
+        // A different browser session: new id, empty payload.
+        $this->useBrowserSession();
+        $this->app['session']->flush();
 
         $this->post(route('orders.store'), $this->payload($tab))
             ->assertRedirect(route('cart.index'))
@@ -160,6 +162,7 @@ class OrderSubmissionIdempotencyTest extends TestCase
 
     public function test_guest_retry_in_the_same_session_returns_the_order(): void
     {
+        $this->useBrowserSession();
         $product = $this->product();
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
         $tab = $this->renderCheckout();
@@ -271,6 +274,197 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $this->assertSame(0, Cart::query()->count());
     }
 
+    /**
+     * Real database queue (same connection, after_commit=false): a failure after
+     * the jobs row was written and the cart was deleted rolls both back.
+     */
+    public function test_failure_after_cart_consumption_rolls_back_jobs_and_cart(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->assertNull(config('queue.connections.database.connection'));
+        $this->assertFalse(config('queue.connections.database.after_commit'));
+
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $tab = $this->renderCheckout($user);
+        $failures = 1;
+
+        Cart::deleted(function () use (&$failures): void {
+            if ($failures-- > 0) {
+                throw new RuntimeException('failure after consuming the cart');
+            }
+        });
+
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertServerError();
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertSame(0, InventoryHold::query()->count());
+        $this->assertSame(1, Cart::query()->count());
+
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertRedirect();
+
+        $this->assertOneOrderWithOneHold($product, 2.0);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertSame(0, Cart::query()->count());
+    }
+
+    /**
+     * Another device fills a new cart right after this checkout consumed the old
+     * one: nothing after the commit may delete it.
+     */
+    public function test_checkout_never_deletes_a_new_cart_from_another_device(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $tab = $this->renderCheckout($user);
+        $newCartId = null;
+
+        Cart::deleted(function () use (&$newCartId, $user, $product): void {
+            if ($newCartId !== null) {
+                return;
+            }
+
+            $cart = Cart::query()->create(['user_id' => $user->id]);
+            $cart->items()->create([
+                'product_id' => $product->id,
+                'line_key' => $product->id.'-0',
+                'qty' => 5,
+                'unit_label' => 'unidades',
+            ]);
+            $newCartId = $cart->id;
+        });
+
+        $this->actingAs($user)->post(route('orders.store'), $this->payload($tab))->assertRedirect();
+
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertSame($newCartId, Cart::query()->sole()->id);
+        $this->assertSame(5, (int) Cart::query()->sole()->items()->sole()->qty);
+    }
+
+    /**
+     * The cart changes after the fingerprint check but before the order commits:
+     * the row-locked re-check aborts the order and keeps the modification.
+     */
+    public function test_cart_changed_during_checkout_aborts_the_order(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $tab = $this->renderCheckout($user);
+        $changed = false;
+
+        Product::retrieved(function () use (&$changed): void {
+            if ($changed || ! $this->insideCreateOrderAction()) {
+                return;
+            }
+
+            $changed = true;
+            Cart::query()->sole()->items()->update(['qty' => 4]);
+        });
+
+        $this->actingAs($user)
+            ->post(route('orders.store'), $this->payload($tab))
+            ->assertSessionHasErrors();
+
+        $this->assertTrue($changed);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(0, InventoryHold::query()->count());
+        $this->assertSame(4, (int) Cart::query()->sole()->items()->sole()->qty);
+    }
+
+    /**
+     * A form without key or fingerprint read cart X; before it reaches the order,
+     * another device consumes X and fills cart Y. Identity and lines come from the
+     * same snapshot (X), so the order is rejected instead of ordering X as cart-Y.
+     */
+    public function test_stale_snapshot_never_orders_old_lines_under_a_new_cart_id(): void
+    {
+        [$user, $product] = $this->distributorWithProduct();
+        $this->actingAs($user)->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2]);
+        $replaced = false;
+
+        Product::retrieved(function () use (&$replaced, $user, $product): void {
+            if ($replaced || ! $this->insideCreateOrderAction()) {
+                return;
+            }
+
+            $replaced = true;
+            Cart::query()->where('user_id', $user->id)->delete();
+            Cart::query()->create(['user_id' => $user->id])->items()->create([
+                'product_id' => $product->id,
+                'line_key' => $product->id.'-0',
+                'qty' => 1,
+                'unit_label' => 'unidades',
+            ]);
+        });
+
+        $this->actingAs($user)->post(route('orders.store'), $this->payload([]))->assertSessionHasErrors();
+
+        $this->assertTrue($replaced);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(1, (int) Cart::query()->sole()->items()->sole()->qty);
+    }
+
+    /**
+     * Two concurrent GET /checkout of a guest session must not mint different
+     * keys, and a stale session written back after the order cannot be ordered again.
+     */
+    public function test_guest_checkout_render_never_mints_a_key_and_a_restored_cart_is_not_reordered(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $staleItems = session('orders.cart.items');
+        $staleToken = session('orders.cart.checkout_token');
+        $this->assertIsString($staleToken);
+
+        $tab = $this->renderCheckout();
+        $this->assertSame('guest-'.$staleToken, $tab['idempotency_key']);
+        $this->post(route('orders.store'), $this->payload($tab));
+        $order = Order::query()->sole();
+
+        // A slower concurrent GET saves its stale copy of the session afterwards.
+        session(['orders.cart.items' => $staleItems, 'orders.cart.checkout_token' => $staleToken]);
+        session()->forget('orders.guest_access');
+        session()->save();
+
+        $this->post(route('orders.store'), $this->payload($this->renderCheckout()))
+            ->assertRedirect(route('orders.submitted', ['order' => $order]));
+
+        $this->assertOneOrderWithOneHold($product, 1.0);
+    }
+
+    public function test_legacy_guest_cart_without_token_gets_a_stable_key_without_writes(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        session(['orders.cart.items' => [
+            $product->id.'-0' => ['product_id' => $product->id, 'variant_id' => null, 'qty' => 1, 'unit_label' => 'unidades'],
+        ]]);
+
+        $tabA = $this->renderCheckout();
+        $tabB = $this->renderCheckout();
+
+        $this->assertStringStartsWith('guest-s', $tabA['idempotency_key']);
+        $this->assertSame($tabA, $tabB);
+        $this->assertNull(session('orders.cart.checkout_token'));
+    }
+
+    public function test_guest_keeps_access_when_its_session_payload_is_lost(): void
+    {
+        $this->useBrowserSession();
+        $product = $this->product();
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
+        $this->post(route('orders.store'), $this->payload($this->renderCheckout()));
+        $order = Order::query()->sole();
+
+        session()->forget('orders.guest_access');
+        session()->save();
+
+        $this->get(route('orders.submitted', ['order' => $order]))->assertOk();
+        $this->assertArrayNotHasKey('guest_session_hash', $order->toArray());
+    }
+
     public function test_order_submission_route_serializes_requests_of_the_same_session(): void
     {
         $route = app('router')->getRoutes()->getByName('orders.store');
@@ -290,6 +484,21 @@ class OrderSubmissionIdempotencyTest extends TestCase
         preg_match('/name="cart_fingerprint" value="([^"]*)"/', $html, $fingerprint);
 
         return ['idempotency_key' => $key[1] ?? '', 'cart_fingerprint' => $fingerprint[1] ?? ''];
+    }
+
+    /**
+     * Test requests carry no cookies, so each one would get a new session id;
+     * pin the session cookie like a real browser does.
+     */
+    private function useBrowserSession(): void
+    {
+        $this->withCookie(config('session.cookie'), Str::random(40));
+    }
+
+    private function insideCreateOrderAction(): bool
+    {
+        return collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))
+            ->contains(fn (array $frame): bool => ($frame['class'] ?? null) === CreateOrderAction::class);
     }
 
     private function assertOneOrderWithOneHold(Product $product, float $reserved): void

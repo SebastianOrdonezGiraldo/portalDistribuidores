@@ -211,6 +211,7 @@ class CreateOrderAction
                 // First write of the transaction: a concurrent duplicate blocks here,
                 // before any item or HOLD is written.
                 'idempotency_key' => $data->idempotencyKey,
+                'guest_session_hash' => $user === null ? $data->guestSessionHash : null,
                 'contact_name' => $data->contactName,
                 'contact_email' => $data->contactEmail,
                 'phone' => $data->phone,
