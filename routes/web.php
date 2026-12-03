@@ -10,7 +10,14 @@ use App\Modules\Orders\Http\Controllers\CartController;
 use App\Modules\Orders\Http\Controllers\CheckoutController;
 use App\Modules\Orders\Http\Controllers\OrderController;
 use App\Modules\Orders\Http\Controllers\PaymentReceiptController;
+use App\Modules\Shared\Support\RouteKeyPattern;
 use Illuminate\Support\Facades\Route;
+
+// Implicitly bound models use bigint primary keys. Constrain their parameters
+// so invalid or out-of-range segments (e.g. /orders/abc/submitted) 404 instead
+// of reaching PostgreSQL and failing with a 500. Declared before any route
+// (admin/company/auth are required below) so every route file inherits it.
+Route::patterns(array_fill_keys(RouteKeyPattern::BIGINT_PARAMETERS, RouteKeyPattern::bigint()));
 
 Route::get('/up', HealthController::class)->name('health');
 
