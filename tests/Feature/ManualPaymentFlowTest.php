@@ -88,9 +88,9 @@ class ManualPaymentFlowTest extends TestCase
         $this->addProductToCart($user, $product);
 
         $this->actingAs($user)
-            ->post(route('orders.store'), array_merge($this->validPayload, [
+            ->post(route('orders.store'), $this->withCheckoutIdentity(array_merge($this->validPayload, [
                 'checkout_intent' => 'quote',
-            ]))
+            ])))
             ->assertRedirect();
 
         $order = Order::query()->first();
@@ -108,10 +108,10 @@ class ManualPaymentFlowTest extends TestCase
         $this->addProductToCart($user, $product);
 
         $this->actingAs($user)
-            ->post(route('orders.store'), array_merge($this->validPayload, [
+            ->post(route('orders.store'), $this->withCheckoutIdentity(array_merge($this->validPayload, [
                 'checkout_intent' => 'pay',
                 'payment_method' => PaymentMethod::Bancolombia->value,
-            ]))
+            ])))
             ->assertRedirect();
 
         $order = Order::query()->first();
@@ -129,9 +129,9 @@ class ManualPaymentFlowTest extends TestCase
         $this->addProductToCart($user, $product);
 
         $this->actingAs($user)
-            ->post(route('orders.store'), array_merge($this->validPayload, [
+            ->post(route('orders.store'), $this->withCheckoutIdentity(array_merge($this->validPayload, [
                 'checkout_intent' => 'pay',
-            ]))
+            ])))
             ->assertSessionHasErrors('payment_method');
     }
 

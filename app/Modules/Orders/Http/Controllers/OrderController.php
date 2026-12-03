@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
+use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Http\Requests\StoreOrderRequest;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
@@ -14,7 +15,9 @@ use App\Modules\Orders\Services\OrderPdfGenerator;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
+use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
+use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +30,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
-    private const GUEST_ORDERS_SESSION_KEY = 'orders.guest_access';
+    private const GUEST_ORDERS_SESSION_KEY = GuestOrderAccess::SESSION_KEY;
+
+    private const UNCONFIRMED_CHECKOUT_MESSAGE = 'Revisa el resumen de tu pedido y confírmalo de nuevo desde el checkout.';
+
+    private const STALE_CHECKOUT_MESSAGE = 'Este checkout ya no corresponde a tu carrito actual: el pedido pudo haberse registrado ya o el carrito cambió. Revisa tus pedidos o tu carrito antes de continuar.';
 
     private const SESSION_EXPIRED_MESSAGE = 'Tu sesión expiró o ya no es válida. Inicia sesión para continuar con tu pedido.';
 
@@ -49,6 +56,8 @@ class OrderController extends Controller
      * @bodyParam city string required Ciudad. Example: Bogota
      * @bodyParam department string required Departamento configurado. Example: Cundinamarca
      * @bodyParam notes string Notas del pedido. Example: Entregar en recepcion
+     * @bodyParam idempotency_key string Identidad del carrito que se muestra en el checkout (tambien header Idempotency-Key). Un reintento para un carrito ya convertido devuelve el pedido original. Example: cart-42
+     * @bodyParam cart_fingerprint string Huella del contenido del carrito al renderizar el checkout. Example: 3f1a...
      *
      * @response 302 {"redirect":"orders.submitted|empresa.orders.show|cart.index"}
      * @response 403 {"message":"Rol sin permisos para crear pedidos"}
@@ -68,6 +77,43 @@ class OrderController extends Controller
                 ->withErrors('Tu rol de empresa no permite crear pedidos.');
         }
 
+        // The key identifies the cart instance (CartService::checkoutKey()): every tab
+        // or device rendering checkout for the same cart posts the same key, and the
+        // cart is consumed with the order, so one cart can become only one order.
+        $postedKey = $request->validated('idempotency_key');
+        $postedFingerprint = $request->validated('cart_fingerprint');
+        $currentKey = $cartService->checkoutKey();
+
+        // Both are rendered by the current checkout. A form without them (an older
+        // page, a client that did not read checkout) has no identity: it never
+        // creates an order, it goes back to checkout with the cart untouched.
+        if (! is_string($postedKey) || ! is_string($postedFingerprint)) {
+            return redirect()
+                ->route($currentKey !== null ? 'checkout.show' : 'cart.index')
+                ->withErrors(self::UNCONFIRMED_CHECKOUT_MESSAGE)
+                ->withInput();
+        }
+
+        if ($postedKey !== $currentKey) {
+            // The cart this form was rendered for no longer exists: it was already
+            // turned into an order (retry, double click, other tab) or replaced.
+            $existing = $createOrderAction->findSubmittedOrder($user, $postedKey);
+
+            if ($existing !== null && $this->canReplayOrder($existing)) {
+                return $this->redirectToSubmittedOrder($existing);
+            }
+
+            return redirect()
+                ->route($currentKey !== null ? 'checkout.show' : 'cart.index')
+                ->withErrors(self::STALE_CHECKOUT_MESSAGE);
+        }
+
+        if (! hash_equals($cartService->fingerprint(), $postedFingerprint)) {
+            return redirect()
+                ->route('checkout.show')
+                ->withErrors('Tu carrito cambió desde que abriste el checkout. Revisa el resumen y confirma de nuevo.');
+        }
+
         $requiresApproval = $user !== null && $user->orderRequiresApproval();
 
         $items = $cartService->items()->map(fn (array $line) => [
@@ -77,23 +123,41 @@ class OrderController extends Controller
             'unit_label' => $line['unit_label'],
         ])->all();
 
-        if ($items === []) {
-            return redirect()->route('cart.index')->withErrors('No hay productos en el carrito.');
-        }
-
         $data = CreateOrderData::fromArray(array_merge($request->validated(), [
             'items' => $items,
             'requires_approval' => $requiresApproval,
+            // Server-derived, never the posted value: old forms without a key and
+            // API clients get the same one-cart-one-order guarantee.
+            'idempotency_key' => $currentKey,
+            'guest_session_hash' => $cartService->guestSessionHash(),
         ]));
 
+        // The exact database cart read above is locked and verified first in the
+        // order transaction and deleted last (carts → products → cart_items). A
+        // concurrent request either sees that cart or the committed order, a cart
+        // changed meanwhile aborts the order, and no clear() runs after the commit
+        // (another device may already own a new cart).
+        $lockCart = $cartService->isPersistent() ? fn () => $cartService->lockCheckedOutCart() : null;
+        $consumeCart = $cartService->isPersistent() ? fn () => $cartService->deleteCheckedOutCart() : null;
+
         try {
-            $order = $createOrderAction->execute($request->user(), $data);
+            $order = $createOrderAction->execute($user, $data, $lockCart, $consumeCart);
+        } catch (DuplicateOrderSubmissionException $duplicate) {
+            // Lost the race against a concurrent request for the same cart.
+            if ($this->canReplayOrder($duplicate->order)) {
+                return $this->redirectToSubmittedOrder($duplicate->order);
+            }
+
+            return redirect()->route('cart.index')->withErrors(self::STALE_CHECKOUT_MESSAGE);
         } catch (DomainException $exception) {
             return back()->withErrors($exception->getMessage())->withInput();
         }
 
         $this->rememberGuestOrder($order);
-        $cartService->clear();
+
+        if (! $cartService->isPersistent()) {
+            $cartService->clear();
+        }
 
         $paymentUploadUrl = null;
 
@@ -330,11 +394,22 @@ class OrderController extends Controller
             return true;
         }
 
-        $guestOrderIds = collect(session(self::GUEST_ORDERS_SESSION_KEY, []))
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        if (GuestOrderAccess::sessionGrants($order)) {
+            return true;
+        }
 
-        return in_array((int) $order->id, $guestOrderIds, true);
+        // Guest orders also carry the hash of the session that placed them, so the
+        // same browser keeps access if its session payload was lost/overwritten. The
+        // link is only honoured within one session lifetime from the order: an
+        // expired or abandoned session id cannot recover the order later. Logging
+        // in/out revokes it (GuestOrderAccess::revokeForSession), durably: an order
+        // committed after the revocation is refused too.
+        return $user === null
+            && $order->user_id === null
+            && is_string($order->guest_session_hash)
+            && $order->created_at->greaterThan(now()->subMinutes((int) config('session.lifetime', 120)))
+            && hash_equals($order->guest_session_hash, GuestOrderAccess::hashFor(session()->getId()))
+            && ! GuestOrderAccess::isRevoked($order->guest_session_hash);
     }
 
     private function unauthorizedOrderAccessResponse(): RedirectResponse
@@ -344,6 +419,33 @@ class OrderController extends Controller
         }
 
         abort(403);
+    }
+
+    /**
+     * Response for a repeated submission: same destination as the original one,
+     * without touching the current cart or issuing another upload token
+     * (orders.show issues one on demand).
+     */
+    private function redirectToSubmittedOrder(Order $order): RedirectResponse
+    {
+        if ($order->status === OrderStatus::PendingApproval) {
+            return redirect()
+                ->route('empresa.orders.show', $order)
+                ->with('status', 'Esta solicitud ya había sido enviada. Queda pendiente de aprobación por el administrador de tu empresa.');
+        }
+
+        return redirect()
+            ->route('orders.submitted', ['order' => $order])
+            ->with('status', 'Este pedido ya había sido registrado. No se creó un pedido duplicado.');
+    }
+
+    /**
+     * A replay never grants access: the requester must already be able to see the
+     * order (owner, or guest session that created it). A key alone is not a credential.
+     */
+    private function canReplayOrder(Order $order): bool
+    {
+        return $this->canAccessOrder($order);
     }
 
     private function rememberGuestOrder(Order $order): void

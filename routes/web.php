@@ -61,17 +61,23 @@ Route::get('/documents/calibration-document/{productDocument}', TechSheetDownloa
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
 Route::post('/cart', [CartController::class, 'store'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('cart.store');
 Route::match(['put', 'patch'], '/cart', [CartController::class, 'update'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('cart.update');
 Route::delete('/cart/{lineKey}', [CartController::class, 'destroy'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('cart.destroy');
 
 Route::get('/checkout', CheckoutController::class)->name('checkout.show');
 Route::post('/orders', [OrderController::class, 'store'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    // Serialize checkout and cart mutations of the same session (double click,
+    // two tabs) so a losing request cannot write back a stale session cart.
+    ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('orders.store');
 Route::get('/orders/{order}/submitted', [OrderController::class, 'submitted'])->name('orders.submitted');
 Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');

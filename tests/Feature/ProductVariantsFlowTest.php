@@ -126,7 +126,7 @@ class ProductVariantsFlowTest extends TestCase
             'qty' => 2,
         ])->assertRedirect();
 
-        $response = $this->post(route('orders.store'), [
+        $response = $this->post(route('orders.store'), $this->withCheckoutIdentity([
             'contact_name' => 'Cliente Test',
             'contact_email' => 'cliente@test.com',
             'phone' => '3008889999',
@@ -136,7 +136,7 @@ class ProductVariantsFlowTest extends TestCase
             'city' => 'Bogota',
             'department' => 'Cundinamarca',
             'notes' => 'Pedido con variante',
-        ]);
+        ]));
 
         $order = Order::query()->firstOrFail();
         $response->assertRedirect(route('orders.submitted', ['order' => $order]));
