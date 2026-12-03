@@ -12,6 +12,24 @@ use App\Modules\Orders\Http\Controllers\OrderController;
 use App\Modules\Orders\Http\Controllers\PaymentReceiptController;
 use Illuminate\Support\Facades\Route;
 
+// Implicitly bound models use bigint primary keys. Without these constraints a
+// non-numeric or out-of-range segment (e.g. /orders/abc/submitted) reaches
+// PostgreSQL as `where id = 'abc'` and fails with a QueryException (HTTP 500)
+// instead of a 404. Up to 18 digits always fits a signed bigint. Declared here,
+// before any route (admin/company/auth are required below), so every route file
+// inherits them.
+Route::patterns(array_fill_keys([
+    'branch',
+    'category',
+    'distributor',
+    'document',
+    'order',
+    'photo',
+    'product',
+    'user',
+    'video',
+], '[0-9]{1,18}'));
+
 Route::get('/up', HealthController::class)->name('health');
 
 Route::get('/aviso-de-privacidad', [LegalController::class, 'privacy'])->name('legal.privacy');
