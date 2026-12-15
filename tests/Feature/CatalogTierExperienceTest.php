@@ -114,7 +114,7 @@ class CatalogTierExperienceTest extends TestCase
         $response->assertDontSee('product-detail-price__hero--gold', false);
     }
 
-    public function test_guest_product_detail_keeps_single_price(): void
+    public function test_guest_product_detail_hides_all_prices(): void
     {
         $product = $this->seedCatalogProduct();
         [$formattedGold, $formattedSilver] = $this->formattedTierPrices($product);
@@ -123,13 +123,14 @@ class CatalogTierExperienceTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('product-detail-price__nudge', false);
-        $response->assertDontSee('product-detail-price__hero--gold', false);
-        // Guests see list/Plata (2026), never the Gold/base discount price.
-        $response->assertSee($formattedSilver);
+        $response->assertDontSee('product-detail-price__hero', false);
+        // Guests never see a price (Plata or Oro): they are asked to sign in.
+        $response->assertDontSee($formattedSilver);
         $response->assertDontSee($formattedGold);
+        $response->assertSee('Precios exclusivos para distribuidores');
     }
 
-    public function test_guest_catalog_shows_silver_list_price(): void
+    public function test_guest_catalog_hides_all_prices(): void
     {
         $product = $this->seedCatalogProduct();
         [$formattedGold, $formattedSilver] = $this->formattedTierPrices($product);
@@ -138,10 +139,11 @@ class CatalogTierExperienceTest extends TestCase
 
         $response->assertOk();
         $response->assertSee($product->name);
-        $response->assertSee($formattedSilver);
+        $response->assertDontSee($formattedSilver);
         $response->assertDontSee($formattedGold);
         $response->assertDontSee('Precio Oro');
         $response->assertDontSee('Ahorras', false);
+        $response->assertSee('Inicia sesión para ver precios');
     }
 
     public function test_metrics_service_sums_snapshot_delta_only(): void

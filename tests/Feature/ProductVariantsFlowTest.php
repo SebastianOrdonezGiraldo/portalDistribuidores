@@ -115,6 +115,9 @@ class ProductVariantsFlowTest extends TestCase
             'sort_order' => 1,
         ]);
 
+        // Buying needs a session; an admin (no distributor) pays the Plata list price.
+        $this->actingAs(User::factory()->admin()->create());
+
         $this->postJson(route('cart.store'), [
             'product_id' => $product->id,
             'qty' => 1,
@@ -141,7 +144,7 @@ class ProductVariantsFlowTest extends TestCase
         $order = Order::query()->firstOrFail();
         $response->assertRedirect(route('orders.submitted', ['order' => $order]));
 
-        // Pedido de invitado: usa precio Plata. Variante 15.000 -> 16.000.
+        // Pedido sin distribuidor: usa precio Plata. Variante 15.000 -> 16.000.
         $this->assertDatabaseHas('order_items', [
             'product_id' => $product->id,
             'product_variant_id' => $variant->id,

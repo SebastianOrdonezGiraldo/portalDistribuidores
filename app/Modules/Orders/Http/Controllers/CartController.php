@@ -70,7 +70,7 @@ class CartController extends Controller
             return back()->withErrors('El producto no está disponible.');
         }
 
-        if (! $request->user() && $request->expectsJson()) {
+        if (! $request->user()) {
             $returnUrl = route('products.show', $product, absolute: false);
 
             $request->session()->put(self::PENDING_CART_SESSION_KEY, [
@@ -81,6 +81,11 @@ class CartController extends Controller
                 'return_url' => $returnUrl,
             ]);
             $request->session()->put('url.intended', $returnUrl);
+
+            if (! $request->expectsJson()) {
+                return redirect()->route('login')
+                    ->with('status', 'Inicia sesión para ver precios y agregar productos al carrito.');
+            }
 
             return response()->json([
                 'ok' => false,

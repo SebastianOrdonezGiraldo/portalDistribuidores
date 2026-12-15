@@ -432,10 +432,6 @@ View contract:
                             </div>
                         @else
                             @isset($catalogToolbar)
-                                <a href="{{ route('cart.index') }}" class="btn btn-secondary relative !min-h-10 !min-w-10 !px-2.5 lg:hidden" aria-label="Ver carrito" data-cart-target>
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
-                                    <x-ui.badge :variant="($navCartCount ?? 0) > 0 ? 'brand' : 'neutral'" class="absolute -right-1.5 -top-1.5 !min-w-5 !px-1" data-cart-badge>{{ $navCartCount ?? 0 }}</x-ui.badge>
-                                </a>
                                 <button type="button" class="btn btn-secondary !min-h-10 !px-2.5 lg:hidden" @click="$dispatch('catalog-filters')" aria-label="Abrir filtros">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
                                 </button>
@@ -474,22 +470,10 @@ View contract:
                                         <a href="{{ route('login') }}" class="btn btn-primary min-h-12 w-full justify-center !px-4">Iniciar sesión</a>
                                     </div>
                                 @else
-                                    <a href="{{ route('cart.index') }}" class="btn btn-secondary w-full justify-between !px-3">
-                                        Carrito
-                                        <x-ui.badge :variant="($navCartCount ?? 0) > 0 ? 'brand' : 'neutral'" data-cart-badge>{{ $navCartCount ?? 0 }}</x-ui.badge>
-                                    </a>
                                     <a href="{{ route('register') }}" class="btn btn-secondary w-full justify-center !px-3">Ser distribuidor</a>
                                     <a href="{{ route('login') }}" class="btn btn-primary w-full justify-center !px-3">Iniciar sesión</a>
                                 @endisset
                             </div>
-                            <a href="{{ route('cart.index') }}" class="btn btn-secondary relative {{ isset($catalogToolbar) ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex' }} !min-h-10 !min-w-10 !px-2.5" aria-label="Ver carrito" title="Carrito" data-cart-target>
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
-                                @if(($navCartCount ?? 0) > 0)
-                                    <x-ui.badge variant="brand" class="absolute -right-1.5 -top-1.5 !min-w-5 !px-1" data-cart-badge>{{ $navCartCount }}</x-ui.badge>
-                                @else
-                                    <x-ui.badge variant="neutral" class="absolute -right-1.5 -top-1.5 !min-w-5 !px-1" data-cart-badge>0</x-ui.badge>
-                                @endif
-                            </a>
                             <a href="{{ route('register') }}" class="btn btn-secondary {{ isset($catalogToolbar) ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex' }} !min-h-10 !px-3 sm:!px-4">Ser distribuidor</a>
                             <a href="{{ route('login') }}" class="btn btn-primary {{ isset($catalogToolbar) ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex' }} !min-h-10 !px-3 sm:!px-4">Iniciar sesión</a>
                         @endif
