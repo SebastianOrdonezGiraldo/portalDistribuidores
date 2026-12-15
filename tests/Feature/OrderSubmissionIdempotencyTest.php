@@ -154,7 +154,6 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $this->assertDatabaseCount('order_items', 1);
     }
 
-
     public function test_guest_order_link_does_not_grant_access_from_another_session(): void
     {
         $this->useBrowserSession();
@@ -167,7 +166,6 @@ class OrderSubmissionIdempotencyTest extends TestCase
 
         $this->get(route('orders.submitted', ['order' => $order]))->assertRedirect();
     }
-
 
     public function test_foreign_and_unknown_keys_get_the_same_answer(): void
     {
@@ -447,8 +445,6 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $this->assertSame(1, (int) Cart::query()->sole()->items()->sole()->qty);
     }
 
-
-
     /**
      * Login rotates the session id and carries the payload over: tokenless lines
      * are dropped before that, and guest-order links of the old id are revoked
@@ -610,7 +606,6 @@ class OrderSubmissionIdempotencyTest extends TestCase
         $login = app('router')->getRoutes()->match(Request::create('/login', 'POST'));
         $this->assertNotNull($login->locksFor());
     }
-
 
     public function test_consumed_key_is_rejected_even_if_the_cart_copy_survives(): void
     {
