@@ -20,8 +20,29 @@ class CartControllerTest extends TestCase
         $this->withoutMiddleware(ValidateCsrfToken::class);
     }
 
-    public function test_anyone_can_view_empty_cart(): void
+    public function test_guest_is_sent_to_login_from_the_cart(): void
     {
+        $this->get(route('cart.index'))->assertRedirect(route('login'));
+    }
+
+    public function test_guest_adding_product_via_form_is_sent_to_login_and_stores_pending_cart(): void
+    {
+        $product = Product::factory()->create(['stock' => 20]);
+
+        $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 3])
+            ->assertRedirect(route('login'));
+
+        $this->assertSame(
+            $product->id,
+            session(CartController::PENDING_CART_SESSION_KEY.'.product_id'),
+        );
+        $this->assertSame(3, session(CartController::PENDING_CART_SESSION_KEY.'.qty'));
+        $this->assertNull(session('orders.cart.items'));
+    }
+
+    public function test_signed_in_user_can_view_empty_cart(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
         $this->get(route('cart.index'))
             ->assertOk()
             ->assertViewIs('cart.index')
@@ -30,6 +51,7 @@ class CartControllerTest extends TestCase
 
     public function test_cart_shows_added_product(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 10000,
             'stock' => 20,
@@ -48,6 +70,7 @@ class CartControllerTest extends TestCase
 
     public function test_cart_product_thumb_uses_primary_photo_when_available(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 10000,
             'stock' => 20,
@@ -80,6 +103,7 @@ class CartControllerTest extends TestCase
 
     public function test_cart_product_thumb_falls_back_to_first_photo_when_no_primary_exists(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 10000,
             'stock' => 20,
@@ -112,6 +136,7 @@ class CartControllerTest extends TestCase
 
     public function test_cart_product_thumb_shows_placeholder_when_product_has_no_photos(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 10000,
             'stock' => 20,
@@ -127,6 +152,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_active_product_redirects_with_status(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['stock' => 20]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1])
@@ -181,6 +207,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_same_product_multiple_times_cannot_exceed_stock(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['stock' => 5]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 4])
@@ -193,6 +220,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_inactive_product_returns_error_redirect(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->inactive()->create();
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1])
@@ -202,6 +230,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_inactive_product_via_json_returns_422(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->inactive()->create();
 
         $this->postJson(route('cart.store'), ['product_id' => $product->id, 'qty' => 1])
@@ -211,6 +240,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_product_with_variants_without_variant_id_returns_error_redirect(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create();
         ProductVariant::factory()->forProduct($product)->create(['is_active' => true]);
 
@@ -221,6 +251,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_product_with_variants_without_variant_id_via_json_returns_422(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create();
         ProductVariant::factory()->forProduct($product)->create(['is_active' => true]);
 
@@ -234,6 +265,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_product_with_invalid_variant_id_returns_error(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create();
         ProductVariant::factory()->forProduct($product)->create(['is_active' => true]);
 
@@ -289,6 +321,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_inactive_variant_is_rejected(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create();
         $inactiveVariant = ProductVariant::factory()->forProduct($product)->inactive()->create();
 
@@ -303,6 +336,7 @@ class CartControllerTest extends TestCase
 
     public function test_adding_nonexistent_product_returns_validation_error(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $this->post(route('cart.store'), ['product_id' => 99999, 'qty' => 1])
             ->assertRedirect()
             ->assertSessionHasErrors(['product_id']);
@@ -310,6 +344,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_cart_quantities_redirects_with_status(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 5000,
             'stock' => 20,
@@ -326,6 +361,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_cart_quantities_above_stock_returns_error(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 5000,
             'stock' => 3,
@@ -342,6 +378,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_cart_quantities_accepts_put_method(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 5000,
             'stock' => 20,
@@ -358,6 +395,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_with_zero_quantity_removes_line(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 5000,
             'stock' => 20,
@@ -373,6 +411,7 @@ class CartControllerTest extends TestCase
 
     public function test_destroy_removes_line_from_cart(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create([
             'price' => 5000,
             'stock' => 20,
@@ -391,6 +430,7 @@ class CartControllerTest extends TestCase
 
     public function test_destroy_nonexistent_line_still_redirects_gracefully(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $this->delete(route('cart.destroy', 'key-inexistente'))
             ->assertRedirect();
     }
@@ -401,6 +441,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_with_redirect_checkout_flag_redirects_to_checkout(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 5000, 'stock' => 20]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
@@ -416,6 +457,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_without_redirect_checkout_flag_stays_on_cart(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 5000, 'stock' => 20]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
@@ -432,6 +474,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_with_redirect_checkout_persists_new_quantity_in_session(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 10000, 'stock' => 50]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
@@ -449,6 +492,7 @@ class CartControllerTest extends TestCase
 
     public function test_update_with_redirect_checkout_and_stock_error_does_not_redirect_to_checkout(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 5000, 'stock' => 3]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);

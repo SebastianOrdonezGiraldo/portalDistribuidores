@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Modules\Catalog\Models\Product;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,6 +35,7 @@ class InputHardeningTest extends TestCase
 
     public function test_cart_update_rejects_invalid_line_key_format(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 10000]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1])
@@ -49,6 +51,7 @@ class InputHardeningTest extends TestCase
 
     public function test_cart_destroy_rejects_invalid_line_key_format(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $this->delete(route('cart.destroy', 'linea-invalida'))
             ->assertRedirect()
             ->assertSessionHasErrors();
