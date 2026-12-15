@@ -12,7 +12,6 @@ use App\Modules\Orders\Events\OrderPlaced;
 use App\Modules\Orders\Models\Cart;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Cart\CartService;
-use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Shared\Enums\UserRole;
 use App\Modules\Shared\Exceptions\DomainException;
