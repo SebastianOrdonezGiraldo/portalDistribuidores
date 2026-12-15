@@ -65,27 +65,34 @@ Route::get('/documents/calibration-document/{productDocument}', TechSheetDownloa
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
     ->name('documents.calibration-document.download');
 
-Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+// Guests may hit "add" (it stores the line and sends them to log in, see
+// CartController::store); everything else in the purchase flow needs a session.
 Route::post('/cart', [CartController::class, 'store'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
     ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('cart.store');
-Route::match(['put', 'patch'], '/cart', [CartController::class, 'update'])
-    ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
-    ->block(lockSeconds: 30, waitSeconds: 30)
-    ->name('cart.update');
-Route::delete('/cart/{lineKey}', [CartController::class, 'destroy'])
-    ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
-    ->block(lockSeconds: 30, waitSeconds: 30)
-    ->name('cart.destroy');
 
-Route::get('/checkout', CheckoutController::class)->name('checkout.show');
-Route::post('/orders', [OrderController::class, 'store'])
-    ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
-    // Serialize checkout and cart mutations of the same session (double click,
-    // two tabs) so a losing request cannot write back a stale session cart.
-    ->block(lockSeconds: 30, waitSeconds: 30)
-    ->name('orders.store');
+// Prices are only for signed-in users, so buying is too: cart, checkout and
+// order creation require a session. Existing guest orders keep their links below.
+Route::middleware('auth')->group(function () {
+    Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+    Route::match(['put', 'patch'], '/cart', [CartController::class, 'update'])
+        ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+        ->block(lockSeconds: 30, waitSeconds: 30)
+        ->name('cart.update');
+    Route::delete('/cart/{lineKey}', [CartController::class, 'destroy'])
+        ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+        ->block(lockSeconds: 30, waitSeconds: 30)
+        ->name('cart.destroy');
+
+    Route::get('/checkout', CheckoutController::class)->name('checkout.show');
+    Route::post('/orders', [OrderController::class, 'store'])
+        ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+        // Serialize checkout and cart mutations of the same session (double click,
+        // two tabs) so a losing request cannot write back a stale session cart.
+        ->block(lockSeconds: 30, waitSeconds: 30)
+        ->name('orders.store');
+});
 Route::get('/orders/{order}/submitted', [OrderController::class, 'submitted'])->name('orders.submitted');
 Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
 Route::get('/orders/{order}/pdf', [OrderController::class, 'downloadPdf'])->name('orders.pdf');

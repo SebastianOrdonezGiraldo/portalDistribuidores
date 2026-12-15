@@ -4,6 +4,7 @@ namespace App\Modules\Catalog\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Support\PriceVisibility;
 use App\Modules\Documents\Services\TechSheetDownloadService;
 use App\Modules\Orders\Pricing\DistributorPriceCalculator;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
@@ -85,6 +86,12 @@ class ProductController extends Controller
             $priceCalculator,
         );
 
+        $canViewPrices = PriceVisibility::canView($user);
+
+        if (! $canViewPrices) {
+            $viewData = $this->withoutPrices($viewData);
+        }
+
         if ($request->ajax()) {
             return match ((string) ($queryState['list'] ?? '')) {
                 'related' => response()->json($this->buildProductListPayload(
@@ -118,7 +125,37 @@ class ProductController extends Controller
             'distributorTier' => $tier,
             'showTierPricing' => $isDistributor,
             'pricingMode' => $pricingMode,
+            'canViewPrices' => $canViewPrices,
         ]));
+    }
+
+    /**
+     * Guests must never receive prices, not even in hidden markup: blank every
+     * price value so a template branch that forgets the check cannot leak one.
+     *
+     * @param  array<string, mixed>  $viewData
+     * @return array<string, mixed>
+     */
+    private function withoutPrices(array $viewData): array
+    {
+        foreach ([
+            'minVariantPrice', 'maxVariantPrice', 'price',
+            'minGold', 'maxGold', 'minSilver', 'maxSilver', 'minEffective', 'maxEffective',
+        ] as $key) {
+            $viewData[$key] = null;
+        }
+
+        foreach (['formattedPrice', 'formattedGold', 'formattedSilver', 'formattedEffective', 'savingsText'] as $key) {
+            $viewData[$key] = '';
+        }
+
+        $viewData['variantPriceMap'] = [];
+        $viewData['displaySavings'] = 0;
+        $viewData['showDualPricing'] = false;
+        $viewData['isLockedDiscount'] = false;
+        $viewData['isRangePrice'] = false;
+
+        return $viewData;
     }
 
     /**

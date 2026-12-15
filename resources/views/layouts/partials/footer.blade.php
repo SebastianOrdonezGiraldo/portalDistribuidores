@@ -19,9 +19,11 @@
                     <li>
                         <a href="{{ route('catalog.index') }}" class="text-sm text-slate-600 transition hover:text-brand-primary">Catalogo</a>
                     </li>
+                    @auth
                     <li>
                         <a href="{{ route('cart.index') }}" class="text-sm text-slate-600 transition hover:text-brand-primary">Carrito</a>
                     </li>
+                    @endauth
                     <li>
                         <a href="{{ route('login') }}" class="text-sm text-slate-600 transition hover:text-brand-primary">Iniciar sesion</a>
                     </li>

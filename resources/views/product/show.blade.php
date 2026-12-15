@@ -36,6 +36,7 @@ View contract:
         $standardLabel = $standardLabel ?? 'Precio estándar';
         $tierPriceLabel = $tierPriceLabel ?? 'Precio Oro';
         $displaySavings = (float) ($displaySavings ?? 0);
+        $canViewPrices = (bool) ($canViewPrices ?? false);
     @endphp
 
     {{-- Mismo chrome de header que el catálogo (catalogToolbar), no el buscador global. --}}
@@ -283,7 +284,10 @@ View contract:
                         </div>
                     @endif
 
-                    {{-- Precio: siempre gana el precio que paga el cliente --}}
+                    {{-- Precio: solo con sesión; los visitantes reciben la invitación a ingresar --}}
+                    @if(! $canViewPrices)
+                        <x-catalog.login-for-prices class="mb-5" />
+                    @else
                     <div class="mb-5">
                         @if($showDualPricing)
                             @if($isLockedDiscount)
@@ -385,6 +389,7 @@ View contract:
                             <p class="mt-1.5 text-xs text-slate-400">El precio varía según la variante seleccionada</p>
                         @endif
                     </div>
+                    @endif
 
                     {{-- Disponibilidad + stock (fila compacta) --}}
                     <div class="mb-5 flex flex-wrap items-start gap-x-5 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3">
@@ -413,7 +418,8 @@ View contract:
                         </div>
                     </div>
 
-                    {{-- Formulario de compra --}}
+                    {{-- Formulario de compra (solo con sesión: las variantes llevan precios) --}}
+                    @if($canViewPrices)
                     <form
                         id="product-purchase-form"
                         action="{{ route('cart.store') }}"
@@ -556,6 +562,7 @@ View contract:
                             @endif
                         </div>
                     </form>
+                    @endif
 
                     {{-- Info comercial: entrega --}}
                     @if($leadTimeLabel || $etaLabel)
@@ -959,8 +966,9 @@ View contract:
     @include('catalog._floating-support-cards')
 
     {{-- ──────────────────────────────────────────────────────────────
-         Barra de compra fija en mobile
+         Barra de compra fija en mobile (solo con sesión)
     ────────────────────────────────────────────────────────────────── --}}
+    @if($canViewPrices)
     <div class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
         <div class="mx-auto flex max-w-xl flex-wrap items-center gap-2 sm:gap-3">
             <div class="w-full min-w-0 sm:flex-1">
@@ -1047,6 +1055,7 @@ View contract:
             @endif
         </div>
     </div>
+    @endif
     </div>
 
     <script>
