@@ -478,7 +478,7 @@ class ProductController extends Controller
         if ($stock <= 0.0) {
             return [
                 'key' => 'out',
-                'label' => 'Agotado',
+                'label' => 'Sin stock',
                 'badge' => 'danger',
                 'helper' => 'Sin stock inmediato. Revisa alternativas sugeridas.',
             ];

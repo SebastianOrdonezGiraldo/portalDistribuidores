@@ -36,7 +36,7 @@ Component contract:
     $coverPhotoSizes = '(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw';
     $isLcpImage = (bool) $isLcpCandidate;
     $hasStock = is_numeric($product->available_stock) && (float) $product->available_stock > 0;
-    $stockLabel = $hasStock ? 'En stock' : 'Agotado';
+    $stockLabel = $hasStock ? 'En stock' : 'Sin stock';
     $stockLabelClasses = $hasStock ? 'text-emerald-700' : 'text-red-700';
     $isCurrentlyNew = $product->isCurrentlyNew();
     $vatLabel = \App\Modules\Orders\Support\OrderLineVat::label((bool) $product->is_vat_excluded);

@@ -69,6 +69,6 @@ class DistributorCatalogCartUiTest extends TestCase
         $response->assertOk();
         $response->assertSeeInOrder(['Producto En Stock', 'Producto Agotado']);
         $response->assertSee('En stock');
-        $response->assertSee('Agotado');
+        $response->assertSee('Sin stock');
     }
 }
