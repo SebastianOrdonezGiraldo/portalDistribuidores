@@ -11,7 +11,9 @@ use App\Modules\Orders\Actions\UpdateOrderAction;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderItem;
 use App\Modules\Shared\Enums\DistributorTier;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class UpdateOrderActionTest extends TestCase
@@ -302,5 +304,59 @@ class UpdateOrderActionTest extends TestCase
 
         // Existing line preserved + new line = consistent total.
         $this->assertSame('137000.00', $updated->total_amount);
+    }
+
+    /**
+     * Products are locked in id order before order_items are written, like
+     * checkout: inserting items first would take FOR KEY SHARE in line order
+     * and could deadlock with a concurrent checkout of the same products.
+     */
+    public function test_edit_locks_products_in_id_order_before_writing_items(): void
+    {
+        $distributor = Distributor::factory()->silver()->create();
+        $order = $this->makeOrder($distributor, DistributorTier::Silver);
+        $first = Product::factory()->create(['price' => 100000, 'is_active' => true]);
+        $second = Product::factory()->create(['price' => 50000, 'is_active' => true]);
+
+        $items = [];
+
+        foreach ([$second, $first] as $product) {
+            $items[] = OrderItem::create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name_snapshot' => $product->name,
+                'sku_snapshot' => $product->sku,
+                'qty' => 1,
+                'unit_label' => 'unidades',
+                'price_each' => 105000,
+                'base_unit_price' => 100000,
+                'silver_unit_price' => 105000,
+                'unit_savings' => 0,
+                'subtotal' => 105000,
+                'line_savings' => 0,
+            ]);
+        }
+
+        $events = [];
+        $lockedIds = null;
+        DB::listen(function (QueryExecuted $query) use (&$events, &$lockedIds): void {
+            $fromInventoryLock = collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS))
+                ->contains(fn (array $frame): bool => ($frame['function'] ?? null) === 'lockInventoryRows');
+
+            if ($fromInventoryLock && str_starts_with($query->sql, 'select "id" from "products"')) {
+                $events[] = 'lock products';
+                $lockedIds ??= array_map('intval', $query->bindings);
+            } elseif (str_starts_with($query->sql, 'insert into "order_items"')) {
+                $events[] = 'items';
+            }
+        });
+
+        $this->action()->execute($order, $this->payload([
+            ['id' => $items[0]->id, 'qty' => 2, 'unit_label' => 'unidades'],
+            ['id' => $items[1]->id, 'qty' => 2, 'unit_label' => 'unidades'],
+        ]));
+
+        $this->assertSame(['lock products', 'items'], array_values(array_unique($events)));
+        $this->assertSame([(int) $first->id, (int) $second->id], $lockedIds);
     }
 }

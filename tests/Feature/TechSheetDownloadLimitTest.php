@@ -276,7 +276,7 @@ class TechSheetDownloadLimitTest extends TestCase
             ->assertSee(route('documents.manual.download', $document), false);
     }
 
-    public function test_product_page_lists_invima_quick_guide_and_calibration_download_links(): void
+    public function test_product_page_lists_invima_and_quick_guide_but_not_calibration(): void
     {
         Storage::fake('public');
         Storage::fake('private');
@@ -291,8 +291,8 @@ class TechSheetDownloadLimitTest extends TestCase
             ->assertSee(route('documents.invima.download', $invima), false)
             ->assertSeeText('Descargar guía rápida')
             ->assertSee(route('documents.quick-guide.download', $quickGuide), false)
-            ->assertSeeText('Documento de calibracion')
-            ->assertSee(route('documents.calibration-document.download', $calibrationDocument), false);
+            ->assertDontSeeText('Documento de calibracion')
+            ->assertDontSee(route('documents.calibration-document.download', $calibrationDocument), false);
     }
 
     /**

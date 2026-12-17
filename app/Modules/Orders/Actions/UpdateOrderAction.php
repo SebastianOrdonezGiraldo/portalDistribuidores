@@ -5,6 +5,7 @@ namespace App\Modules\Orders\Actions;
 use App\Models\User;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Inventory\Models\InventoryHold;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderItem;
 use App\Modules\Orders\Pricing\CommercePricingRules;
@@ -83,6 +84,18 @@ class UpdateOrderAction
             }
 
             $statusConsumesInventory = $this->statusConsumesInventory($lockedOrder->status);
+
+            // Before writing items: lock every product/variant of the new lines and
+            // of the HOLDs that will be readjusted, in the same order as checkout
+            // and OrderInventoryService. Inserting items first would take FOR KEY
+            // SHARE in line order and could deadlock with a concurrent checkout.
+            $existingHolds = InventoryHold::query()
+                ->where('order_id', $lockedOrder->id)
+                ->get(['product_id', 'product_variant_id']);
+            $this->orderInventoryService->lockInventoryRows(
+                collect($preparedItems)->pluck('product_id')->merge($existingHolds->pluck('product_id')),
+                collect($preparedItems)->pluck('product_variant_id')->merge($existingHolds->pluck('product_variant_id')),
+            );
 
             $lockedOrder->items()->delete();
 

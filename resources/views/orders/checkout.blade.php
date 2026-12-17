@@ -44,6 +44,9 @@ View contract:
 
     <form action="{{ route('orders.store') }}" method="POST" data-loading-form class="grid min-w-0 gap-4 lg:grid-cols-[1.85fr_1fr] lg:items-start">
         @csrf
+        {{-- Identidad del carrito (no old()): todas las pestañas del mismo carrito comparten la clave y el carrito solo se convierte en un pedido. --}}
+        <input type="hidden" name="idempotency_key" value="{{ $checkoutKey }}">
+        <input type="hidden" name="cart_fingerprint" value="{{ $cartFingerprint }}">
 
         {{-- Datos de entrega y contacto --}}
         <x-ui.card class="min-w-0 p-5 sm:p-6">

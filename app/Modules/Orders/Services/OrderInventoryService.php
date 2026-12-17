@@ -30,6 +30,30 @@ class OrderInventoryService
         $this->synchronizeOrderHolds($order, $actor, 'order_edited');
     }
 
+    /**
+     * Lock product rows, then variant rows, each in id order: the order used by
+     * applyDesiredHolds(). Callers that insert rows referencing products or
+     * variants (order_items take FOR KEY SHARE through their foreign keys) call
+     * this first, so a later FOR UPDATE never waits on a share lock held by a
+     * transaction that waits on them (deadlock 40P01).
+     *
+     * @param  iterable<int|string|null>  $productIds
+     * @param  iterable<int|string|null>  $variantIds
+     */
+    public function lockInventoryRows(iterable $productIds, iterable $variantIds): void
+    {
+        $products = collect($productIds)->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
+        $variants = collect($variantIds)->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
+
+        if ($products !== []) {
+            Product::query()->whereIn('id', $products)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+
+        if ($variants !== []) {
+            ProductVariant::query()->whereIn('id', $variants)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+    }
+
     public function releaseForOrder(Order $order, ?User $actor = null, string $reason = 'order_cancelled'): void
     {
         $this->applyDesiredHolds($order, [], $actor, $reason);

@@ -75,7 +75,7 @@ class OrderControllerTest extends TestCase
         [, $user] = $this->distributorWithUser();
 
         $this->actingAs($user)
-            ->post(route('orders.store'), $this->validPayload)
+            ->post(route('orders.store'), $this->withCheckoutIdentity($this->validPayload))
             ->assertRedirect(route('cart.index'))
             ->assertSessionHasErrors();
     }
@@ -93,7 +93,7 @@ class OrderControllerTest extends TestCase
         $this->addProductToCart($user, $product, 2);
 
         $this->actingAs($user)
-            ->post(route('orders.store'), $this->validPayload)
+            ->post(route('orders.store'), $this->withCheckoutIdentity($this->validPayload))
             ->assertRedirect();
 
         $this->assertDatabaseCount('orders', 1);
@@ -124,7 +124,7 @@ class OrderControllerTest extends TestCase
         $this->addProductToCart($user, $product, 2);
 
         $this->actingAs($user)
-            ->post(route('orders.store'), $this->validPayload)
+            ->post(route('orders.store'), $this->withCheckoutIdentity($this->validPayload))
             ->assertRedirect();
 
         $product->refresh();
@@ -142,7 +142,7 @@ class OrderControllerTest extends TestCase
         $product = Product::factory()->create(['price' => 5000]);
         $this->addProductToCart($user, $product);
 
-        $this->actingAs($user)->post(route('orders.store'), $this->validPayload);
+        $this->actingAs($user)->post(route('orders.store'), $this->withCheckoutIdentity($this->validPayload));
 
         $order = Order::query()->firstOrFail();
         $this->assertEquals(OrderStatus::Submitted, $order->status);
@@ -156,7 +156,7 @@ class OrderControllerTest extends TestCase
         $product = Product::factory()->create(['price' => 5000]);
         $this->addProductToCart($user, $product);
 
-        $response = $this->actingAs($user)->post(route('orders.store'), $this->validPayload);
+        $response = $this->actingAs($user)->post(route('orders.store'), $this->withCheckoutIdentity($this->validPayload));
 
         $order = Order::query()->firstOrFail();
         $response->assertRedirect(route('orders.submitted', $order));
@@ -170,7 +170,7 @@ class OrderControllerTest extends TestCase
         $product = Product::factory()->create(['price' => 5000]);
         $this->addProductToCart($user, $product);
 
-        $this->actingAs($user)->post(route('orders.store'), $this->validPayload);
+        $this->actingAs($user)->post(route('orders.store'), $this->withCheckoutIdentity($this->validPayload));
 
         $order = Order::query()->firstOrFail();
         $this->assertStringStartsWith(Order::OC_PREFIX, $order->oc_number);
@@ -187,7 +187,7 @@ class OrderControllerTest extends TestCase
         $this->addProductToCart($user, $product);
 
         $this->actingAs($user)
-            ->post(route('orders.store'), [])
+            ->post(route('orders.store'), $this->withCheckoutIdentity([]))
             ->assertSessionHasErrors([
                 'contact_name',
                 'contact_email',
@@ -282,7 +282,7 @@ class OrderControllerTest extends TestCase
         ];
 
         $this->actingAs($user)
-            ->post(route('orders.store'), $payload)
+            ->post(route('orders.store'), $this->withCheckoutIdentity($payload))
             ->assertRedirect();
 
         $this->assertDatabaseHas('orders', [

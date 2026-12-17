@@ -36,6 +36,7 @@ View contract:
         $standardLabel = $standardLabel ?? 'Precio estándar';
         $tierPriceLabel = $tierPriceLabel ?? 'Precio Oro';
         $displaySavings = (float) ($displaySavings ?? 0);
+        $canViewPrices = (bool) ($canViewPrices ?? false);
     @endphp
 
     {{-- Mismo chrome de header que el catálogo (catalogToolbar), no el buscador global. --}}
@@ -283,7 +284,10 @@ View contract:
                         </div>
                     @endif
 
-                    {{-- Precio: siempre gana el precio que paga el cliente --}}
+                    {{-- Precio: solo con sesión; los visitantes reciben la invitación a ingresar --}}
+                    @if(! $canViewPrices)
+                        <x-catalog.login-for-prices class="mb-5" />
+                    @else
                     <div class="mb-5">
                         @if($showDualPricing)
                             @if($isLockedDiscount)
@@ -385,6 +389,7 @@ View contract:
                             <p class="mt-1.5 text-xs text-slate-400">El precio varía según la variante seleccionada</p>
                         @endif
                     </div>
+                    @endif
 
                     {{-- Disponibilidad + stock (fila compacta) --}}
                     <div class="mb-5 flex flex-wrap items-start gap-x-5 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3">
@@ -413,7 +418,8 @@ View contract:
                         </div>
                     </div>
 
-                    {{-- Formulario de compra --}}
+                    {{-- Formulario de compra (solo con sesión: las variantes llevan precios) --}}
+                    @if($canViewPrices)
                     <form
                         id="product-purchase-form"
                         action="{{ route('cart.store') }}"
@@ -556,6 +562,7 @@ View contract:
                             @endif
                         </div>
                     </form>
+                    @endif
 
                     {{-- Info comercial: entrega --}}
                     @if($leadTimeLabel || $etaLabel)
@@ -644,7 +651,6 @@ View contract:
              o route('documents.manual.download')
              o route('documents.invima.download')
              o route('documents.quick-guide.download')
-             o route('documents.calibration-document.download')
              también se debe actualizar el controlador de documentos.
         ────────────────────────────────────────────────────────────────── --}}
         <section id="product-panel-documentos" role="tabpanel" aria-labelledby="product-tab-documentos" data-tab-panel="documentos" class="card overflow-hidden" hidden>
@@ -668,7 +674,7 @@ View contract:
 
             <div class="px-6 py-5 sm:px-7 sm:py-6">
                 @php
-                    $hasAnyDocument = $techSheet || $manual || $productVideo || $invima || $quickGuide || $calibrationDocument || $secondaryDocuments->isNotEmpty();
+                    $hasAnyDocument = $techSheet || $manual || $productVideo || $invima || $quickGuide || $secondaryDocuments->isNotEmpty();
                 @endphp
 
                 @if(! $hasAnyDocument)
@@ -683,7 +689,7 @@ View contract:
                         </div>
                     </div>
                 @else
-                    {{-- Grid principal: Ficha técnica + Manual de usuario + Video de apoyo + INVIMA + Guía rápida + Calibración --}}
+                    {{-- Grid principal: Ficha técnica + Manual de usuario + Video de apoyo + INVIMA + Guía rápida --}}
                     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 
                         {{-- Tarjeta izquierda: Ficha técnica --}}
@@ -882,45 +888,6 @@ View contract:
                             </div>
                         </div>
 
-                        {{-- Tarjeta: Documento de calibracion --}}
-                        <div class="group relative overflow-hidden rounded-2xl border transition {{ $calibrationDocument ? 'border-cyan-200 bg-cyan-50/70 hover:border-cyan-300' : 'border-slate-200 bg-slate-50' }}">
-                            <div class="flex items-start gap-4 p-5">
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl {{ $calibrationDocument ? 'bg-cyan-100 text-cyan-700' : 'bg-slate-200 text-slate-400' }}">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                        <path d="M14 2v6h6"/>
-                                        <path d="M9 15.5l1.6 1.6L15 12.7"/>
-                                        <path d="M8 10h8"/>
-                                    </svg>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <p class="font-semibold text-slate-900">Documento de calibracion</p>
-                                        <span class="rounded-md border border-cyan-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-cyan-700">PDF</span>
-                                    </div>
-                                    <p class="mt-0.5 text-xs text-slate-500">Soporte de calibración y trazabilidad del producto</p>
-
-                                    <div class="mt-3">
-                                        @if($calibrationDocument)
-                                            <a
-                                                href="{{ route('documents.calibration-document.download', $calibrationDocument) }}"
-                                                class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-cyan-300 bg-white px-3.5 py-2 text-sm font-semibold text-cyan-700 shadow-sm transition hover:border-cyan-400 hover:bg-cyan-50/70 focus-ring sm:w-auto"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <path d="M12 3v12"/>
-                                                    <path d="m7 10 5 5 5-5"/>
-                                                    <path d="M5 21h14"/>
-                                                </svg>
-                                                Documento de calibracion
-                                            </a>
-                                        @else
-                                            <p class="text-xs text-slate-400">No disponible por ahora</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
                     </div>
 
                     {{-- Documentos secundarios adicionales (catálogos, certificados, manuales) --}}
@@ -999,8 +966,9 @@ View contract:
     @include('catalog._floating-support-cards')
 
     {{-- ──────────────────────────────────────────────────────────────
-         Barra de compra fija en mobile
+         Barra de compra fija en mobile (solo con sesión)
     ────────────────────────────────────────────────────────────────── --}}
+    @if($canViewPrices)
     <div class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
         <div class="mx-auto flex max-w-xl flex-wrap items-center gap-2 sm:gap-3">
             <div class="w-full min-w-0 sm:flex-1">
@@ -1087,6 +1055,7 @@ View contract:
             @endif
         </div>
     </div>
+    @endif
     </div>
 
     <script>

@@ -41,11 +41,15 @@ Route::middleware('guest')->group(function () {
     Route::get('login', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
 
+    // Serialized with POST /orders of the same session (Route::block locks by
+    // session id): login revokes the guest's order links, so a guest order still
+    // being created by that session must commit before the revocation runs.
     Route::post('login', [AuthenticatedSessionController::class, 'store'])
         ->middleware([
             'throttle:login-attempts',
             'suspicious_automation',
-        ]);
+        ])
+        ->block(lockSeconds: 30, waitSeconds: 30);
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
