@@ -151,7 +151,7 @@ View contract:
                                             @if($inStock)
                                                 <span class="cart-review-stock cart-review-stock--ok">En stock</span>
                                             @else
-                                                <span class="cart-review-stock cart-review-stock--out">Agotado</span>
+                                                <span class="cart-review-stock cart-review-stock--out">Sin stock</span>
                                             @endif
                                         </div>
                                         @if($product->brand)

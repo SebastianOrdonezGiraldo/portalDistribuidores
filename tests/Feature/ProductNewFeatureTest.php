@@ -281,7 +281,7 @@ class ProductNewFeatureTest extends TestCase
                 ->assertOk()
                 ->assertSee($product->name)
                 ->assertSee('data-product-new-badge', false)
-                ->assertSee('Agotado');
+                ->assertSee('Sin stock');
         }
     }
 
