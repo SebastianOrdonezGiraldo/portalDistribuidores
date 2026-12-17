@@ -46,6 +46,7 @@ Component contract:
         : app(DistributorTierResolver::class)->resolve(auth()->user());
 
     $isDistributorViewer = auth()->user()?->isDistributor() ?? false;
+    $canViewPrices = \App\Modules\Catalog\Support\PriceVisibility::forCurrentUser();
     $mode = $pricingMode
         ?? ($isDistributorViewer ? $resolvedTier->pricingMode() : 'single');
 
@@ -90,7 +91,7 @@ Component contract:
     $tierPriceLabel = (string) ($cardCopy['tier_price_label'] ?? 'Precio Oro');
     $formatMoney = static fn (float $amount): string => '$'.number_format($amount, 0, ',', '.');
     $savingsText = str_replace(':amount', $formatMoney($displaySavings), $savingsTemplate);
-    $showDual = in_array($mode, ['active-discount', 'locked-discount'], true) && $displaySavings > 0;
+    $showDual = $canViewPrices && in_array($mode, ['active-discount', 'locked-discount'], true) && $displaySavings > 0;
     $isLocked = $mode === 'locked-discount';
     $categoryName = $product->category?->name;
     $metaLine = collect([$categoryName, $product->brand])->filter()->implode(' · ');
@@ -201,7 +202,9 @@ Component contract:
                     {{ $stockLabel }}
                 </p>
 
-                @if($showDual)
+                @if(! $canViewPrices)
+                    <x-catalog.login-for-prices compact class="mt-1.5" />
+                @elseif($showDual)
                     <div class="mt-1.5 space-y-1">
                         <div class="flex flex-wrap items-end justify-between gap-2">
                             <div class="min-w-0">
@@ -256,11 +259,17 @@ Component contract:
                     @endif
                 @endif
 
-                <p class="mt-0.5 text-xs text-slate-500">{{ $vatLabel }}</p>
+                @if($canViewPrices)
+                    <p class="mt-0.5 text-xs text-slate-500">{{ $vatLabel }}</p>
+                @endif
             </div>
 
             <div class="relative z-10 flex items-center justify-end gap-2">
-                @if($hasVariants)
+                @if(! $canViewPrices)
+                    <a href="{{ $detailUrl }}" class="relative z-10 inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus-ring">
+                        Ver producto
+                    </a>
+                @elseif($hasVariants)
                     <a href="{{ $detailUrl }}" class="relative z-10 inline-flex h-10 items-center justify-center rounded-lg border border-brand-primary bg-brand-primary px-3 text-xs font-semibold text-white transition hover:bg-brand-hover focus-ring">
                         Elegir
                     </a>

@@ -54,7 +54,7 @@ class CreateOrderFeatureTest extends TestCase
             ->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 2])
             ->assertRedirect();
 
-        $response = $this->actingAs($user)->post(route('orders.store'), [
+        $response = $this->actingAs($user)->post(route('orders.store'), $this->withCheckoutIdentity([
             'contact_name' => 'Comprador Test',
             'contact_email' => 'comprador@test.com',
             'phone' => '3005550000',
@@ -64,7 +64,7 @@ class CreateOrderFeatureTest extends TestCase
             'city' => 'Bogotá',
             'department' => 'Bogotá D.C.',
             'notes' => 'nota',
-        ]);
+        ]));
 
         $order = Order::query()->firstOrFail();
         $response->assertRedirect(route('orders.submitted', ['order' => $order]));
@@ -129,7 +129,7 @@ class CreateOrderFeatureTest extends TestCase
 
         $response = $this->from(route('checkout.show'))
             ->actingAs($user)
-            ->post(route('orders.store'), [
+            ->post(route('orders.store'), $this->withCheckoutIdentity([
                 'contact_name' => 'Comprador Test',
                 'contact_email' => 'comprador@test.com',
                 'company_name' => 'Empresa Test',
@@ -138,7 +138,7 @@ class CreateOrderFeatureTest extends TestCase
                 'city' => 'Bogotá',
                 'department' => 'Bogotá D.C.',
                 'notes' => 'nota',
-            ]);
+            ]));
 
         $response->assertRedirect(route('checkout.show'));
         $response->assertSessionHasErrors('company_nit');

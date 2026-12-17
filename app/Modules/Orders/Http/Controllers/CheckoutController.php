@@ -52,6 +52,8 @@ class CheckoutController extends Controller
             'distributor' => $distributor,
             'branches' => $branches,
             'departments' => config('locations.colombia_departments', []),
+            'checkoutKey' => $cartService->checkoutKey(),
+            'cartFingerprint' => $cartService->fingerprint(),
         ]);
     }
 }

@@ -466,6 +466,9 @@ fi
 run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan config:clear
 run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan route:clear
 run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan view:clear
+# Validate the configuration Laravel actually loaded (not .env text): checkout
+# atomicity needs the jobs table on the order's DB connection and shared locks.
+run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan orders:assert-checkout-infrastructure || fail "Checkout infrastructure check failed."
 run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan migrate --force --no-interaction
 run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan protected-media:migrate --no-interaction
 run_as_app "$RELEASE_DIR" "$PHP_BIN" artisan config:cache

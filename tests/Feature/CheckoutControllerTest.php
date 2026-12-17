@@ -35,11 +35,9 @@ class CheckoutControllerTest extends TestCase
             ->assertSessionHasErrors();
     }
 
-    public function test_checkout_redirects_when_guest_cart_is_empty(): void
+    public function test_guest_is_sent_to_login_from_checkout(): void
     {
-        $this->get(route('checkout.show'))
-            ->assertRedirect(route('catalog.index'))
-            ->assertSessionHasErrors();
+        $this->get(route('checkout.show'))->assertRedirect(route('login'));
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -99,8 +97,9 @@ class CheckoutControllerTest extends TestCase
         $this->assertTrue((bool) $branches->first()->is_default);
     }
 
-    public function test_checkout_renders_correctly_for_guest_user_with_items(): void
+    public function test_checkout_renders_correctly_for_admin_user_with_items(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 5000]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
@@ -138,6 +137,7 @@ class CheckoutControllerTest extends TestCase
      */
     public function test_checkout_reflects_quantity_updated_in_cart(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 10000, 'stock' => 50]);
 
         // El catálogo siempre envía qty=1
@@ -159,6 +159,7 @@ class CheckoutControllerTest extends TestCase
 
     public function test_checkout_reflects_quantity_when_redirected_via_redirect_checkout_flag(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 10000, 'stock' => 50]);
 
         $this->post(route('cart.store'), ['product_id' => $product->id, 'qty' => 1]);
@@ -182,6 +183,7 @@ class CheckoutControllerTest extends TestCase
 
     public function test_checkout_total_matches_updated_cart_quantities(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $productA = Product::factory()->create(['price' => 5000, 'stock' => 100]);
         $productB = Product::factory()->create(['price' => 8000, 'stock' => 100]);
 
@@ -215,6 +217,7 @@ class CheckoutControllerTest extends TestCase
 
     public function test_checkout_still_shows_original_quantity_if_cart_not_updated(): void
     {
+        $this->actingAs(User::factory()->admin()->create());
         $product = Product::factory()->create(['price' => 10000, 'stock' => 50]);
 
         // Se agrega con qty=3 directamente desde ficha de producto

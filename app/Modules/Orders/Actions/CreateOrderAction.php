@@ -6,10 +6,15 @@ use App\Models\User;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Orders\DTOs\CreateOrderData;
+use App\Modules\Orders\DTOs\TierAdvisorData;
 use App\Modules\Orders\Events\OrderPlaced;
+use App\Modules\Orders\Exceptions\CheckoutCartGoneException;
+use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
+use App\Modules\Orders\Pricing\OrderPricingLine;
+use App\Modules\Orders\Pricing\OrderPricingResult;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
 use App\Modules\Orders\Pricing\TierPrice;
 use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
@@ -17,10 +22,14 @@ use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
+use App\Modules\Orders\Support\ConsumedCheckoutKeys;
 use App\Modules\Orders\Support\OrderLineVat;
+use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
+use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,9 +42,20 @@ use Illuminate\Support\Str;
  * (including tier pricing and commercial rule decisions), assigns the final OC
  * number, creates local HOLDs for submitted orders and dispatches OrderPlaced only
  * when no internal approval is pending.
+ *
+ * Idempotency: when CreateOrderData carries an idempotency key (for web checkout,
+ * the identity of the cart instance, see CartService::checkoutKey()), the key is
+ * written on the order row (UNIQUE index). A repeated or concurrent submission
+ * with the same key never creates a second order nor second HOLDs; it raises
+ * DuplicateOrderSubmissionException with the original order instead.
+ * $lockSource runs first in the order transaction (lock + verify the cart row)
+ * and $consumeSource runs last (delete that exact row), so the lock order is
+ * carts → products/variants → cart_items for every writer.
  */
 class CreateOrderAction
 {
+    public const CONSUMED_CART_MESSAGE = 'Este carrito ya se usó para un pedido. Agrega de nuevo los productos, por favor.';
+
     public function __construct(
         private readonly OrderStatusTransitionService $orderStatusTransitionService,
         private readonly OrderInventoryService $orderInventoryService,
@@ -50,10 +70,17 @@ class CreateOrderAction
     /**
      * Persist an order and its items from normalized checkout data.
      *
+     * @param  Closure|null  $lockSource  first statement of the order transaction (lock and verify the cart)
+     * @param  Closure|null  $consumeSource  last statement of the order transaction (delete the exact cart)
+     *
      * @throws DomainException when the cart cannot become a valid order
+     * @throws DuplicateOrderSubmissionException when the idempotency key was already used by this owner
      */
-    public function execute(?User $user, CreateOrderData $data): Order
+    public function execute(?User $user, CreateOrderData $data, ?Closure $lockSource = null, ?Closure $consumeSource = null): Order
     {
+        $this->guardAgainstReplay($user, $data->idempotencyKey);
+        $this->guardAgainstConsumedKey($data->idempotencyKey);
+
         $productIds = collect($data->items)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->all();
         $variantIds = collect($data->items)
             ->pluck('variant_id')
@@ -113,7 +140,100 @@ class CreateOrderAction
             throw new DomainException('Selecciona un método de pago para continuar.');
         }
 
-        $order = DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor) {
+        try {
+            $order = $this->persistOrder($user, $data, $pricing, $pricingTier, $advisor, $lockSource, $consumeSource);
+        } catch (CheckoutCartGoneException $exception) {
+            // Waited on the cart row lock while a concurrent checkout of the same
+            // cart committed: answer with that order if it exists.
+            $this->guardAgainstReplay($user, $data->idempotencyKey);
+
+            throw $exception;
+        } catch (UniqueConstraintViolationException $exception) {
+            // Concurrent submission with the same key: PostgreSQL makes the loser
+            // wait on the UNIQUE index until the winner commits, then fails here.
+            // Its whole transaction (items + HOLDs) was rolled back.
+            if ($data->idempotencyKey !== null) {
+                $this->guardAgainstReplay($user, $data->idempotencyKey);
+                // The key is consumed but its order was deleted afterwards.
+                $this->guardAgainstConsumedKey($data->idempotencyKey);
+            }
+
+            throw $exception;
+        }
+
+        return $order;
+    }
+
+    /**
+     * Find the order already created for this submission key, scoped to its owner.
+     *
+     * An order of another owner is reported as not found, so the answer never
+     * distinguishes a foreign key from an unknown one. Guest orders (no owner)
+     * still need a session-level access check by the caller.
+     */
+    public function findSubmittedOrder(?User $user, ?string $idempotencyKey): ?Order
+    {
+        if ($idempotencyKey === null || $idempotencyKey === '') {
+            return null;
+        }
+
+        $order = Order::query()->where('idempotency_key', $idempotencyKey)->first();
+
+        if ($order === null) {
+            return null;
+        }
+
+        $ownerId = $order->user_id !== null ? (int) $order->user_id : null;
+
+        if ($ownerId !== ($user?->id !== null ? (int) $user->id : null)) {
+            return null;
+        }
+
+        return $order;
+    }
+
+    private function guardAgainstReplay(?User $user, ?string $idempotencyKey): void
+    {
+        $existing = $this->findSubmittedOrder($user, $idempotencyKey);
+
+        if ($existing !== null) {
+            throw new DuplicateOrderSubmissionException($existing);
+        }
+    }
+
+    /**
+     * A cart instance becomes at most one order, even after that order is deleted.
+     */
+    private function guardAgainstConsumedKey(?string $idempotencyKey): void
+    {
+        if (ConsumedCheckoutKeys::isConsumed($idempotencyKey)) {
+            throw new DomainException(self::CONSUMED_CART_MESSAGE);
+        }
+    }
+
+    private function persistOrder(
+        ?User $user,
+        CreateOrderData $data,
+        OrderPricingResult $pricing,
+        DistributorTier $pricingTier,
+        ?TierAdvisorData $advisor,
+        ?Closure $lockSource,
+        ?Closure $consumeSource,
+    ): Order {
+        return DB::transaction(function () use ($user, $data, $pricing, $pricingTier, $advisor, $lockSource, $consumeSource) {
+            // First: lock and verify the source (cart row) before any inventory row.
+            if ($lockSource !== null) {
+                $lockSource();
+            }
+
+            // Second: products and variants, before any row that references them.
+            // Products, then variants, in id order (OrderInventoryService::lockInventoryRows):
+            // order_items take FOR KEY SHARE on them, so they are locked before.
+            $this->orderInventoryService->lockInventoryRows(
+                $pricing->lines->map(fn (OrderPricingLine $line): int => (int) $line->product->id),
+                $pricing->lines->map(fn (OrderPricingLine $line): ?int => $line->variant?->id),
+            );
+
             $status = $data->requiresApproval
                 ? OrderStatus::PendingApproval
                 : OrderStatus::Submitted;
@@ -128,6 +248,10 @@ class CreateOrderAction
                 'distributor_id' => $user?->distributor_id,
                 'user_id' => $user?->id,
                 'oc_number' => Order::OC_PREFIX.'TMP-'.Str::upper(Str::random(8)),
+                // First write of the transaction: a concurrent duplicate blocks here,
+                // before any item or HOLD is written.
+                'idempotency_key' => $data->idempotencyKey,
+                'guest_session_hash' => $user === null ? $data->guestSessionHash : null,
                 'contact_name' => $data->contactName,
                 'contact_email' => $data->contactEmail,
                 'phone' => $data->phone,
@@ -144,6 +268,10 @@ class CreateOrderAction
                 'distributor_tier_snapshot' => $pricingTier,
                 'total_amount' => 0,
             ], $this->snapshotMapper->headerAttributes($pricing), $this->orderAdvisorResolver->snapshotAttributes($advisor)));
+
+            if ($data->idempotencyKey !== null) {
+                ConsumedCheckoutKeys::record($data->idempotencyKey, (int) $order->id);
+            }
 
             foreach ($pricing->lines as $line) {
                 $order->items()->create(array_merge([
@@ -167,20 +295,32 @@ class CreateOrderAction
                 $this->orderInventoryService->holdForOrder($order, $user, 'checkout_submitted');
             }
 
-            return $order->refresh();
+            $order->refresh();
+
+            // Status history and the PDF/email chain are part of the same unit of
+            // work: once the idempotency key is committed, a retry only replays the
+            // order, so nothing after the commit may be required for it to be
+            // complete. With the database queue (QUEUE_CONNECTION=database) the
+            // queued jobs commit or roll back together with the order.
+            $this->orderStatusTransitionService->recordInitialStatus(
+                $order,
+                $user,
+                'Estado inicial registrado al crear la cotización.'
+            );
+
+            if (! $data->requiresApproval) {
+                event(new OrderPlaced($order));
+            }
+
+            // Last: delete the exact source row. Deleting it earlier would hold its
+            // cart_items rows while waiting for products, the reverse of catalog
+            // deletes (products → cart_items cascade): a deadlock cycle.
+            if ($consumeSource !== null) {
+                $consumeSource();
+            }
+
+            return $order;
         });
-
-        $this->orderStatusTransitionService->recordInitialStatus(
-            $order,
-            $user,
-            'Estado inicial registrado al crear la cotización.'
-        );
-
-        if (! $data->requiresApproval) {
-            event(new OrderPlaced($order));
-        }
-
-        return $order;
     }
 
     /**

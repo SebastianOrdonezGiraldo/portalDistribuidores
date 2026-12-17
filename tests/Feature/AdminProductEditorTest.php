@@ -3,18 +3,23 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Admin\Http\Controllers\ProductAdminController;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\Catalog\Actions\UpdateProductAction;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductAttribute;
 use App\Modules\Catalog\Models\ProductAttributeValue;
+use App\Modules\Catalog\Services\ProductVariantSyncService;
 use App\Modules\Catalog\Support\ProductUploadLimits;
 use App\Modules\Categories\Models\Category;
 use App\Modules\Documents\Models\DocumentDownload;
 use App\Modules\Orders\Models\OrderItem;
 use App\Modules\Orders\Services\Cart\CartService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -233,6 +238,57 @@ class AdminProductEditorTest extends TestCase
         $cart->add($product, 1, 'unidad', $updatedVariants[1]);
 
         $this->assertSame(33000.0, $cart->items()->firstOrFail()['unit_price']);
+    }
+
+    /**
+     * The editor locks the parent product before syncing variants, like checkout
+     * (product, then variants): an edit that leaves the parent unchanged must not
+     * write variants first and the parent aggregate afterwards.
+     */
+    public function test_editing_variants_locks_the_parent_product_before_writing_variants(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $category = $this->createCategory();
+        $product = $this->createProductWithVariants($category, 'VAR-LOCK-ORDER', [5, 5]);
+        $variants = $product->variants()->orderBy('sort_order')->get();
+        $events = [];
+
+        DB::listen(function (QueryExecuted $query) use (&$events): void {
+            if (DB::transactionLevel() === 0) {
+                return;
+            }
+
+            $frames = collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS));
+            $fromEditor = $frames->contains(fn (array $frame): bool => ($frame['class'] ?? null) === ProductAdminController::class)
+                && ! $frames->contains(fn (array $frame): bool => in_array($frame['class'] ?? null, [UpdateProductAction::class, ProductVariantSyncService::class], true));
+
+            if ($fromEditor && str_starts_with($query->sql, 'select * from "products" where "products"."id" = ?')) {
+                $events[] = 'lock parent';
+            } elseif (preg_match('/^(update|insert into) "product_variants"/', $query->sql) === 1) {
+                $events[] = 'write variant';
+            }
+        });
+
+        $this->actingAs($admin)
+            ->put('/admin/products/'.$product->id, [
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'description' => $product->description,
+                'category_id' => $category->id,
+                'price' => (float) $product->price,
+                'is_active' => 1,
+                'has_variants' => 1,
+                'variant_attribute_id' => $product->variant_attribute_id,
+                'variants' => [
+                    ['value' => $variants[0]->attributeValue?->value, 'price' => (float) $variants[0]->price, 'stock' => 7],
+                    ['value' => $variants[1]->attributeValue?->value, 'price' => (float) $variants[1]->price, 'stock' => 5],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionDoesntHaveErrors();
+
+        $this->assertSame(['lock parent', 'write variant'], array_values(array_unique($events)));
+        $this->assertSame(12.0, (float) $product->fresh()->stock);
     }
 
     public function test_changing_only_parent_price_does_not_change_client_variant_price(): void
