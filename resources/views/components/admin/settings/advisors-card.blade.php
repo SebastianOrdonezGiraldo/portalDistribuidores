@@ -56,6 +56,13 @@
                         <x-ui.input id="advisor-{{ $key }}-whatsapp" name="whatsapp" type="tel" inputmode="tel" :value="$value('whatsapp')" maxlength="30" placeholder="+57 300 123 4567" required />
                         <x-input-error :messages="$bag->get('whatsapp')" />
                     </div>
+
+                    <div class="sm:col-span-3">
+                        <label class="form-label" for="advisor-{{ $key }}-meta">ID del número en Meta (opcional)</label>
+                        <x-ui.input id="advisor-{{ $key }}-meta" name="whatsapp_phone_number_id" inputmode="numeric" :value="$value('whatsapp_phone_number_id')" maxlength="40" />
+                        <p class="form-help">Permite enviar avisos automáticos por WhatsApp desde este número. Sin él, sus clientes solo reciben correo.</p>
+                        <x-input-error :messages="$bag->get('whatsapp_phone_number_id')" />
+                    </div>
                 </form>
 
                 <div class="mt-3 flex flex-wrap justify-end gap-2">

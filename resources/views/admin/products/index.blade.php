@@ -399,6 +399,7 @@ View contract:
                 <option value="price_asc" @selected($filters['sort'] === 'price_asc')>Menor precio</option>
                 <option value="stock_desc" @selected($filters['sort'] === 'stock_desc')>Mayor stock</option>
                 <option value="stock_asc" @selected($filters['sort'] === 'stock_asc')>Menor stock</option>
+                <option value="most_awaited" @selected($filters['sort'] === 'most_awaited')>Más esperados por clientes</option>
             </x-ui.select>
         </div>
 
@@ -531,6 +532,11 @@ View contract:
                                 </span>
                             </td>
                             <td data-label="Stock">
+                                @if($product->pending_stock_alerts_count > 0)
+                                    <p class="mb-1 text-xs font-semibold text-brand-dark">
+                                        {{ $product->pending_stock_alerts_count === 1 ? '1 cliente lo espera' : $product->pending_stock_alerts_count.' clientes lo esperan' }}
+                                    </p>
+                                @endif
                                 @if(! $hasActiveVariants)
                                     @if($product->isStockManagedByContaPyme())
                                         <div class="space-y-1">

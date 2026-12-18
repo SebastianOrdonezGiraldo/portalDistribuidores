@@ -2,6 +2,7 @@
 
 use App\Modules\Inventory\Services\ContaPymeSyncDispatcher;
 use App\Modules\Orders\Services\Cart\AbandonedCartService;
+use App\Modules\StockAlerts\Services\StockAlertDispatcher;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
@@ -21,6 +22,16 @@ Schedule::call(function (): void {
     ->name('abandoned-carts')
     ->onOneServer()
     ->withoutOverlapping(10);
+
+Schedule::command('stock-alerts:dispatch')
+    ->everyTwoMinutes()
+    ->name('stock-alerts')
+    ->onOneServer()
+    ->withoutOverlapping(10);
+
+Artisan::command('stock-alerts:dispatch', function (StockAlertDispatcher $dispatcher) {
+    $this->info('Avisos encolados: '.$dispatcher->dispatchAvailable());
+})->purpose('Avisa a los clientes que esperan productos que volvieron a tener unidades');
 
 Schedule::command('payments:expire-pending')
     ->everyFiveMinutes()

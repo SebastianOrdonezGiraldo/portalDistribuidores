@@ -10,6 +10,7 @@ use App\Modules\Orders\Http\Controllers\CartController;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Shared\Exceptions\DomainException;
+use App\Modules\StockAlerts\Http\Controllers\StockAlertController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -68,8 +69,12 @@ class AuthenticatedSessionController extends Controller
             return $pendingCartRedirect;
         }
 
+        $alertReturnUrl = $request->session()->pull(StockAlertController::RETURN_URL_SESSION_KEY);
+
         if ($request->user()?->isDistributor()) {
-            return redirect()->route('catalog.index');
+            return is_string($alertReturnUrl)
+                ? redirect($alertReturnUrl)
+                : redirect()->route('catalog.index');
         }
 
         return redirect()->intended(route('dashboard', absolute: false));

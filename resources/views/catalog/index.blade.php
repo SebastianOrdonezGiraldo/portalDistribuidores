@@ -332,4 +332,5 @@ View contract:
             </form>
         </div>
     </section>
+    <x-catalog.stock-alert-modal />
 </x-app-layout>

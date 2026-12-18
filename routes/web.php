@@ -11,6 +11,7 @@ use App\Modules\Orders\Http\Controllers\CheckoutController;
 use App\Modules\Orders\Http\Controllers\OrderController;
 use App\Modules\Orders\Http\Controllers\PaymentReceiptController;
 use App\Modules\Shared\Support\RouteKeyPattern;
+use App\Modules\StockAlerts\Http\Controllers\StockAlertController;
 use Illuminate\Support\Facades\Route;
 
 // Implicitly bound models use bigint primary keys. Constrain their parameters
@@ -71,6 +72,14 @@ Route::post('/cart', [CartController::class, 'store'])
     ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
     ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('cart.store');
+
+// Guests may ask too: the answer sends them to log in and back to the product.
+Route::post('/stock-alerts', [StockAlertController::class, 'store'])
+    ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    ->name('stock-alerts.store');
+Route::delete('/stock-alerts', [StockAlertController::class, 'destroy'])
+    ->middleware(['auth', 'throttle:api-endpoints', 'suspicious_automation'])
+    ->name('stock-alerts.destroy');
 
 // Prices are only for signed-in users, so buying is too: cart, checkout and
 // order creation require a session. Existing guest orders keep their links below.

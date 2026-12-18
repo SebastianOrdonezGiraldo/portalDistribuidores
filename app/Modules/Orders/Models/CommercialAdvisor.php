@@ -31,6 +31,7 @@ class CommercialAdvisor extends Model
         'name',
         'email',
         'whatsapp',
+        'whatsapp_phone_number_id',
         'is_active',
     ];
 

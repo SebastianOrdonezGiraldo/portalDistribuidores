@@ -1,0 +1,20 @@
+/* "Avísame cuando haya": replaces the purchase button on sold-out items. */
+
+@layer components {
+    .stock-alert-button {
+        @apply relative z-10 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-brand-primary bg-white px-2 py-1 text-center text-sm font-semibold leading-tight text-brand-dark transition hover:bg-brand-primary/10;
+        min-height: 2.25rem;
+    }
+
+    .stock-alert-button svg {
+        @apply h-4 w-4 shrink-0;
+    }
+
+    .stock-alert-button[data-active="true"] {
+        @apply border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100;
+    }
+
+    .stock-alert-button[data-active="true"] svg {
+        fill: currentColor;
+    }
+}

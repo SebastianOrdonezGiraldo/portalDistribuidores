@@ -41,6 +41,7 @@ class SaveCommercialAdvisorRequest extends FormRequest
                 'regex:/^[1-9]\d{7,14}$/',
                 Rule::unique('commercial_advisors', 'whatsapp')->ignore($this->advisor()),
             ],
+            'whatsapp_phone_number_id' => ['nullable', 'string', 'regex:/^\d{6,40}$/'],
         ];
     }
 
@@ -53,6 +54,7 @@ class SaveCommercialAdvisorRequest extends FormRequest
             'email.email' => 'El correo del asesor no es válido.',
             'whatsapp.required' => 'El WhatsApp del asesor es obligatorio.',
             'whatsapp.regex' => 'El WhatsApp debe ser un número internacional válido.',
+            'whatsapp_phone_number_id.regex' => 'El ID del número en Meta solo lleva dígitos.',
             'whatsapp.unique' => 'Ya hay un asesor con ese WhatsApp.',
         ];
     }

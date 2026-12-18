@@ -8,6 +8,8 @@ use App\Modules\Inventory\Models\InventoryHold;
 use App\Modules\Orders\Models\CartItem;
 use App\Modules\Orders\Models\OrderItem;
 use App\Modules\Shared\Support\TextNormalizer;
+use App\Modules\StockAlerts\Enums\StockAlertStatus;
+use App\Modules\StockAlerts\Models\StockAlert;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\ProductFactory;
@@ -144,6 +146,12 @@ class Product extends Model
         }
 
         return round(max(0, (float) $this->stock - (float) ($this->reserved_stock ?? 0)), 2);
+    }
+
+    /** @return HasMany<StockAlert, $this> */
+    public function pendingStockAlerts(): HasMany
+    {
+        return $this->hasMany(StockAlert::class)->where('status', StockAlertStatus::Pending->value);
     }
 
     /** @return HasMany<CartItem, $this> */

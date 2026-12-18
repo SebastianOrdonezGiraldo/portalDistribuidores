@@ -111,6 +111,7 @@ class SanitizeStagingData extends Command
             'cache_locks',
             'document_downloads',
             'stock_movements',
+            'stock_alerts',
             'contapyme_sync_runs',
         ] as $table) {
             if (Schema::hasTable($table)) {

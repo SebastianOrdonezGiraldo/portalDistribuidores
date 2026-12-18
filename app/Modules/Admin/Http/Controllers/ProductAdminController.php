@@ -21,6 +21,8 @@ use App\Modules\Catalog\Services\ProductVariantSyncService;
 use App\Modules\Categories\Models\Category;
 use App\Modules\Inventory\Services\ContaPymeSyncState;
 use App\Modules\Shared\Enums\DocumentType;
+use App\Modules\StockAlerts\Enums\StockAlertStatus;
+use App\Modules\StockAlerts\Models\StockAlert;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -80,6 +82,7 @@ class ProductAdminController extends Controller
                     'photos',
                     'videos',
                     'documents',
+                    'pendingStockAlerts',
                     'variants as active_variants_count' => fn ($query) => $query->where('is_active', true),
                 ]),
             (string) $filters['sort'],
@@ -785,7 +788,7 @@ class ProductAdminController extends Controller
             'status' => ['active', 'inactive'],
             'media' => ['with_photo', 'without_photo', 'with_sheet', 'with_video'],
             'stock' => ['in_stock', 'no_stock', 'unknown'],
-            'sort' => ['newest', 'oldest', 'name_asc', 'name_desc', 'price_desc', 'price_asc', 'stock_desc', 'stock_asc'],
+            'sort' => ['newest', 'oldest', 'name_asc', 'name_desc', 'price_desc', 'price_asc', 'stock_desc', 'stock_asc', 'most_awaited'],
             'per_page' => [15, 30, 60],
         ];
     }
@@ -910,6 +913,11 @@ class ProductAdminController extends Controller
             'price_asc' => $query->orderBy('price')->orderBy('name'),
             'stock_desc' => $query->orderByRaw('(stock - reserved_stock) DESC')->orderBy('name'),
             'stock_asc' => $query->orderByRaw('(stock - reserved_stock) ASC')->orderBy('name'),
+            'most_awaited' => $query->orderByDesc(
+                StockAlert::query()->selectRaw('COUNT(*)')
+                    ->whereColumn('stock_alerts.product_id', 'products.id')
+                    ->where('stock_alerts.status', StockAlertStatus::Pending->value)
+            )->orderBy('name'),
             default => $query->latest(),
         };
     }
@@ -970,6 +978,7 @@ class ProductAdminController extends Controller
             'price_asc' => 'Menor precio',
             'stock_desc' => 'Mayor stock',
             'stock_asc' => 'Menor stock',
+            'most_awaited' => 'Mas esperados por clientes',
             default => (string) $filters['sort'],
         };
 

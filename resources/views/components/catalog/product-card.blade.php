@@ -268,7 +268,9 @@ Component contract:
             </div>
 
             <div class="relative z-10 flex items-center justify-end gap-2">
-                @if(! $canViewPrices)
+                @if(! $hasStock && ! $hasVariants && ! auth()->user()?->isAdmin())
+                    <x-catalog.stock-alert-button :product="$product" />
+                @elseif(! $canViewPrices)
                     <a href="{{ $detailUrl }}" class="relative z-10 inline-flex h-9 w-full items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-ring">
                         Ver producto
                     </a>

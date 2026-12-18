@@ -7,6 +7,7 @@ import { initCartForms } from './cart/cart-forms';
 import { initCartFeedback } from './cart/feedback';
 import { initCartQtyControlsOnPage } from './cart/qty-controls';
 import { initPortalTour } from './features/portal-tour';
+import { initStockAlerts } from './features/stock-alerts';
 import { initCookieBanner } from './layout/cookie-banner';
 import { initSidebar } from './layout/sidebar';
 import { initReceiptQrCodes } from './payments/receipt-qr';
@@ -36,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initConfirmAndLoadingForms();
     initCartForms({ ...cartFeedback, showLoginRequiredModal });
     initCartQtyControlsOnPage();
+    initStockAlerts({ showLoginRequiredModal, showInlineToast: cartFeedback.showInlineToast });
 
     initBulkTable();
     initProductLists();

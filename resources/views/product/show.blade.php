@@ -287,6 +287,9 @@ View contract:
                     {{-- Precio: solo con sesión; los visitantes reciben la invitación a ingresar --}}
                     @if(! $canViewPrices)
                         <x-catalog.login-for-prices class="mb-5" />
+                        @if(! $canBuy && $product->is_active)
+                            <x-catalog.stock-alert-button :product="$product" class="mb-5 !min-h-11" />
+                        @endif
                     @else
                     <div class="mb-5">
                         @if($showDualPricing)
@@ -520,6 +523,14 @@ View contract:
                                 </div>
 
                                 {{-- Botón principal CTA --}}
+                                @if(! auth()->user()?->isAdmin() && $product->is_active)
+                                    @if($hasVariants)
+                                        <x-catalog.stock-alert-button :product="$product" follows-variant class="hidden !min-h-11 sm:flex-1" />
+                                    @elseif(! $canBuy)
+                                        <x-catalog.stock-alert-button :product="$product" class="!min-h-11 sm:flex-1" />
+                                    @endif
+                                @endif
+                                @if($canBuy || auth()->user()?->isAdmin() || ! $product->is_active)
                                 <button
                                     type="submit"
                                     class="btn btn-primary h-11 w-full justify-center gap-2 text-sm font-semibold sm:flex-1"
@@ -536,6 +547,7 @@ View contract:
                                         No disponible
                                     @endif
                                 </button>
+                                @endif
                             </div>
 
                             {{-- Indicadores de múltiplo y no disponible --}}
@@ -1057,6 +1069,8 @@ View contract:
     </div>
     @endif
     </div>
+
+    <x-catalog.stock-alert-modal />
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
