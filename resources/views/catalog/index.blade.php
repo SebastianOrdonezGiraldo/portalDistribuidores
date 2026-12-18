@@ -151,11 +151,21 @@ View contract:
             @endforeach
         </div>
 
+        <div class="catalog-head">
+            <header class="catalog-results-heading">
+                <h2>{{ filled($search->term) ? 'Resultados para “'.$search->term.'”' : ($selectedCategory?->name ?? 'Productos para tu operación') }}</h2>
+                <p>{{ number_format($resultsTotal, 0, ',', '.') }} {{ $resultsTotal === 1 ? 'producto disponible' : 'productos disponibles' }}</p>
+            </header>
+
         {{-- Desktop filters. Below lg the same options live in the filter sheet at the end of this view. --}}
         <form method="GET" action="{{ route('catalog.index') }}" class="catalog-bar" aria-label="Filtros del catálogo" data-portal-tour-target="filters-desktop">
             @if(filled($search->term))<input type="hidden" name="term" value="{{ $search->term }}">@endif
 
             @if($search->categoryId !== null)<input type="hidden" name="category_id" value="{{ $search->categoryId }}">@endif
+
+            @if($activeFiltersCount > 0)
+                <a href="{{ route('catalog.index') }}" class="catalog-bar-clear">Limpiar filtros</a>
+            @endif
 
             {{-- A native select cannot limit its height, so this is a menu of links: six visible, the rest by scrolling. --}}
             <div
@@ -179,7 +189,7 @@ View contract:
                 @keydown.escape="if (open) close()"
             >
                 <span id="catalog-bar-category-label" class="catalog-bar-label">Categoría</span>
-                <div class="relative min-w-0">
+                <div class="min-w-0">
                     <button
                         type="button"
                         id="catalog-bar-category"
@@ -192,7 +202,7 @@ View contract:
                         aria-controls="catalog-bar-category-menu"
                         aria-labelledby="catalog-bar-category-label catalog-bar-category-value"
                     >
-                        <span id="catalog-bar-category-value" class="truncate">{{ $selectedCategory?->name ?? 'Todas las categorías' }}</span>
+                        <span id="catalog-bar-category-value" class="truncate">{{ $selectedCategory?->name ?? 'Todas' }}</span>
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
 
@@ -218,7 +228,7 @@ View contract:
 
             @if($selectedCategory)
                 <div class="catalog-bar-field">
-                    <label for="catalog-bar-scope">Alcance</label>
+                    <label class="sr-only" for="catalog-bar-scope">Alcance</label>
                     <x-ui.select id="catalog-bar-scope" name="include_children" onchange="this.form.submit()">
                         <option value="1" @selected($search->includeChildren)>Incluir subcategorías</option>
                         <option value="0" @selected(! $search->includeChildren)>Solo esta categoría</option>
@@ -227,7 +237,7 @@ View contract:
             @endif
 
             <div class="catalog-bar-field">
-                <label for="catalog-bar-sort">Ordenar por</label>
+                <label for="catalog-bar-sort">Ordenar</label>
                 <x-ui.select id="catalog-bar-sort" name="sort" onchange="this.form.submit()">
                     @foreach($sortOptions as $sortKey => $sortLabel)
                         <option value="{{ $sortKey }}" @selected($selectedSort === $sortKey)>{{ $sortLabel }}</option>
@@ -236,27 +246,19 @@ View contract:
             </div>
 
             <div class="catalog-bar-field">
-                <label class="sr-only" for="catalog-bar-per-page">Productos por página</label>
+                <label for="catalog-bar-per-page">Mostrar<span class="sr-only"> productos por página</span></label>
                 <x-ui.select id="catalog-bar-per-page" name="per_page" onchange="this.form.submit()">
                     @foreach([20, 30, 40, 50] as $perPageOption)
-                        <option value="{{ $perPageOption }}" @selected($search->perPage === $perPageOption)>{{ $perPageOption }} por página</option>
+                        <option value="{{ $perPageOption }}" @selected($search->perPage === $perPageOption)>{{ $perPageOption }}</option>
                     @endforeach
                 </x-ui.select>
             </div>
 
             <noscript><button type="submit" class="btn btn-primary">Aplicar</button></noscript>
-
-            @if($activeFiltersCount > 0)
-                <a href="{{ route('catalog.index') }}" class="catalog-bar-clear">Limpiar filtros</a>
-            @endif
         </form>
+        </div>
 
         <div class="min-w-0">
-            <header class="catalog-results-heading">
-                <h2>{{ filled($search->term) ? 'Resultados para “'.$search->term.'”' : ($selectedCategory?->name ?? 'Productos para tu operación') }}</h2>
-                <p>{{ number_format($resultsTotal, 0, ',', '.') }} {{ $resultsTotal === 1 ? 'producto disponible' : 'productos disponibles' }}</p>
-            </header>
-
             @if($products->isEmpty())
                 <x-ui.empty-state-panel
                     eyebrow="Búsqueda sin coincidencias"
