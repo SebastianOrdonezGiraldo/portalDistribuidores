@@ -24,7 +24,7 @@ class BackInStockMail extends Mailable
 
         return new Envelope(
             replyTo: $email !== null ? [new Address($email, $advisor->validName())] : [],
-            subject: 'Ya está disponible: '.$this->alert->itemName(),
+            subject: 'Ya llegó: '.$this->alert->itemName(),
         );
     }
 

@@ -221,7 +221,7 @@ class StockAlertsTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer test-token')
             && $request['to'] === '573001112233'
             && $request['template']['name'] === 'aviso_producto_disponible'
-            && array_column($request['template']['components'][0]['parameters'], 'text') === ['Cliente Uno', 'Stefania', 'Camilla plegable', $this->product->sku]
+            && array_column($request['template']['components'][0]['parameters'], 'text') === ['Cliente Uno', 'Camilla plegable', $this->product->sku, 'Stefania']
             && $request['template']['components'][1]['parameters'][0]['text'] === (string) $this->product->id);
         $this->assertSame('wamid.1', $alert->fresh()->whatsapp_message_id);
         $this->assertSame(DeliveryStatus::Queued, $alert->fresh()->email_status);

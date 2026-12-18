@@ -1,6 +1,6 @@
 Hola {!! $clientName !!},
 
-El producto que nos pediste ya está disponible:
+El producto que te interesó y estaba agotado ya llegó:
 
 {!! $itemName !!} (SKU {!! $sku !!})
 

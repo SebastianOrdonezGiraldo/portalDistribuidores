@@ -1,13 +1,13 @@
 @extends('emails.layouts.base')
 
 @section('title', 'Producto disponible | Portal Distribuidores')
-@section('preheader', $itemName.' ya está disponible.')
-@section('heading', 'El producto que nos pediste ya está disponible')
+@section('preheader', $itemName.' ya llegó.')
+@section('heading', 'El producto que te interesó ya llegó')
 
 @section('content')
     <p style="margin: 0 0 12px;">Hola {{ $clientName }},</p>
 
-    <p style="margin: 0 0 16px;">Ya tenemos unidades de:</p>
+    <p style="margin: 0 0 16px;">El producto que te interesó y estaba agotado ya llegó:</p>
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 14px 0 18px; border: 1px solid #bae6eb; border-radius: 10px; background-color: #f0fdff;">
         <tr>

@@ -66,9 +66,9 @@ class WhatsAppTemplateSender
                     'components' => [
                         ['type' => 'body', 'parameters' => array_map($this->textParameter(...), [
                             $alert->user->name,
-                            $distributor->commercialAdvisor->name,
                             $alert->itemName(),
                             $alert->product?->sku,
+                            $distributor->commercialAdvisor->name,
                         ])],
                         ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [
                             $this->textParameter((string) $alert->product_id),
