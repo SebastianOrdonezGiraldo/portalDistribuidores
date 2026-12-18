@@ -59,9 +59,12 @@ export function initStockAlerts({ showLoginRequiredModal, showInlineToast }) {
         const active = button.dataset.active === 'true';
         currentButton = button;
         modal.querySelector('[data-stock-alert-product]').textContent = button.dataset.productName;
-        modal.querySelector('[data-stock-alert-active]').classList.toggle('hidden', !active);
+        modal.querySelector('[data-stock-alert-title]').textContent = active ? 'Tu aviso está activo' : 'Te avisamos cuando llegue';
+        modal.querySelector('[data-stock-alert-intro]').textContent = active ? 'Te escribiremos apenas haya unidades de' : 'Elige cómo quieres enterarte de';
+        modal.querySelector('[data-stock-alert-note]').classList.toggle('hidden', active);
         form.classList.toggle('hidden', active);
-        submitButton.textContent = active ? 'Cancelar aviso' : 'Avísame';
+        submitButton.textContent = active ? 'Cancelar aviso' : 'Activar aviso';
+        submitButton.className = `btn ${active ? 'btn-secondary' : 'btn-primary'} mt-5 w-full justify-center`;
         showError();
         togglePhone();
         openModal(modal);
@@ -128,7 +131,13 @@ export function initStockAlerts({ showLoginRequiredModal, showInlineToast }) {
             event.preventDefault();
             submit();
         });
-        form.addEventListener('change', togglePhone);
+        form.addEventListener('change', (event) => {
+            showError();
+            togglePhone();
+            if (event.target.matches('[data-stock-alert-whatsapp]') && event.target.checked) {
+                form.querySelector('[name="phone"]').focus();
+            }
+        });
         modal.querySelector('[data-stock-alert-close]').addEventListener('click', close);
         modal.addEventListener('click', (event) => {
             if (event.target === modal) {
