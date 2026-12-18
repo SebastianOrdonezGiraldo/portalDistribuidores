@@ -4,12 +4,14 @@ namespace App\Modules\Admin\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Admin\Http\Requests\AssignAdvisorRequest;
 use App\Modules\Admin\Http\Requests\StoreDistributorRequest;
 use App\Modules\Admin\Http\Requests\UpdateDistributorRequest;
 use App\Modules\Admin\Http\Requests\UpdateDistributorTierRequest;
 use App\Modules\AuthAccess\Mail\DistributorAccountActivatedMail;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\AuthAccess\Services\DistributorTierService;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\DistributorTier;
@@ -28,6 +30,8 @@ class DistributorAdminController extends Controller
 {
     private const RECENT_ORDERS_LIMIT = 5;
 
+    private const WITHOUT_ADVISOR = 'none';
+
     /**
      * Listar distribuidores.
      *
@@ -39,6 +43,7 @@ class DistributorAdminController extends Controller
      * @queryParam status string Estado exacto. Example: active
      * @queryParam status_group string Grupo de estado. Example: non_active
      * @queryParam relation string with_users, without_users, with_orders, without_orders. Example: with_users
+     * @queryParam advisor string ID del asesor, o none para empresas sin asesor. Example: 1
      * @queryParam sort string Orden. Example: newest
      * @queryParam per_page integer Tamano de pagina. Example: 15
      *
@@ -56,6 +61,7 @@ class DistributorAdminController extends Controller
         $sortOptions = ['newest', 'oldest', 'name_asc', 'name_desc', 'users_desc', 'orders_desc'];
         $perPageOptions = [15, 30, 60];
         $tierOptions = $this->tierLabels();
+        $advisors = CommercialAdvisor::query()->orderBy('name')->get();
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
@@ -63,6 +69,7 @@ class DistributorAdminController extends Controller
             'status_group' => ['nullable', 'string', Rule::in($statusGroupOptions)],
             'relation' => ['nullable', 'string', Rule::in($relationOptions)],
             'tier' => ['nullable', 'string', Rule::enum(DistributorTier::class)],
+            'advisor' => ['nullable', 'string', Rule::in([self::WITHOUT_ADVISOR, ...$advisors->modelKeys()])],
             'sort' => ['nullable', 'string', Rule::in($sortOptions)],
             'per_page' => ['nullable', 'integer', Rule::in($perPageOptions)],
         ]);
@@ -73,6 +80,7 @@ class DistributorAdminController extends Controller
             'status_group' => null,
             'relation' => null,
             'tier' => null,
+            'advisor' => null,
             'sort' => 'newest',
             'per_page' => 15,
         ], $filters);
@@ -89,11 +97,13 @@ class DistributorAdminController extends Controller
             ->when($filters['relation'] === 'without_users', fn ($query) => $query->doesntHave('user'))
             ->when($filters['relation'] === 'with_orders', fn ($query) => $query->has('orders'))
             ->when($filters['relation'] === 'without_orders', fn ($query) => $query->doesntHave('orders'))
-            ->when(! empty($filters['tier']), fn ($query) => $query->where('tier', $filters['tier']));
+            ->when(! empty($filters['tier']), fn ($query) => $query->where('tier', $filters['tier']))
+            ->when($filters['advisor'] === self::WITHOUT_ADVISOR, fn ($query) => $query->whereNull('commercial_advisor_id'))
+            ->when(is_numeric($filters['advisor']), fn ($query) => $query->where('commercial_advisor_id', (int) $filters['advisor']));
 
         $distributors = (clone $filteredQuery)
             ->withCount(['user', 'orders'])
-            ->with('user:id,distributor_id,name,email,role,email_verified_at,created_at')
+            ->with(['user:id,distributor_id,name,email,role,email_verified_at,created_at', 'commercialAdvisor'])
             ->withSum('orders as orders_total_amount', 'total_amount')
             ->withMax('orders as latest_order_at', 'created_at')
             ->when($filters['sort'] === 'newest', fn ($query) => $query->latest())
@@ -125,6 +135,7 @@ class DistributorAdminController extends Controller
             $filters['status_group'],
             $filters['relation'],
             $filters['tier'],
+            $filters['advisor'],
             $filters['sort'] !== 'newest' ? $filters['sort'] : null,
         ])->filter(fn ($value) => filled($value))->count();
 
@@ -134,6 +145,7 @@ class DistributorAdminController extends Controller
             'statusOptions' => $statusOptions,
             'relationOptions' => $relationOptions,
             'tierOptions' => $tierOptions,
+            'advisors' => $advisors,
             'sortOptions' => $sortOptions,
             'perPageOptions' => $perPageOptions,
             'metrics' => $metrics,
@@ -205,6 +217,7 @@ class DistributorAdminController extends Controller
             'distributor' => new Distributor,
             'statusOptions' => $this->statusLabels(),
             'tierOptions' => $this->tierLabels(),
+            'advisors' => $this->selectableAdvisors(),
         ]);
     }
 
@@ -238,6 +251,7 @@ class DistributorAdminController extends Controller
             'distributor' => $distributor->loadCount(['user', 'orders'])->load(['tierChangedBy', 'user']),
             'statusOptions' => $this->statusLabels(),
             'tierOptions' => $this->tierLabels(),
+            'advisors' => $this->selectableAdvisors($distributor),
         ]);
     }
 
@@ -261,7 +275,9 @@ class DistributorAdminController extends Controller
     public function update(UpdateDistributorRequest $request, Distributor $distributor): RedirectResponse
     {
         $this->authorize('update', $distributor);
+        $previousAdvisorId = $distributor->commercial_advisor_id;
         $distributor->update($request->validated());
+        $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
 
         return $this->redirectAfterSave($request, $distributor, false);
     }
@@ -327,9 +343,15 @@ class DistributorAdminController extends Controller
         ]);
 
         $previousStatus = $distributor->status;
-        $distributor->update(['status' => $payload['status']]);
-
         $status = DistributorStatus::from($payload['status']);
+
+        if ($status === DistributorStatus::Active && ! $distributor->commercialAdvisor?->is_active) {
+            return redirect()
+                ->route('admin.distributors.edit', $distributor)
+                ->withErrors(['commercial_advisor_id' => 'Elige el asesor comercial antes de activar esta empresa.']);
+        }
+
+        $distributor->update(['status' => $status]);
 
         if ($previousStatus !== DistributorStatus::Active && $status === DistributorStatus::Active) {
             $this->notifyUsersAccountActivated($distributor->fresh('user') ?? $distributor);
@@ -381,6 +403,69 @@ class DistributorAdminController extends Controller
         }
 
         return back()->with('status', "Nivel comercial actualizado a {$tier->label()}.");
+    }
+
+    /**
+     * Asignar un asesor comercial a varias empresas.
+     *
+     * @group Admin
+     *
+     * @authenticated
+     *
+     * @bodyParam distributor_ids integer[] required Empresas seleccionadas. Example: [7, 9]
+     * @bodyParam assign_advisor_id integer required Asesor activo. Example: 1
+     *
+     * @response 302 {"redirect":"back"}
+     * @response 403 {"message":"No autorizado"}
+     * @response 422 {"message":"Seleccion invalida"}
+     */
+    public function assignAdvisor(AssignAdvisorRequest $request): RedirectResponse
+    {
+        $advisor = CommercialAdvisor::query()->findOrFail($request->integer('assign_advisor_id'));
+        $distributors = Distributor::query()->whereKey($request->validated('distributor_ids'))->get();
+        $distributors->each(fn (Distributor $distributor) => $this->authorize('update', $distributor));
+
+        DB::transaction(function () use ($distributors, $advisor, $request): void {
+            foreach ($distributors as $distributor) {
+                $previousAdvisorId = $distributor->commercial_advisor_id;
+                $distributor->update(['commercial_advisor_id' => $advisor->id]);
+                $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
+            }
+        });
+
+        $count = $distributors->count();
+
+        return back()->with('status', $count === 1
+            ? "1 empresa asignada a {$advisor->name}."
+            : "{$count} empresas asignadas a {$advisor->name}.");
+    }
+
+    /**
+     * Active advisors, plus the current one when it was deactivated.
+     *
+     * @return EloquentCollection<int, CommercialAdvisor>
+     */
+    private function selectableAdvisors(?Distributor $distributor = null): EloquentCollection
+    {
+        return CommercialAdvisor::query()
+            ->where('is_active', true)
+            ->when($distributor?->commercial_advisor_id, fn ($query, int $id) => $query->orWhere('id', $id))
+            ->orderBy('name')
+            ->get();
+    }
+
+    private function logAdvisorChange(Request $request, Distributor $distributor, ?int $previousAdvisorId): void
+    {
+        if ($distributor->commercial_advisor_id === $previousAdvisorId) {
+            return;
+        }
+
+        Log::info('distributor.advisor_changed', [
+            'distributor_id' => $distributor->id,
+            'from_advisor_id' => $previousAdvisorId,
+            'to_advisor_id' => $distributor->commercial_advisor_id,
+            'changed_by_id' => $request->user()?->id,
+        ]);
     }
 
     private function statusValues(): array

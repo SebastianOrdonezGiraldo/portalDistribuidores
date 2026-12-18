@@ -16,7 +16,7 @@ use App\Modules\Orders\Pricing\CommercePricingRulesService;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
+use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
@@ -508,7 +508,7 @@ class CreateOrderActionTest extends TestCase
             app(OrderPricingCalculator::class),
             app(OrderPaymentService::class),
             app(OrderPricingSnapshotMapper::class),
-            app(CommerceTierAdvisorProvider::class),
+            app(AdvisorProvider::class),
             app(OrderAdvisorResolver::class),
         );
     }

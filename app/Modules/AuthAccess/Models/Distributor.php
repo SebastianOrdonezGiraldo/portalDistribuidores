@@ -5,6 +5,7 @@ namespace App\Modules\AuthAccess\Models;
 use App\Models\User;
 use App\Modules\Company\Models\CompanyBranch;
 use App\Modules\Company\Models\CompanyList;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\DistributorTier;
@@ -23,6 +24,8 @@ use Illuminate\Support\Carbon;
  * @property DistributorTier $tier
  * @property Carbon|null $tier_changed_at
  * @property int|null $tier_changed_by_id
+ * @property int|null $commercial_advisor_id
+ * @property-read CommercialAdvisor|null $commercialAdvisor
  * @property string|null $contact_email
  * @property string|null $contact_name
  * @property Carbon|null $portal_tour_completed_at
@@ -40,6 +43,7 @@ class Distributor extends Model
         'name',
         'status',
         'tier',
+        'commercial_advisor_id',
         'nit',
         'address',
         'city',
@@ -78,6 +82,12 @@ class Distributor extends Model
     public function tierChangedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'tier_changed_by_id');
+    }
+
+    /** @return BelongsTo<CommercialAdvisor, $this> */
+    public function commercialAdvisor(): BelongsTo
+    {
+        return $this->belongsTo(CommercialAdvisor::class);
     }
 
     /** @return HasOne<User, $this> */

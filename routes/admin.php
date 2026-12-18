@@ -3,6 +3,7 @@
 use App\Modules\Admin\Http\Controllers\CatalogBannerAdminController;
 use App\Modules\Admin\Http\Controllers\CategoryAdminController;
 use App\Modules\Admin\Http\Controllers\CommerceSettingsAdminController;
+use App\Modules\Admin\Http\Controllers\CommercialAdvisorAdminController;
 use App\Modules\Admin\Http\Controllers\DashboardController;
 use App\Modules\Admin\Http\Controllers\DistributorAdminController;
 use App\Modules\Admin\Http\Controllers\OrderAdminController;
@@ -45,12 +46,15 @@ Route::middleware(['auth', 'verified', 'role:admin'])
 
         Route::patch('distributors/{distributor}/status', [DistributorAdminController::class, 'setStatus'])->name('distributors.status');
         Route::patch('distributors/{distributor}/tier', [DistributorAdminController::class, 'updateTier'])->name('distributors.tier.update');
+        Route::patch('distributors/bulk/advisor', [DistributorAdminController::class, 'assignAdvisor'])->name('distributors.advisor.assign');
         Route::resource('distributors', DistributorAdminController::class)->except('show');
         Route::resource('users', UserAdminController::class)->except('show');
 
         Route::get('settings/commerce', [CommerceSettingsAdminController::class, 'edit'])->name('settings.commerce.edit');
         Route::patch('settings/commerce', [CommerceSettingsAdminController::class, 'update'])->name('settings.commerce.update');
-        Route::patch('settings/commerce/advisors', [CommerceSettingsAdminController::class, 'updateAdvisors'])->name('settings.commerce.advisors.update');
+        Route::post('settings/commerce/advisors', [CommercialAdvisorAdminController::class, 'store'])->name('settings.commerce.advisors.store');
+        Route::patch('settings/commerce/advisors/{advisor}', [CommercialAdvisorAdminController::class, 'update'])->name('settings.commerce.advisors.update');
+        Route::patch('settings/commerce/advisors/{advisor}/active', [CommercialAdvisorAdminController::class, 'setActive'])->name('settings.commerce.advisors.active');
 
         Route::get('orders', [OrderAdminController::class, 'index'])->name('orders.index');
         Route::get('orders/{order}/edit', [OrderAdminController::class, 'edit'])->name('orders.edit');

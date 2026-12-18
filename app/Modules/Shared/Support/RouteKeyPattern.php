@@ -21,6 +21,7 @@ final class RouteKeyPattern
      * bigint-keyed model through a parameter that is missing here.
      */
     public const BIGINT_PARAMETERS = [
+        'advisor',
         'branch',
         'catalogBanner',
         'category',

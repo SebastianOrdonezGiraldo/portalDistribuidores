@@ -2,32 +2,18 @@
 
 namespace App\Modules\Orders\Services;
 
-use App\Models\User;
-use App\Modules\Orders\DTOs\TierAdvisorData;
+use App\Modules\Orders\DTOs\AdvisorData;
 use App\Modules\Orders\Models\Order;
-use App\Modules\Shared\Enums\DistributorTier;
 
 final class OrderAdvisorResolver
 {
     public function __construct(
-        private readonly CommerceTierAdvisorProvider $provider,
+        private readonly AdvisorProvider $provider,
     ) {}
 
-    public function forUser(?User $user): ?TierAdvisorData
+    public function snapshotFor(Order $order): ?AdvisorData
     {
-        return $this->provider->forUser($user);
-    }
-
-    public function snapshotFor(Order $order): ?TierAdvisorData
-    {
-        $tier = $order->distributor_tier_snapshot;
-
-        if (! $tier instanceof DistributorTier) {
-            return null;
-        }
-
-        $advisor = new TierAdvisorData(
-            tier: $tier,
+        $advisor = new AdvisorData(
             name: $order->advisor_name_snapshot,
             email: $order->advisor_email_snapshot,
             whatsapp: $order->advisor_whatsapp_snapshot,
@@ -40,15 +26,9 @@ final class OrderAdvisorResolver
             : null;
     }
 
-    public function currentForOrder(Order $order): ?TierAdvisorData
+    public function currentForOrder(Order $order): ?AdvisorData
     {
-        if ($order->distributor_id === null) {
-            return null;
-        }
-
-        $tier = $order->distributor_tier_snapshot;
-
-        return $tier instanceof DistributorTier ? $this->provider->forTier($tier) : null;
+        return $this->provider->forDistributor($order->distributor);
     }
 
     public function notificationEmail(Order $order): ?string
@@ -59,16 +39,10 @@ final class OrderAdvisorResolver
             return $snapshotEmail;
         }
 
-        if ($order->distributor_id !== null) {
-            $tier = $order->distributor_tier_snapshot;
+        $currentEmail = $this->currentForOrder($order)?->validEmail();
 
-            if ($tier instanceof DistributorTier) {
-                $currentEmail = $this->provider->forTier($tier)?->validEmail();
-
-                if ($currentEmail !== null) {
-                    return $currentEmail;
-                }
-            }
+        if ($currentEmail !== null) {
+            return $currentEmail;
         }
 
         $legacyEmail = trim((string) config('mail.order_notification_to'));
@@ -79,7 +53,7 @@ final class OrderAdvisorResolver
     /**
      * @return array<string, string|null>
      */
-    public function snapshotAttributes(?TierAdvisorData $advisor): array
+    public function snapshotAttributes(?AdvisorData $advisor): array
     {
         return [
             'advisor_name_snapshot' => $advisor?->validName(),

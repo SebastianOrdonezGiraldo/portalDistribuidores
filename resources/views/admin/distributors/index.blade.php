@@ -118,6 +118,17 @@
         </div>
 
         <div>
+            <label class="form-label" for="distributors-advisor">Asesor</label>
+            <x-ui.select id="distributors-advisor" name="advisor">
+                <option value="">Todos</option>
+                <option value="none" @selected($filters['advisor'] === 'none')>Sin asesor</option>
+                @foreach($advisors as $advisor)
+                    <option value="{{ $advisor->id }}" @selected($filters['advisor'] === (string) $advisor->id)>{{ $advisor->name }}</option>
+                @endforeach
+            </x-ui.select>
+        </div>
+
+        <div>
             <label class="form-label" for="distributors-relation">Relación</label>
             <x-ui.select id="distributors-relation" name="relation">
                 <option value="">Todas</option>
@@ -171,7 +182,7 @@
         </div>
     </x-ui.filter-bar>
 
-    <section class="mt-4">
+    <section class="mt-4" x-data="{ selected: [], ids: @js($distributors->pluck('id')->map(fn ($id) => (string) $id)->all()) }">
         @if($distributors->isEmpty())
             <x-ui.empty-state title="No se encontraron empresas distribuidoras" description="Ajusta filtros o crea una nueva empresa para continuar.">
                 <x-slot name="action">
@@ -179,6 +190,33 @@
                 </x-slot>
             </x-ui.empty-state>
         @else
+            <form id="assign-advisor-form"
+                  action="{{ route('admin.distributors.advisor.assign') }}"
+                  method="POST"
+                  data-loading-form
+                  class="card mb-3 flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+                @csrf
+                @method('PATCH')
+                <label class="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox"
+                           class="form-checkbox"
+                           :checked="selected.length === ids.length"
+                           @change="selected = $event.target.checked ? [...ids] : []">
+                    <span x-text="selected.length ? `${selected.length} ${selected.length === 1 ? 'seleccionada' : 'seleccionadas'}` : 'Seleccionar todas en esta página'">Seleccionar todas en esta página</span>
+                </label>
+                <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:justify-end">
+                    <label class="sr-only" for="assign-advisor-id">Asesor para las empresas seleccionadas</label>
+                    <x-ui.select id="assign-advisor-id" name="assign_advisor_id" class="sm:!w-56" required>
+                        <option value="">Elige un asesor</option>
+                        @foreach($advisors->where('is_active', true) as $advisor)
+                            <option value="{{ $advisor->id }}">{{ $advisor->name }}</option>
+                        @endforeach
+                    </x-ui.select>
+                    <button type="submit" class="btn btn-primary justify-center" :disabled="selected.length === 0" data-loading-label="Asignando...">Asignar asesor</button>
+                </div>
+            </form>
+            <x-input-error :messages="array_merge($errors->get('distributor_ids'), $errors->get('assign_advisor_id'))" class="mb-3" />
+
             <div class="table-wrap distributor-index-table">
                 <table class="table-base">
                     <thead>
@@ -186,6 +224,7 @@
                             <th>Empresa</th>
                             <th>Estado</th>
                             <th>Nivel</th>
+                            <th>Asesor</th>
                             <th>Cuenta de acceso</th>
                             <th>Pedidos</th>
                             <th>Creación / Actualización</th>
@@ -203,11 +242,28 @@
                         <tbody x-data="{ expanded: false }" class="align-top" x-bind:class="expanded ? 'is-expanded' : ''">
                             <tr>
                                 <td data-label="Empresa" data-full="true">
-                                    <p class="font-semibold text-slate-900">{{ $distributor->name }}</p>
-                                    <p class="text-xs text-slate-500">ID #{{ $distributor->id }}</p>
+                                    <label class="flex items-start gap-3">
+                                        <input type="checkbox"
+                                               name="distributor_ids[]"
+                                               value="{{ $distributor->id }}"
+                                               form="assign-advisor-form"
+                                               x-model="selected"
+                                               class="form-checkbox mt-1">
+                                        <span>
+                                            <span class="block font-semibold text-slate-900">{{ $distributor->name }}</span>
+                                            <span class="block text-xs text-slate-500">ID #{{ $distributor->id }}</span>
+                                        </span>
+                                    </label>
                                 </td>
                                 <td data-label="Estado"><x-ui.status-badge :status="$statusValue" /></td>
                                 <td data-label="Nivel"><x-ui.tier-badge :tier="$distributor->tier" size="sm" /></td>
+                                <td data-label="Asesor">
+                                    @if($distributor->commercialAdvisor)
+                                        <span class="text-sm text-slate-900">{{ $distributor->commercialAdvisor->name }}</span>
+                                    @else
+                                        <span class="text-sm font-medium text-red-700">Sin asesor</span>
+                                    @endif
+                                </td>
                                 <td data-label="Cuenta de acceso">
                                     @if($distributor->user)
                                         <div class="space-y-0.5">
@@ -262,7 +318,7 @@
                                 </td>
                             </tr>
                             <tr x-show="expanded" x-cloak>
-                                <td colspan="7" class="!p-0">
+                                <td colspan="8" class="!p-0">
                                     <x-admin.distributors.expanded-row
                                         :distributor="$distributor"
                                         :recent-orders="$recentOrders"

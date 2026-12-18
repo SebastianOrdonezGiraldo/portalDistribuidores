@@ -3,12 +3,10 @@
 namespace App\Modules\Orders\DTOs;
 
 use App\Modules\Orders\Support\AdvisorWhatsappNormalizer;
-use App\Modules\Shared\Enums\DistributorTier;
 
-final readonly class TierAdvisorData
+final readonly class AdvisorData
 {
     public function __construct(
-        public DistributorTier $tier,
         public ?string $name,
         public ?string $email,
         public ?string $whatsapp,

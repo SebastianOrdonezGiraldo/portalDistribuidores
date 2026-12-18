@@ -21,7 +21,32 @@ class StoreDistributorRequest extends FormRequest
                 static fn (DistributorStatus $status) => $status->value,
                 DistributorStatus::cases(),
             ))],
+            // An active client always has someone attending it.
+            'commercial_advisor_id' => [
+                'nullable',
+                Rule::requiredIf($this->willBeActive()),
+                'integer',
+                Rule::exists('commercial_advisors', 'id')->where(function ($query): void {
+                    if ($this->willBeActive()) {
+                        $query->where('is_active', true);
+                    }
+                }),
+            ],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'commercial_advisor_id.required' => 'Elige el asesor comercial: una empresa activa debe tener uno.',
+            'commercial_advisor_id.exists' => 'El asesor elegido no está disponible.',
+        ];
+    }
+
+    private function willBeActive(): bool
+    {
+        return $this->input('status') === DistributorStatus::Active->value;
     }
 
     public function bodyParameters(): array
@@ -34,6 +59,10 @@ class StoreDistributorRequest extends FormRequest
             'status' => [
                 'description' => 'Estado operativo del distribuidor.',
                 'example' => DistributorStatus::Active->value,
+            ],
+            'commercial_advisor_id' => [
+                'description' => 'Asesor comercial asignado. Obligatorio cuando el estado es activo.',
+                'example' => 1,
             ],
         ];
     }

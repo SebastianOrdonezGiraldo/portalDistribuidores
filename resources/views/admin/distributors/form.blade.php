@@ -53,6 +53,18 @@
                             <p class="form-help">Solo los distribuidores en estado activo pueden operar en el portal.</p>
                             <x-input-error :messages="$errors->get('status')" />
                         </div>
+
+                        <div>
+                            <label class="form-label" for="distributor-advisor">Asesor comercial</label>
+                            <x-ui.select id="distributor-advisor" name="commercial_advisor_id">
+                                <option value="">Sin asesor</option>
+                                @foreach($advisors as $advisor)
+                                    <option value="{{ $advisor->id }}" @selected((int) old('commercial_advisor_id', $distributor->commercial_advisor_id) === $advisor->id)>{{ $advisor->name }}{{ $advisor->is_active ? '' : ' (inactivo)' }}</option>
+                                @endforeach
+                            </x-ui.select>
+                            <p class="form-help">Recibe los pedidos de esta empresa y la atiende por WhatsApp. No depende del nivel.</p>
+                            <x-input-error :messages="$errors->get('commercial_advisor_id')" />
+                        </div>
                     </div>
                 </x-ui.card>
 
@@ -99,6 +111,10 @@
                         <x-ui.tier-badge :tier="$isEdit ? $distributor->tier : 'plata'" size="sm" />
                     </div>
                     @if($isEdit)
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-500">Asesor comercial</span>
+                            <span class="font-medium text-slate-900">{{ $distributor->commercialAdvisor?->name ?? 'Sin asesor' }}</span>
+                        </div>
                         <div class="flex items-center justify-between">
                             <span class="text-slate-500">Cuenta vinculada</span>
                             <span class="font-medium text-slate-900">{{ $distributor->user ? 'Sí' : 'No' }}</span>
