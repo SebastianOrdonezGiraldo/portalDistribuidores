@@ -233,7 +233,7 @@
         }
 
         .catalog-support-bubbles--product {
-            bottom: 42dvh;
+            bottom: calc(5.25rem + env(safe-area-inset-bottom));
             z-index: 35;
         }
 
