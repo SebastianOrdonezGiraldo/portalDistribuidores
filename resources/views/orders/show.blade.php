@@ -78,20 +78,20 @@ View contract:
 
                 <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Razón social</dt>
+                        <dt class="text-xs text-slate-500">Razón social</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $order->company_name }}</dd>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">NIT / Cédula</dt>
+                        <dt class="text-xs text-slate-500">NIT / Cédula</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $order->company_nit ?? '-' }}</dd>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Contacto</dt>
+                        <dt class="text-xs text-slate-500">Contacto</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $order->contact_name }}</dd>
                         <p class="text-xs text-slate-500">{{ $order->contact_email ?? '-' }}</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Dirección</dt>
+                        <dt class="text-xs text-slate-500">Dirección</dt>
                         <dd class="mt-1 font-semibold text-slate-900">
                             {{ $order->company_address ?? '-' }} · {{ $order->city ?? '-' }}
                             @if($order->department) · {{ $order->department }} @endif

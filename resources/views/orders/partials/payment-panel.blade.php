@@ -39,7 +39,7 @@ Expects: $order, optional $paymentUploadUrl, $paymentUploadToken, $receiptMaxSiz
                 </ul>
                 @if($methodImageUrl)
                     <div class="mt-3">
-                        <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">QR para pagar</p>
+                        <p class="mb-2 text-xs font-semibold text-slate-500">QR para pagar</p>
                         <div class="overflow-hidden rounded-xl border border-slate-200 bg-[#2a0a3d]">
                             <img
                                 src="{{ $methodImageUrl }}"

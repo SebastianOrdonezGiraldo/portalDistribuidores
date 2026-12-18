@@ -36,9 +36,10 @@ View contract:
     <script>
         try {
             const storedSidebarState = window.localStorage.getItem('distributor_sidebar_collapsed_v1');
-            const catalogDefaultsToCollapsed = {{ request()->routeIs('catalog.*', 'products.show') ? 'true' : 'false' }};
+            const startsCollapsed = {{ request()->routeIs('catalog.*', 'products.show') ? 'true' : 'false' }};
 
-            if (storedSidebarState === '1' || (storedSidebarState === null && catalogDefaultsToCollapsed)) {
+            // Catalog pages always start collapsed: the width belongs to the products.
+            if (startsCollapsed || storedSidebarState === '1') {
                 document.documentElement.classList.add('distributor-sidebar-collapsed');
             }
         } catch {
@@ -58,9 +59,9 @@ View contract:
             data-sidebar
             @if($isDistributor)
                 data-distributor-sidebar
-                data-sidebar-default-collapsed="{{ request()->routeIs('catalog.*', 'products.show') ? 'true' : 'false' }}"
+                data-sidebar-starts-collapsed="{{ request()->routeIs('catalog.*', 'products.show') ? 'true' : 'false' }}"
             @endif
-            class="fixed inset-y-0 left-0 z-50 flex w-60 max-w-[calc(100vw-2rem)] -translate-x-full pointer-events-none flex-col border-r border-slate-200 bg-white shadow-panel transition-[width,transform] duration-200 ease-out lg:translate-x-0 lg:pointer-events-auto"
+            class="fixed inset-y-0 left-0 z-50 flex w-60 {{ $isDistributor ? 'lg:w-52' : '' }} max-w-[calc(100vw-2rem)] -translate-x-full pointer-events-none flex-col border-r border-slate-200 bg-white shadow-panel transition-[width,transform] duration-200 ease-out lg:translate-x-0 lg:pointer-events-auto"
         >
         <div data-sidebar-brand class="relative flex items-center justify-between border-b border-slate-200 px-5 py-4">
             <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3 focus-ring rounded-lg" data-sidebar-brand-link>
@@ -242,7 +243,7 @@ View contract:
         </aside>
     @endif
 
-    <div data-app-content class="flex min-h-dvh min-w-0 flex-col transition-[padding] duration-200 {{ $isAuthenticated ? 'lg:pl-60' : '' }}">
+    <div data-app-content class="flex min-h-dvh min-w-0 flex-col transition-[padding] duration-200 {{ $isAuthenticated ? ($isDistributor ? 'lg:pl-52' : 'lg:pl-60') : '' }}">
         <header class="sticky top-0 z-30 border-b border-slate-200/95 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
             <div class="flex flex-col gap-2 px-3 py-3 sm:px-6 lg:px-8">
                 <div class="relative flex min-w-0 items-center gap-2 sm:gap-3">
@@ -334,7 +335,7 @@ View contract:
                                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
                                     </button>
                                     <div id="admin-create-menu" x-cloak x-show="createMenuOpen" x-transition @click.outside="createMenuOpen = false" class="admin-dashboard-create-menu" role="menu">
-                                        <p class="px-3 pb-1.5 pt-2 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-slate-400">Crear nuevo</p>
+                                        <p class="px-3 pb-1.5 pt-2 text-xs font-semibold text-slate-400">Crear nuevo</p>
                                         <a href="{{ route('admin.products.create') }}" role="menuitem">Producto</a>
                                         <a href="{{ route('admin.distributors.create') }}" role="menuitem">Distribuidor</a>
                                         <a href="{{ route('admin.users.create') }}" role="menuitem">Usuario</a>

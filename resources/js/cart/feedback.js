@@ -89,7 +89,11 @@ export function initCartFeedback() {
 
     const getCartBadgeTarget = () => {
         const targets = Array.from(document.querySelectorAll('[data-cart-target]'));
-        const visibleTarget = targets.find((target) => isVisibleCartTarget(target));
+        // Prefer the header cart icon (rightmost) over the sidebar "Carrito" link,
+        // so the confirmation never covers the catalog's category panel.
+        const visibleTarget = targets
+            .filter((target) => isVisibleCartTarget(target))
+            .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
 
         if (visibleTarget) {
             return visibleTarget;

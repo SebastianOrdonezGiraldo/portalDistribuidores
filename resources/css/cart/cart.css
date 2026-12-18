@@ -19,7 +19,7 @@
     }
 
     .cart-review-head {
-        @apply hidden items-center gap-4 border-b border-slate-200 px-1 pb-3 text-[0.7rem] font-bold uppercase tracking-[0.08em] text-slate-400 lg:grid;
+        @apply hidden items-center gap-4 border-b border-slate-200 px-1 pb-3 text-xs font-bold text-slate-400 lg:grid;
         grid-template-columns: minmax(0, 1fr) 9rem 11rem 7rem;
     }
 
@@ -38,16 +38,17 @@
         }
     }
 
+    /* Mobile-only: the desktop table has its own column header. */
     .cart-review-cell-label {
-        @apply mb-1 block text-[0.7rem] font-bold uppercase tracking-wide text-slate-400;
+        @apply mb-1 block lg:hidden text-xs font-bold text-slate-400;
     }
 
     .cart-review-stock {
-        @apply inline-flex items-center rounded-full px-2 py-0.5 text-[0.65rem] font-semibold;
+        @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold;
     }
 
     .cart-review-stock--ok {
-        @apply bg-emerald-50 text-emerald-700;
+        @apply bg-emerald-50 text-stock-ok;
     }
 
     .cart-review-stock--out {
@@ -55,11 +56,11 @@
     }
 
     .cart-review-oro-chip {
-        @apply inline-flex items-center gap-1 rounded-full border border-amber-300/70 bg-gradient-to-r from-amber-100 to-amber-50 px-2 py-0.5 text-[0.68rem] font-bold text-amber-700;
+        @apply inline-flex items-center gap-1 rounded-full border border-tier-line bg-gradient-to-r from-amber-100 to-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700;
     }
 
     .cart-review-plata-chip {
-        @apply inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[0.68rem] font-semibold text-slate-500;
+        @apply inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-500;
     }
 
     .cart-review-stepper {
@@ -75,7 +76,7 @@
     }
 
     .cart-review-remove {
-        @apply focus-ring inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-50 hover:text-red-700;
+        @apply focus-ring inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-semibold text-red-600 transition hover:bg-red-50 hover:text-stock-out;
     }
 
     .cart-review-total {
@@ -83,7 +84,7 @@
     }
 
     .cart-review-total--gold {
-        @apply border-amber-200 bg-gradient-to-br from-amber-50 via-white to-white;
+        @apply border-tier-line bg-gradient-to-br from-amber-50 via-white to-white;
     }
 
     .cart-review-total--silver {

@@ -40,7 +40,7 @@
                     @endif
                 </span>
                 <span @class([
-                    'mt-2 truncate text-[0.62rem] font-medium sm:text-[0.68rem]',
+                    'mt-2 truncate text-xs font-medium sm:text-xs',
                     'text-brand-dark' => $isCurrent,
                     'text-slate-600' => $isComplete,
                     'text-slate-400' => ! ($isComplete || $isCurrent),

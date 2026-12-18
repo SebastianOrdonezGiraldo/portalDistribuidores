@@ -6,7 +6,7 @@
     <div class="px-4 py-10 sm:px-6 lg:px-8">
         <div class="grid gap-8 md:grid-cols-2 xl:grid-cols-5">
             <section>
-                <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Import Corporal Medical SAS</p>
+                <p class="text-xs font-semibold text-slate-500">Import Corporal Medical SAS</p>
                 <div class="mt-3 flex items-start gap-3">
                     <img src="{{ asset('images/import-corporal-logo.png') }}" alt="Import Corporal Medical SAS" class="h-12 w-auto">
                     <p class="text-sm text-slate-600">Distribuidores mayoristas de productos de fisioterapia.</p>

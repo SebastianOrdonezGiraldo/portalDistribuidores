@@ -1,41 +1,33 @@
 /**
- * Quantity steppers on product cards (only visible on desktop via CSS).
+ * Quantity steppers on product cards: buttons plus a typed value, kept within min/max.
  */
 export function initCartQtyControlsOnPage() {
-    // ── Control de cantidad en tarjetas de producto (solo activo en PC vía CSS) ──
-    const initCartQtyControls = (root = document) => {
-        root.querySelectorAll('.cart-qty-form:not([data-qty-init])').forEach((form) => {
-            form.dataset.qtyInit = 'true';
+    document.querySelectorAll('.cart-qty-form').forEach((form) => {
+        const input = form.querySelector('.cart-qty-value');
+        const minusBtn = form.querySelector('.cart-qty-minus');
+        const plusBtn = form.querySelector('.cart-qty-plus');
 
-            const valueInput = form.querySelector('.cart-qty-value');
-            const display = form.querySelector('.cart-qty-display');
-            const minusBtn = form.querySelector('.cart-qty-minus');
-            const plusBtn = form.querySelector('.cart-qty-plus');
+        if (!input || !minusBtn || !plusBtn) return;
 
-            if (!valueInput || !display || !minusBtn || !plusBtn) return;
+        const min = Number(input.min) || 1;
+        const max = Number(input.max) || Infinity;
+        const getQty = () => parseInt(input.value, 10) || min;
 
-            const getQty = () => parseInt(valueInput.value, 10) || 1;
+        const setQty = (requested) => {
+            const qty = Math.min(max, Math.max(min, requested));
+            input.value = String(qty);
+            minusBtn.disabled = qty <= min;
+            plusBtn.disabled = qty >= max;
+        };
 
-            const setQty = (n) => {
-                const qty = Math.max(1, n);
-                valueInput.value = qty;
-                display.textContent = qty;
-            };
+        minusBtn.addEventListener('click', () => setQty(getQty() - 1));
+        plusBtn.addEventListener('click', () => setQty(getQty() + 1));
+        input.addEventListener('change', () => setQty(getQty()));
+        input.addEventListener('focus', () => input.select());
 
-            minusBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                setQty(getQty() - 1);
-            });
+        // Back to one after a successful add.
+        form.addEventListener('cart:added', () => setQty(min));
 
-            plusBtn.addEventListener('click', (e) => {
-                e.preventDefault();
-                setQty(getQty() + 1);
-            });
-
-            // Resetear la cantidad a 1 tras un submit exitoso del mismo form
-            form.addEventListener('cart:added', () => setQty(1));
-        });
-    };
-
-    initCartQtyControls();
+        setQty(getQty());
+    });
 }

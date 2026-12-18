@@ -6,7 +6,7 @@
             <div class="grid items-start gap-4 lg:grid-cols-[minmax(11rem,.75fr)_minmax(14rem,1.15fr)_8rem_9rem_minmax(18rem,1.35fr)_2rem] lg:items-center">
                 <div class="flex items-start justify-between gap-3 lg:block">
                     <div>
-                        <p class="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-slate-500">Pedido</p>
+                        <p class="text-xs font-semibold text-slate-500">Pedido</p>
                         <p class="mt-1 font-display text-base font-semibold text-slate-950">{{ $order->oc_number }}</p>
                     </div>
                     <div class="lg:hidden"><x-ui.status-badge :status="$order->status" /></div>
@@ -18,14 +18,14 @@
                 </div>
 
                 <div class="hidden lg:block">
-                    <p class="text-[0.68rem] font-semibold uppercase tracking-wide text-slate-500">Fecha</p>
+                    <p class="text-xs font-semibold text-slate-500">Fecha</p>
                     <p class="mt-1 text-sm font-medium tabular-nums text-slate-800">{{ $order->created_at?->format('d/m/Y') }}</p>
                     <p class="text-xs tabular-nums text-slate-400">{{ $order->created_at?->format('H:i') }}</p>
                 </div>
 
                 <div class="flex items-end justify-between gap-3 lg:block">
                     <div>
-                        <p class="text-[0.68rem] font-semibold uppercase tracking-wide text-slate-500">Monto</p>
+                        <p class="text-xs font-semibold text-slate-500">Monto</p>
                         <p class="mt-1 text-base font-bold tabular-nums text-slate-950">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</p>
                     </div>
                     <div class="hidden lg:block"><x-ui.status-badge :status="$order->status" /></div>
@@ -47,14 +47,14 @@
             <x-orders.timeline :order="$order" />
 
             <div class="lg:border-l lg:border-slate-200 lg:pl-6">
-                <h4 class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Resumen y acciones</h4>
+                <h4 class="text-xs font-semibold text-slate-500">Resumen y acciones</h4>
                 <x-orders.shipping-info :order="$order" class="mt-4" />
                 <dl class="mt-4 space-y-3 text-sm">
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Generado por</dt><dd class="text-right font-medium text-slate-800">{{ $order->user?->name ?? '—' }}</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Última actualización</dt><dd class="text-right font-medium text-slate-800">{{ $order->updated_at?->diffForHumans() }}</dd></div>
                     @if($order->status->isRejected() && $order->approval_note)
                         <div class="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
-                            <dt class="text-xs font-semibold uppercase tracking-wide">Motivo</dt>
+                            <dt class="text-xs font-semibold">Motivo</dt>
                             <dd class="mt-1 text-sm">{{ $order->approval_note }}</dd>
                         </div>
                     @endif

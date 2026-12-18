@@ -40,7 +40,7 @@ class CatalogTierExperienceTest extends TestCase
         $response = $this->actingAs($user)->get(route('catalog.index'));
 
         $response->assertOk();
-        $response->assertSee('Tu Nivel Oro ya está activo en todo el catálogo');
+        $response->assertDontSee('Tu Nivel Oro ya está activo en todo el catálogo');
         $response->assertSee('Ahorro acumulado');
         $response->assertSee('Tu precio Oro');
         $response->assertSee('Precio 2025');
@@ -56,6 +56,49 @@ class CatalogTierExperienceTest extends TestCase
         $response->assertDontSee('promociones activas', false);
     }
 
+    public function test_gold_price_uses_the_tier_color(): void
+    {
+        $user = $this->distributorUser(DistributorTier::Gold);
+        $this->seedCatalogProduct();
+
+        $this->actingAs($user)->get(route('catalog.index'))
+            ->assertOk()
+            ->assertSee('border-tier-line bg-tier-soft text-tier', false);
+    }
+
+    public function test_catalog_filters_live_in_one_bar_and_search_keeps_them(): void
+    {
+        $user = $this->distributorUser(DistributorTier::Silver);
+        $categoryId = $this->seedCatalogProduct()->category_id;
+
+        $this->actingAs($user)->get(route('catalog.index'))
+            ->assertOk()
+            ->assertSee('id="catalog-bar-category"', false)
+            ->assertDontSee('id="catalog-bar-scope"', false)
+            ->assertDontSee('Limpiar filtros')
+            ->assertDontSee('catalog-sidebar', false);
+
+        $this->actingAs($user)->get(route('catalog.index', ['category_id' => $categoryId, 'per_page' => 30]))
+            ->assertOk()
+            ->assertSee('id="catalog-bar-scope"', false)
+            ->assertSeeInOrder(['id="catalog-bar-category-menu"', 'category_id='.$categoryId.'"', 'aria-current="true"'], false)
+            ->assertSee('Limpiar filtros')
+            ->assertSee('<input type="hidden" name="category_id" value="'.$categoryId.'">', false)
+            ->assertSee('<input type="hidden" name="per_page" value="30">', false);
+    }
+
+    public function test_product_card_lets_the_buyer_set_a_quantity_up_to_stock(): void
+    {
+        $user = $this->distributorUser(DistributorTier::Silver);
+        $product = $this->seedCatalogProduct();
+        $stock = (int) $product->refresh()->available_stock;
+        $this->assertGreaterThan(0, $stock);
+
+        $this->actingAs($user)->get(route('catalog.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['name="qty"', 'value="1"', 'min="1"', 'max="'.$stock.'"', '>Agregar</button>'], false);
+    }
+
     public function test_silver_catalog_shows_only_silver_experience(): void
     {
         $user = $this->distributorUser(DistributorTier::Silver);
@@ -65,10 +108,12 @@ class CatalogTierExperienceTest extends TestCase
         $response = $this->actingAs($user)->get(route('catalog.index'));
 
         $response->assertOk();
-        $response->assertSee('Tu nivel Plata está activo');
+        $response->assertDontSee('Tu nivel Plata está activo');
         $response->assertSee($formattedSilver);
         $response->assertSee('Nivel Plata');
-        $response->assertSee('images/tiers/banner-plata.jpg', false);
+        // The tier shows as a header badge only; no banner above the products.
+        $response->assertDontSee('images/tiers/banner-plata.jpg', false);
+        $response->assertDontSee('Beneficios del portal', false);
         $response->assertDontSee('Ahorro potencial este mes');
         $response->assertDontSee('Precio 2025');
         $response->assertDontSee('Sube a Nivel Oro');

@@ -12,11 +12,11 @@
             @if($order->tracking_number)
                 <dl class="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>
-                        <dt class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-slate-500">Número de guía</dt>
+                        <dt class="text-xs font-semibold text-slate-500">Número de guía</dt>
                         <dd class="mt-1 break-all text-sm font-semibold tabular-nums text-slate-900">{{ $order->tracking_number }}</dd>
                     </div>
                     <div>
-                        <dt class="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-slate-500">Transportadora</dt>
+                        <dt class="text-xs font-semibold text-slate-500">Transportadora</dt>
                         <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $order->shippingCarrierLabel() ?? 'Por identificar' }}</dd>
                     </div>
                 </dl>

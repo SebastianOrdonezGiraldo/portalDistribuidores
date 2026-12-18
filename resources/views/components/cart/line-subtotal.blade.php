@@ -13,4 +13,4 @@ Component contract:
 
 <span class="cart-review-cell-label lg:hidden">Total</span>
 <p class="text-base font-bold text-slate-950" data-cart-subtotal-amount>{{ $money($subtotal) }}</p>
-<p class="text-[0.7rem] text-slate-400">{{ $vatLabel }}</p>
+<p class="text-xs text-slate-400">{{ $vatLabel }}</p>

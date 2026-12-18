@@ -50,7 +50,7 @@ View contract:
         @unless($isCompact)
         <section class="hidden min-w-0 flex-col justify-center lg:flex">
             <div class="max-w-3xl">
-                <p class="text-xs font-bold uppercase tracking-[0.18em] text-brand-primary">Import Corporal Medical</p>
+                <p class="text-xs font-bold text-brand-primary">Import Corporal Medical</p>
                 @if($isRegistration)
                     <h1 class="mt-3 max-w-xl text-4xl font-bold leading-[1.08] tracking-tight text-slate-950 xl:text-5xl">
                         Haz crecer tu operación<br>

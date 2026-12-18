@@ -23,7 +23,7 @@ Component contract:
     <p class="text-xs text-slate-400 line-through">{{ $money($silverUnitPrice) }}</p>
 @endif
 <p class="text-sm font-semibold text-slate-900">{{ $money($unitPrice) }}</p>
-<p class="text-[0.7rem] text-slate-400">{{ $vatLabel }}</p>
+<p class="text-xs text-slate-400">{{ $vatLabel }}</p>
 @if($showGoldLinePricing && (float) $lineSavings > 0.5)
     <span class="cart-review-oro-chip mt-1.5">
         Precio Oro aplicado

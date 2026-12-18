@@ -2,9 +2,16 @@
 
 @layer components {
     .sidebar-section-label {
-        @apply px-2 text-xs font-bold uppercase tracking-wide text-slate-400;
+        @apply px-2 text-xs font-bold text-slate-400;
     }
+}
 
+/*
+ * Collapsed state lives in the utilities layer: it must override utilities set
+ * in the markup (w-60, lg:pl-60, justify-between, hidden, px-*), and in
+ * Tailwind 4 the components layer always loses to them.
+ */
+@layer utilities {
     @media (min-width: 1024px) {
         html.distributor-sidebar-collapsed [data-distributor-sidebar] {
             width: 4.75rem;
@@ -68,6 +75,7 @@
 
         html.distributor-sidebar-collapsed [data-sidebar-logout] {
             min-width: 2.625rem;
+            gap: 0;
             padding-inline: 0.65rem;
             font-size: 0;
         }

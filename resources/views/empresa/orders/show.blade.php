@@ -100,33 +100,33 @@ View contract:
 
                 <div class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <p class="text-xs uppercase tracking-wide text-slate-500">CTC</p>
+                        <p class="text-xs text-slate-500">CTC</p>
                         <p class="mt-1 text-sm font-semibold text-slate-900">{{ $order->oc_number }}</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <p class="text-xs uppercase tracking-wide text-slate-500">Monto total</p>
+                        <p class="text-xs text-slate-500">Monto total</p>
                         <p class="mt-1 text-sm font-semibold text-slate-900">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <p class="text-xs uppercase tracking-wide text-slate-500">Ítems</p>
+                        <p class="text-xs text-slate-500">Ítems</p>
                         <p class="mt-1 text-sm font-semibold text-slate-900">{{ number_format($totals['items_count']) }}</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <p class="text-xs uppercase tracking-wide text-slate-500">Unidades</p>
+                        <p class="text-xs text-slate-500">Unidades</p>
                         <p class="mt-1 text-sm font-semibold text-slate-900">{{ $formatQty($totals['units_total']) }}</p>
                     </div>
                 </div>
 
                 <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Empresa</dt>
+                        <dt class="text-xs text-slate-500">Empresa</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $order->company_name }}</dd>
                         @if($order->company_nit)
                             <p class="text-xs text-slate-500">NIT: {{ $order->company_nit }}</p>
                         @endif
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Contacto</dt>
+                        <dt class="text-xs text-slate-500">Contacto</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $order->contact_name }}</dd>
                         @if($order->contact_email)
                             <p class="text-xs text-slate-500">{{ $order->contact_email }}</p>
@@ -136,7 +136,7 @@ View contract:
                         @endif
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Dirección, ciudad y departamento</dt>
+                        <dt class="text-xs text-slate-500">Dirección, ciudad y departamento</dt>
                         <dd class="mt-1 font-semibold text-slate-900">
                             {{ $order->company_address ?? '—' }}
                             @if($order->city)· {{ $order->city }}@endif
@@ -144,12 +144,12 @@ View contract:
                         </dd>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Generado por</dt>
+                        <dt class="text-xs text-slate-500">Generado por</dt>
                         <dd class="mt-1 font-semibold text-slate-900">{{ $order->user?->name ?? '—' }}</dd>
                         <p class="text-xs text-slate-500">{{ $order->user?->email }}</p>
                     </div>
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Fechas</dt>
+                        <dt class="text-xs text-slate-500">Fechas</dt>
                         <dd class="mt-1 text-xs text-slate-700">Creado: {{ $order->created_at?->format('d/m/Y H:i') }}</dd>
                         <p class="text-xs text-slate-500">Actualizado: {{ $order->updated_at?->diffForHumans() }}</p>
                     </div>
@@ -214,15 +214,15 @@ View contract:
 
                         <div class="mt-4 grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-3">
                             <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <p class="text-xs uppercase tracking-wide text-slate-500">Subtotal ítems</p>
+                                <p class="text-xs text-slate-500">Subtotal ítems</p>
                                 <p class="mt-1 text-sm font-semibold text-slate-900">${{ number_format($totals['subtotals_total'], 0, ',', '.') }}</p>
                             </div>
                             <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <p class="text-xs uppercase tracking-wide text-slate-500">Promedio unitario</p>
+                                <p class="text-xs text-slate-500">Promedio unitario</p>
                                 <p class="mt-1 text-sm font-semibold text-slate-900">${{ number_format($totals['average_unit_price'], 0, ',', '.') }}</p>
                             </div>
                             <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <p class="text-xs uppercase tracking-wide text-slate-500">Total cotización</p>
+                                <p class="text-xs text-slate-500">Total cotización</p>
                                 <p class="mt-1 text-sm font-semibold text-slate-900">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</p>
                             </div>
                         </div>

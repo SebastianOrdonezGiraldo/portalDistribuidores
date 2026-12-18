@@ -145,7 +145,7 @@ View contract:
                                 <div class="flex min-w-0 items-start gap-3">
                                     <x-ui.product-thumb :product="$product" size="md" />
                                     <div class="min-w-0">
-                                        <p class="line-clamp-2 text-sm font-semibold text-slate-900">{{ $product->name }}</p>
+                                        <p class="line-clamp-2 text-sm lg:line-clamp-none font-semibold text-slate-900">{{ $product->name }}</p>
                                         <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
                                             <span>SKU: {{ $product->sku }}</span>
                                             @if($inStock)

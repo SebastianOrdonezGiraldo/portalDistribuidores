@@ -1,6 +1,6 @@
 <x-guest-layout>
     <div class="mb-7">
-        <p class="text-xs font-bold uppercase tracking-[0.16em] text-brand-primary">Portal mayorista</p>
+        <p class="text-xs font-bold text-brand-primary">Portal mayorista</p>
         <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950">Iniciar sesión</h1>
         <p class="mt-2 text-sm leading-relaxed text-slate-600">Ingresa tus credenciales para acceder al portal.</p>
     </div>

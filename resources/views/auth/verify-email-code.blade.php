@@ -4,7 +4,7 @@
             <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-primary/10 text-brand-dark" aria-hidden="true">
                 <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h5M8 16h8"/><path d="m15.5 16 1.3 1.3 2.7-3"/></svg>
             </span>
-            <p class="mt-4 text-xs font-bold uppercase tracking-[0.18em] text-brand-primary">Confirmación de correo</p>
+            <p class="mt-4 text-xs font-bold text-brand-primary">Confirmación de correo</p>
             <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950">Ingresa tu código</h1>
             <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
                 Enviamos un código de 4 dígitos a <strong class="font-semibold text-slate-800">{{ $email }}</strong>. Ingrésalo para continuar con tu solicitud.

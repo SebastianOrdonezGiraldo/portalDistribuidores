@@ -7,7 +7,7 @@
 @endphp
 
 <div {{ $attributes }}>
-    <h4 class="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Trazabilidad</h4>
+    <h4 class="text-xs font-semibold text-slate-500">Trazabilidad</h4>
     <ol class="relative mt-4 border-l border-slate-200 pl-5">
         @forelse($events as $event)
             @php

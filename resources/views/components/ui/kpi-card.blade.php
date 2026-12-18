@@ -64,7 +64,7 @@ Component contract:
                 </span>
             </div>
         </div>
-        <p class="{{ $labelSpacingClass }} text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $label }}</p>
+        <p class="{{ $labelSpacingClass }} text-xs font-semibold text-slate-500">{{ $label }}</p>
         <p class="mt-1 {{ $valueSizeClass }} font-semibold tabular-nums text-slate-900">{{ $value }}</p>
         @if($hint && !$trend)
             <p class="mt-1 text-xs text-slate-500">{{ $hint }}</p>
@@ -84,7 +84,7 @@ Component contract:
                 <span class="{{ $trendClass }}">{{ $trend }}</span>
             @endif
         </div>
-        <p class="{{ $labelSpacingClass }} text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $label }}</p>
+        <p class="{{ $labelSpacingClass }} text-xs font-semibold text-slate-500">{{ $label }}</p>
         <p class="mt-1 {{ $valueSizeClass }} font-semibold tabular-nums text-slate-900">{{ $value }}</p>
         @if($hint && !$trend)
             <p class="mt-1 text-xs text-slate-500">{{ $hint }}</p>

@@ -9,7 +9,7 @@ View contract:
 <x-guest-layout :compact="true">
     <div class="space-y-5">
         <div>
-            <p class="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-brand-primary">Comprobante de pago</p>
+            <p class="text-xs font-bold text-brand-primary">Comprobante de pago</p>
             <h1 class="mt-1 text-balance text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
                 Pedido {{ $order->oc_number }}
             </h1>

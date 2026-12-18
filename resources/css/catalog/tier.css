@@ -9,18 +9,6 @@
         gap: 0.75rem;
     }
 
-    @media (min-width: 1280px) {
-        .catalog-tier-stack {
-            grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 1fr);
-            align-items: stretch;
-        }
-
-        .catalog-tier-stack > .tier-metrics-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            height: 100%;
-        }
-    }
-
     .tier-welcome-banner {
         @apply relative isolate h-full overflow-hidden rounded-2xl shadow-soft;
         min-height: 0;
@@ -142,7 +130,7 @@
     }
 
     .tier-welcome-banner__emblem-label {
-        @apply px-1.5 text-center text-[0.68rem] font-bold uppercase tracking-[0.1em] text-slate-800;
+        @apply px-1.5 text-center text-xs font-bold text-slate-800;
     }
 
     .tier-welcome-banner--gold .tier-welcome-banner__emblem-label {
@@ -210,9 +198,30 @@
     }
 
     @media (min-width: 1280px) {
-        /* Side-by-side with banner: keep 2×2 so the row stays compact. */
+        /* One row, so products start higher. */
         .tier-metrics-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
         }
+    }
+
+    /* Gold indicators on the catalog: label and value only, so products start higher. */
+    .catalog-tier-stack .tier-metrics-grid > * {
+        @apply relative px-3 py-2;
+    }
+
+    .catalog-tier-stack .tier-metrics-grid > * > div:first-child {
+        @apply absolute right-2 top-2;
+    }
+
+    .catalog-tier-stack .tier-metrics-grid > * > div:first-child > .inline-flex:has(svg) {
+        display: none;
+    }
+
+    .catalog-tier-stack .tier-metrics-grid > * > p {
+        @apply mt-0;
+    }
+
+    .catalog-tier-stack .tier-metrics-grid > * > p:nth-of-type(2) {
+        @apply text-base;
     }
 }

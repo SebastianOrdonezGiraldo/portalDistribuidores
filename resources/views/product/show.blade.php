@@ -180,14 +180,14 @@ View contract:
                     {{-- Badges de estado --}}
                     <div class="flex flex-wrap items-center gap-2">
                         @if($product->isCurrentlyNew())
-                            <span class="inline-flex items-center rounded-full bg-[#309EA7] px-2.5 py-1 text-[0.65rem] font-bold uppercase tracking-[0.08em] text-white shadow-sm sm:text-[0.7rem]" data-product-new-badge>
+                            <span class="inline-flex items-center rounded-full bg-brand-primary px-2.5 py-1 text-xs font-bold text-white shadow-sm sm:text-xs" data-product-new-badge>
                                 NUEVO
                             </span>
                         @endif
 
                         {{-- Solo Oro muestra badge de precio activo; en Plata confundiría con el precio a pagar. --}}
                         @if($showDualPricing && ! $isLockedDiscount)
-                            <span class="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-[0.7rem] font-semibold text-amber-950">
+                            <span class="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950">
                                 {{ $priceBadge }}
                             </span>
                         @endif
@@ -210,7 +210,7 @@ View contract:
                     </div>
 
                     {{-- Categoría como overline --}}
-                    <p class="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-primary">
+                    <p class="mt-3 text-xs font-semibold text-brand-primary">
                         {{ $categoryName }}
                     </p>
 
@@ -294,7 +294,7 @@ View contract:
                                 {{-- Plata: tu precio es el héroe; Oro es una pista discreta --}}
                                 <div class="product-detail-price">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-400">Tu precio</p>
+                                        <p class="text-xs font-semibold text-slate-400">Tu precio</p>
                                         @if($distributorTier)
                                             <x-tier.badge :tier="$distributorTier" size="sm" :interactive="$distributorTier->hasBenefitsModal()" />
                                         @endif
@@ -341,7 +341,7 @@ View contract:
                                 {{-- Oro: precio activo grande; estándar tachado y ahorro compacto --}}
                                 <div class="product-detail-price">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-amber-800/70">{{ $tierPriceLabel }}</p>
+                                        <p class="text-xs font-semibold text-amber-800/70">{{ $tierPriceLabel }}</p>
                                         @if($distributorTier)
                                             <x-tier.badge :tier="$distributorTier" size="sm" :interactive="$distributorTier->hasBenefitsModal()" />
                                         @endif
@@ -374,7 +374,7 @@ View contract:
                                 </div>
                             @endif
                         @else
-                            <p class="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-400">Precio</p>
+                            <p class="text-xs font-semibold text-slate-400">Precio</p>
                             <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                                 <span
                                     class="product-detail-price__hero tabular-nums text-slate-950"
@@ -394,7 +394,7 @@ View contract:
                     {{-- Disponibilidad + stock (fila compacta) --}}
                     <div class="mb-5 flex flex-wrap items-start gap-x-5 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3">
                         <div class="min-w-0">
-                            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-400">Disponibilidad</p>
+                            <p class="text-xs font-semibold text-slate-400">Disponibilidad</p>
                             <div class="mt-1">
                                 <x-ui.badge :variant="$availability['badge']" class="!normal-case !tracking-normal">
                                     {{ $availability['label'] }}
@@ -403,7 +403,7 @@ View contract:
                         </div>
                         <div class="hidden h-10 w-px bg-slate-200 sm:block" aria-hidden="true"></div>
                         <div class="min-w-0 flex-1">
-                            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-400">Stock</p>
+                            <p class="text-xs font-semibold text-slate-400">Stock</p>
                             <p
                                 class="mt-1 text-sm font-semibold text-slate-900"
                                 data-variant-stock-target
@@ -706,7 +706,7 @@ View contract:
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-2">
                                         <p class="font-semibold text-slate-900">Ficha técnica</p>
-                                        <span class="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-500">PDF</span>
+                                        <span class="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs font-bold text-slate-500">PDF</span>
                                     </div>
                                     <p class="mt-0.5 text-xs text-slate-500">Documento principal para validación técnica y comercial</p>
 
@@ -745,7 +745,7 @@ View contract:
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-2">
                                         <p class="font-semibold text-slate-900">Manual de usuario</p>
-                                        <span class="rounded-md border border-amber-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-700">PDF</span>
+                                        <span class="rounded-md border border-amber-200 bg-white px-1.5 py-0.5 text-xs font-bold text-amber-700">PDF</span>
                                     </div>
                                     <p class="mt-0.5 text-xs text-slate-500">Guía de uso, instalación y operación del producto</p>
 
@@ -782,7 +782,7 @@ View contract:
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-2">
                                         <p class="font-semibold text-slate-900">Video de apoyo</p>
-                                        <span class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-400">Video</span>
+                                        <span class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-bold text-slate-400">Video</span>
                                     </div>
                                     <p class="mt-0.5 text-xs text-slate-500">Demostración y guía de uso del producto</p>
 
@@ -823,7 +823,7 @@ View contract:
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-2">
                                         <p class="font-semibold text-slate-900">INVIMA</p>
-                                        <span class="rounded-md border border-emerald-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-700">PDF</span>
+                                        <span class="rounded-md border border-emerald-200 bg-white px-1.5 py-0.5 text-xs font-bold text-emerald-700">PDF</span>
                                     </div>
                                     <p class="mt-0.5 text-xs text-slate-500">Registro sanitario y soporte regulatorio del producto</p>
 
@@ -863,7 +863,7 @@ View contract:
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-center gap-2">
                                         <p class="font-semibold text-slate-900">Guía rápida</p>
-                                        <span class="rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-sky-700">PDF</span>
+                                        <span class="rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-xs font-bold text-sky-700">PDF</span>
                                     </div>
                                     <p class="mt-0.5 text-xs text-slate-500">Resumen operativo para consulta rápida del producto</p>
 
@@ -973,7 +973,7 @@ View contract:
         <div class="mx-auto flex max-w-xl flex-wrap items-center gap-2 sm:gap-3">
             <div class="w-full min-w-0 sm:flex-1">
                 @if($showDualPricing && $isLockedDiscount)
-                    <p class="truncate text-[0.65rem] font-semibold uppercase tracking-wide text-slate-400">Tu precio</p>
+                    <p class="truncate text-xs font-semibold text-slate-400">Tu precio</p>
                     <p
                         class="truncate text-base font-bold tabular-nums text-slate-950"
                         data-variant-mobile-price-target
@@ -987,7 +987,7 @@ View contract:
                     </p>
                 @elseif($showDualPricing)
                     <div>
-                        <p class="truncate text-[0.65rem] font-semibold uppercase tracking-wide text-amber-800/80">{{ $tierPriceLabel }}</p>
+                        <p class="truncate text-xs font-semibold text-amber-800/80">{{ $tierPriceLabel }}</p>
                         <p
                             class="truncate text-base font-bold tabular-nums text-slate-950"
                             data-variant-mobile-gold-target

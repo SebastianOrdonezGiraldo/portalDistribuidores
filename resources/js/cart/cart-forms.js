@@ -28,10 +28,9 @@ export function initCartForms({
 
         form.dataset.ajaxCart = 'true';
 
-        // Compact card CTAs hide the label with sm:hidden; textContent still sees it.
-        const isCompactButton = submitButton.dataset.cartCompact === 'true'
-            || submitButton.classList.contains('sm:w-10');
-        const isIconButton = !isCompactButton && submitButton.textContent.trim() === '';
+        // Card buttons are too narrow for "Agregando...": they show only the icon while busy.
+        const isIconButton = submitButton.dataset.cartCompact === 'true'
+            || submitButton.textContent.trim() === '';
         const originalHtml = submitButton.innerHTML;
         const loadingLabel = submitButton.dataset.loadingLabel || 'Agregando...';
 

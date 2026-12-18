@@ -1,6 +1,6 @@
 <x-guest-layout>
     <div class="mb-4">
-        <p class="text-xs font-bold uppercase tracking-[0.16em] text-brand-primary">Portal mayorista</p>
+        <p class="text-xs font-bold text-brand-primary">Portal mayorista</p>
         <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950">Crea tu cuenta</h1>
         <p class="mt-2 text-sm leading-relaxed text-slate-600">
             Crea tu solicitud de acceso. El equipo comercial validará tu empresa antes de habilitar la cuenta.

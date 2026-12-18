@@ -203,7 +203,7 @@ View contract:
                             <div class="p-4 pl-5">
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
-                                        <p class="text-xs font-semibold uppercase tracking-[0.12em] text-emerald-700">Producto adicional</p>
+                                        <p class="text-xs font-semibold text-emerald-700">Producto adicional</p>
                                         <p class="mt-1 text-xs text-slate-500">La disponibilidad cambia según el producto o variante.</p>
                                     </div>
                                     <button type="button" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50" data-remove-new-item>Quitar</button>
@@ -249,15 +249,15 @@ View contract:
 
                                 <div class="mt-4 grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-3">
                                     <div class="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-inset ring-slate-200">
-                                        <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Stock disponible</span>
+                                        <span class="block text-xs font-semibold text-slate-500">Stock disponible</span>
                                         <strong id="new-line-stock-{{ $newIndex }}" class="mt-1 block text-sm {{ $stockTone }}" data-new-line-stock aria-live="polite">{{ $stockLabel }}</strong>
                                     </div>
                                     <div class="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-inset ring-slate-200">
-                                        <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Precio unitario</span>
+                                        <span class="block text-xs font-semibold text-slate-500">Precio unitario</span>
                                         <strong id="new-line-price-{{ $newIndex }}" class="mt-1 block text-sm text-slate-900">${{ number_format($priceEach, 0, ',', '.') }}</strong>
                                     </div>
                                     <div class="rounded-xl bg-slate-900 px-3 py-2.5 text-white">
-                                        <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-300">Subtotal estimado</span>
+                                        <span class="block text-xs font-semibold text-slate-300">Subtotal estimado</span>
                                         <strong id="new-line-subtotal-{{ $newIndex }}" class="mt-1 block text-sm">${{ number_format(max(0, $qty) * $priceEach, 0, ',', '.') }}</strong>
                                     </div>
                                 </div>
@@ -279,7 +279,7 @@ View contract:
                 <div class="p-4 pl-5">
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-emerald-700">Producto adicional</p>
+                            <p class="text-xs font-semibold text-emerald-700">Producto adicional</p>
                             <p class="mt-1 text-xs text-slate-500">La disponibilidad cambia según el producto o variante.</p>
                         </div>
                         <button type="button" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50" data-remove-new-item>Quitar</button>
@@ -317,15 +317,15 @@ View contract:
 
                     <div class="mt-4 grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-3">
                         <div class="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-inset ring-slate-200">
-                            <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Stock disponible</span>
+                            <span class="block text-xs font-semibold text-slate-500">Stock disponible</span>
                             <strong id="new-line-stock-__INDEX__" class="mt-1 block text-sm text-slate-600" data-new-line-stock aria-live="polite">Selecciona un producto</strong>
                         </div>
                         <div class="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-inset ring-slate-200">
-                            <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">Precio unitario</span>
+                            <span class="block text-xs font-semibold text-slate-500">Precio unitario</span>
                             <strong id="new-line-price-__INDEX__" class="mt-1 block text-sm text-slate-900">$0</strong>
                         </div>
                         <div class="rounded-xl bg-slate-900 px-3 py-2.5 text-white">
-                            <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-300">Subtotal estimado</span>
+                            <span class="block text-xs font-semibold text-slate-300">Subtotal estimado</span>
                             <strong id="new-line-subtotal-__INDEX__" class="mt-1 block text-sm">$0</strong>
                         </div>
                     </div>

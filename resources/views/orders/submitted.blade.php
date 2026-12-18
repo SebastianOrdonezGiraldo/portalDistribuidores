@@ -30,7 +30,7 @@ View contract:
     <section class="mx-auto max-w-3xl">
         <x-ui.card class="overflow-hidden">
             <div class="border-b border-emerald-200 bg-emerald-50 px-6 py-6">
-                <p class="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">Solicitud recibida</p>
+                <p class="text-xs font-semibold text-emerald-700">Solicitud recibida</p>
                 <h1 class="mt-2 text-2xl font-semibold text-emerald-900">¡Solicitud enviada con éxito!</h1>
                 <p class="mt-2 text-sm text-emerald-800">
                     @if($order->requiresManualPayment())
@@ -54,7 +54,7 @@ View contract:
 
                 @if($advisorName || $whatsappUrl)
                     <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $hasSnapshot ? 'Asesor comercial' : 'Contacto comercial actual' }}</p>
+                        <p class="text-xs font-semibold text-slate-500">{{ $hasSnapshot ? 'Asesor comercial' : 'Contacto comercial actual' }}</p>
                         @if($advisorName)
                             <p class="mt-1 font-semibold text-slate-900">{{ $advisorName }}</p>
                         @endif

@@ -13,7 +13,7 @@
         <div class="relative grid gap-6 px-6 py-8 sm:px-8 sm:py-10 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
             <div class="max-w-2xl">
                 @if(filled($eyebrow))
-                    <p class="text-xs font-semibold uppercase tracking-[0.32em] text-cyan-700">{{ $eyebrow }}</p>
+                    <p class="text-xs font-semibold text-cyan-700">{{ $eyebrow }}</p>
                 @endif
 
                 <h3 class="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-[2rem]">{{ $title }}</h3>

@@ -27,7 +27,7 @@
     }
 
     .checkout-tier-badge {
-        @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300/70 bg-gradient-to-r from-amber-100 to-amber-50 px-3 py-1 text-[0.68rem] font-bold uppercase tracking-wide text-amber-700;
+        @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300/70 bg-gradient-to-r from-amber-100 to-amber-50 px-3 py-1 text-xs font-bold text-amber-700;
     }
 
     .checkout-tier-badge--silver {
@@ -51,6 +51,6 @@
     }
 
     .checkout-trust-item {
-        @apply flex flex-col items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50/70 px-2 py-3 text-center text-[0.68rem] font-medium leading-snug text-slate-600;
+        @apply flex flex-col items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50/70 px-2 py-3 text-center text-xs font-medium leading-snug text-slate-600;
     }
 }

@@ -19,6 +19,20 @@ export default {
                     ink: '#050200',
                     canvas: '#FFFFFF',
                 },
+                // Semantic storefront colors: each one has a single meaning.
+                tier: {
+                    DEFAULT: '#B45309', // tier (Oro) price text
+                    soft: '#FFFBEB', // tier price background
+                    line: '#FDE68A', // tier price border
+                },
+                stock: {
+                    ok: '#047857',
+                    out: '#B91C1C',
+                },
+                warn: {
+                    DEFAULT: '#B45309',
+                    soft: '#FFFBEB',
+                },
                 state: {
                     pending: '#B45309',
                     processing: '#0369A1',
@@ -34,13 +48,17 @@ export default {
                 display: ['Sora', ...defaultTheme.fontFamily.sans],
             },
             borderRadius: {
-                xl: '0.85rem',
-                '2xl': '1.15rem',
-                '3xl': '1.4rem',
+                // Three radii: md 6px (controls), lg 8px (cards), xl 10px (panels).
+                // 2xl/3xl are kept as aliases of xl so older markup stays consistent.
+                md: '0.375rem',
+                lg: '0.5rem',
+                xl: '0.625rem',
+                '2xl': '0.625rem',
+                '3xl': '0.625rem',
             },
             boxShadow: {
-                soft: '0 10px 30px -16px rgba(15, 23, 42, 0.30)',
-                panel: '0 1px 2px rgba(15, 23, 42, 0.08), 0 18px 36px -24px rgba(15, 23, 42, 0.28)',
+                soft: '0 1px 2px rgba(15, 23, 42, 0.06)',
+                panel: '0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px -6px rgba(15, 23, 42, 0.12)',
             },
         },
     },
