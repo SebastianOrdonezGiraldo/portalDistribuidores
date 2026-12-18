@@ -64,7 +64,7 @@ export function initStockAlerts({ showLoginRequiredModal, showInlineToast }) {
         modal.querySelector('[data-stock-alert-note]').classList.toggle('hidden', active);
         form.classList.toggle('hidden', active);
         submitButton.textContent = active ? 'Cancelar aviso' : 'Activar aviso';
-        submitButton.className = `btn ${active ? 'btn-secondary' : 'btn-primary'} mt-5 w-full justify-center`;
+        submitButton.className = `btn ${active ? 'btn-secondary' : 'btn-primary'} mt-4 w-full justify-center sm:mt-5`;
         showError();
         togglePhone();
         openModal(modal);
@@ -135,8 +135,15 @@ export function initStockAlerts({ showLoginRequiredModal, showInlineToast }) {
             showError();
             togglePhone();
             if (event.target.matches('[data-stock-alert-whatsapp]') && event.target.checked) {
-                form.querySelector('[name="phone"]').focus();
+                // With a number already there, focusing would only open the phone keyboard.
+                const phone = form.querySelector('[name="phone"]');
+                if (phone.value === '') {
+                    phone.focus();
+                }
             }
+        });
+        form.querySelector('[name="phone"]')?.addEventListener('input', ({ target }) => {
+            target.value = target.value.replace(/[^\d\s+]/g, '');
         });
         modal.querySelector('[data-stock-alert-close]').addEventListener('click', close);
         modal.addEventListener('click', (event) => {
