@@ -49,6 +49,7 @@ class CheckoutController extends Controller
             'items' => $items,
             'total' => $cartService->total(),
             'pricing' => $pricing,
+            'unavailable' => $cartService->unavailableLines(),
             'distributor' => $distributor,
             'branches' => $branches,
             'departments' => config('locations.colombia_departments', []),

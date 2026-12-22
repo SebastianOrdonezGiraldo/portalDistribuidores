@@ -33,6 +33,7 @@ class CartController extends Controller
             'items' => $cartService->items(),
             'total' => $cartService->total(),
             'pricing' => $cartService->pricingResult(),
+            'unavailable' => $cartService->unavailableLines(),
         ]);
     }
 

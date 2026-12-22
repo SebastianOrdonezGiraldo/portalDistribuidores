@@ -78,7 +78,7 @@
                         @endif
                     </li>
                     <li>
-                        <a href="mailto:ventas@importcorporalmedical.com" class="transition hover:text-brand-primary">ventas@importcorporalmedical.com</a>
+                        <a href="mailto:ventas@importcorporalmedical.com" class="transition hover:text-brand-primary">ventas@<wbr>importcorporalmedical.com</a>
                     </li>
                     <li>Armenia, Quindio</li>
                 </ul>

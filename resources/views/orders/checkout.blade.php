@@ -42,6 +42,8 @@ View contract:
         </div>
     </x-slot>
 
+    <x-cart.unavailable-notice :lines="$unavailable" class="mb-4" />
+
     <form action="{{ route('orders.store') }}" method="POST" data-loading-form class="grid min-w-0 gap-4 lg:grid-cols-[1.85fr_1fr] lg:items-start">
         @csrf
         {{-- Identidad del carrito (no old()): todas las pestañas del mismo carrito comparten la clave y el carrito solo se convierte en un pedido. --}}
@@ -210,7 +212,7 @@ View contract:
 
                 @if($hiddenCount > 0)
                     <button type="button" class="checkout-more-toggle mt-3" data-checkout-toggle aria-expanded="false">
-                        <span data-checkout-toggle-label>Ver {{ $hiddenCount }} {{ \Illuminate\Support\Str::plural('producto', $hiddenCount) }} más</span>
+                        <span data-checkout-toggle-label>Ver {{ $hiddenCount }} {{ $hiddenCount === 1 ? 'producto' : 'productos' }} más</span>
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform" data-checkout-toggle-icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
                 @endif

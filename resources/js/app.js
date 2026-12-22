@@ -5,6 +5,7 @@ import { initProductForm } from './admin/product-form';
 import { initProductLists } from './admin/product-list';
 import { initCartForms } from './cart/cart-forms';
 import { initCartFeedback } from './cart/feedback';
+import { initCartPage } from './cart/cart-page';
 import { initCartQtyControlsOnPage } from './cart/qty-controls';
 import { initPortalTour } from './features/portal-tour';
 import { initStockAlerts } from './features/stock-alerts';
@@ -34,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const showLoginRequiredModal = initLoginRequiredModal();
     const cartFeedback = initCartFeedback();
     initActionMenus();
+    initCartPage(cartFeedback);
     initConfirmAndLoadingForms();
     initCartForms({ ...cartFeedback, showLoginRequiredModal });
     initCartQtyControlsOnPage();
