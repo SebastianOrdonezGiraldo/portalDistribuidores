@@ -19,9 +19,6 @@ View contract:
         $defaultStockLimit = is_numeric($stock ?? null) ? max(0, (int) floor((float) $stock)) : null;
         $mainPhotoUrl = $mainPhoto ? \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($mainPhoto->path) : null;
         $mainPhotoDimensions = $mainPhoto?->resolvedDimensions() ?? ['width' => 1200, 'height' => 1200];
-        $mainPhotoSrcset = $mainPhoto?->responsiveSrcsetFromKnownVariants();
-        $mainPhotoSizes = '(min-width: 1024px) 50vw, 100vw';
-        $thumbSizes = '64px';
         $showTierPricing = (bool) ($showTierPricing ?? false);
         $showDualPricing = (bool) ($showDualPricing ?? false);
         $isLockedDiscount = (bool) ($isLockedDiscount ?? false);
@@ -104,10 +101,6 @@ View contract:
                             loading="eager"
                             fetchpriority="high"
                             decoding="sync"
-                            @if($mainPhotoSrcset)
-                                srcset="{{ $mainPhotoSrcset }}"
-                                sizes="{{ $mainPhotoSizes }}"
-                            @endif
                             data-image-fallback
                             class="h-full w-full object-contain object-center lg:max-h-[24rem]"
                         >
@@ -136,7 +129,6 @@ View contract:
                                 @php
                                     $thumbUrl = \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($photo->path);
                                     $thumbDimensions = $photo->resolvedDimensions();
-                                    $thumbSrcset = $photo->responsiveSrcsetFromKnownVariants();
                                 @endphp
                                 <button
                                     type="button"
@@ -145,10 +137,6 @@ View contract:
                                     data-alt="{{ $product->name }}"
                                     data-width="{{ $thumbDimensions['width'] }}"
                                     data-height="{{ $thumbDimensions['height'] }}"
-                                    @if($thumbSrcset)
-                                        data-srcset="{{ $thumbSrcset }}"
-                                        data-sizes="{{ $mainPhotoSizes }}"
-                                    @endif
                                     class="group/thumb h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 bg-white/90 transition focus-ring sm:h-16 sm:w-16 {{ $loop->first ? 'border-brand-primary shadow-sm' : 'border-white/70 hover:border-slate-300 hover:bg-white' }}"
                                     aria-label="Ver imagen {{ $loop->iteration }}"
                                 >
@@ -159,10 +147,6 @@ View contract:
                                         height="{{ $thumbDimensions['height'] }}"
                                         loading="{{ $loop->first ? 'eager' : 'lazy' }}"
                                         decoding="async"
-                                        @if($thumbSrcset)
-                                            srcset="{{ $thumbSrcset }}"
-                                            sizes="{{ $thumbSizes }}"
-                                        @endif
                                         class="h-full w-full object-contain p-1 transition duration-200 group-hover/thumb:scale-105"
                                     >
                                 </button>
@@ -636,14 +620,6 @@ View contract:
                         mainImage.alt = thumb.dataset.alt || mainImage.alt;
                         mainImage.width = Number(thumb.dataset.width || mainImage.width || 0);
                         mainImage.height = Number(thumb.dataset.height || mainImage.height || 0);
-
-                        if (thumb.dataset.srcset) {
-                            mainImage.srcset = thumb.dataset.srcset;
-                            mainImage.sizes = thumb.dataset.sizes || '';
-                        } else {
-                            mainImage.removeAttribute('srcset');
-                            mainImage.removeAttribute('sizes');
-                        }
                     }
 
                     galleryThumbs.forEach((item) => {

@@ -2,7 +2,6 @@
 
 namespace App\Modules\Catalog\Models;
 
-use App\Modules\Shared\Support\PublicMediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,71 +63,6 @@ class ProductPhoto extends Model
 
         // Fallback safe ratio to keep reserved space if metadata cannot be resolved.
         return ['width' => 1200, 'height' => 1200];
-    }
-
-    public function responsiveSrcsetFromKnownVariants(): ?string
-    {
-        $path = ltrim(trim((string) $this->path), '/');
-
-        if ($path === '') {
-            return null;
-        }
-
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-
-        if ($extension === 'svg') {
-            return null;
-        }
-
-        $disk = Storage::disk('public');
-
-        if (! $disk->exists($path)) {
-            return null;
-        }
-
-        $directory = pathinfo($path, PATHINFO_DIRNAME);
-        $directory = $directory === '.' ? '' : $directory;
-        $filename = pathinfo($path, PATHINFO_FILENAME);
-        $basePrefix = $directory === '' ? '' : $directory.'/';
-
-        $variants = [];
-
-        foreach ([320, 480, 640, 768, 960, 1200, 1600] as $width) {
-            $candidatePaths = [
-                "{$basePrefix}{$filename}-{$width}w.{$extension}",
-                "{$basePrefix}{$filename}_{$width}.{$extension}",
-            ];
-
-            foreach ($candidatePaths as $candidatePath) {
-                if (! $disk->exists($candidatePath)) {
-                    continue;
-                }
-
-                $variants[$width] = PublicMediaUrl::fromPublicDisk($candidatePath);
-                break;
-            }
-        }
-
-        $intrinsic = $this->resolvedDimensions();
-        $originalWidth = (int) ($intrinsic['width'] ?? 0);
-
-        if ($originalWidth > 0) {
-            $variants[$originalWidth] = PublicMediaUrl::fromPublicDisk($path);
-        }
-
-        if (count($variants) < 2) {
-            return null;
-        }
-
-        ksort($variants);
-
-        $entries = [];
-
-        foreach ($variants as $width => $url) {
-            $entries[] = "{$url} {$width}w";
-        }
-
-        return implode(', ', $entries);
     }
 
     /**
