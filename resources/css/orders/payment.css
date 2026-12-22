@@ -20,6 +20,18 @@
 
     .payment-more { @apply inline-flex min-h-10 cursor-pointer items-center text-sm font-semibold text-brand-dark hover:underline; }
 
+    /* Lines of an order: name, quantity x price, subtotal. On phones the numbers go below the name. */
+    .order-lines { @apply mt-3 divide-y divide-slate-100 text-sm; }
+    .order-lines > li { @apply grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-3; }
+    .order-lines > li > :first-child { @apply col-span-2; }
+    .order-line-qty { @apply tabular-nums text-slate-700; }
+    .order-line-total { @apply text-right font-semibold tabular-nums text-slate-950; }
+
+    @media (min-width: 640px) {
+        .order-lines > li { @apply grid-cols-[minmax(0,1fr)_12rem_7rem]; }
+        .order-lines > li > :first-child { @apply col-span-1; }
+    }
+
     .order-payment-due {
         @apply flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 sm:px-5;
     }

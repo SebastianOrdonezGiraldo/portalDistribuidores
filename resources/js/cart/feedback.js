@@ -27,7 +27,7 @@ export function initCartFeedback() {
         if (!container) {
             container = document.createElement('div');
             container.dataset.inlineToastStack = 'true';
-            container.className = 'pointer-events-none fixed inset-x-3 bottom-3 z-[100] space-y-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[22rem]';
+            container.className = 'pointer-events-none fixed inset-x-3 bottom-20 z-[100] space-y-2 sm:inset-x-auto sm:right-4 sm:bottom-24 sm:w-[22rem]';
             document.body.append(container);
         }
 

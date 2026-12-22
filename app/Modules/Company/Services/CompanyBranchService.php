@@ -45,7 +45,8 @@ final class CompanyBranchService
     }
 
     /**
-     * Address typed in the checkout. It never becomes the default: later orders keep going where they went.
+     * Address typed in the checkout. It becomes the default only when the company
+     * had no address at all; otherwise later orders keep going where they went.
      *
      * @param  array<string, mixed>  $delivery  validated checkout fields
      */
@@ -63,7 +64,7 @@ final class CompanyBranchService
                 'department' => $delivery['department'],
                 'contact_name' => $delivery['contact_name'] === $distributor->contact_name ? null : $delivery['contact_name'],
                 'phone' => $delivery['phone'] === $distributor->phone ? null : $delivery['phone'],
-                'is_default' => false,
+                'is_default' => blank($distributor->address) && $distributor->branches()->doesntExist(),
             ]);
         });
     }

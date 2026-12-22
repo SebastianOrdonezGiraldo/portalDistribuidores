@@ -12,29 +12,29 @@ Component contract:
     if (session('status')) {
         $messages[] = [
             'variant' => 'success',
-            'title' => 'Operacion completada',
+            'title' => null,
             'text' => session('status'),
             'cart_success' => $isCartSuccess,
         ];
     }
 
     if (session('warning')) {
-        $messages[] = ['variant' => 'warning', 'title' => 'Atencion', 'text' => session('warning')];
+        $messages[] = ['variant' => 'warning', 'title' => 'Atención', 'text' => session('warning')];
     }
 
     if (session('error')) {
-        $messages[] = ['variant' => 'danger', 'title' => 'Error', 'text' => session('error')];
+        $messages[] = ['variant' => 'danger', 'title' => 'No se pudo completar', 'text' => session('error')];
     }
 
     if ($errors->any()) {
         foreach ($errors->all() as $error) {
-            $messages[] = ['variant' => 'danger', 'title' => 'Validacion', 'text' => $error];
+            $messages[] = ['variant' => 'danger', 'title' => 'Revisa este dato', 'text' => $error];
         }
     }
 @endphp
 
 @if(count($messages) > 0)
-    <div class="pointer-events-none fixed inset-x-3 bottom-3 z-[100] w-auto space-y-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[min(92vw,28rem)]">
+    <div class="pointer-events-none fixed inset-x-3 bottom-20 z-[100] w-auto space-y-2 sm:inset-x-auto sm:right-4 sm:bottom-24 sm:w-[min(92vw,28rem)]">
         @foreach($messages as $message)
             @if(!empty($message['cart_success']))
                 <div
@@ -61,13 +61,10 @@ Component contract:
                             <x-ui.icon name="warning" class="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" />
                         @endif
                         <div>
-                            <p class="font-semibold">{{ $message['title'] }}</p>
+                            @if($message['title'])<p class="font-semibold">{{ $message['title'] }}</p>@endif
                             <p class="mt-0.5 text-sm opacity-90">{{ $message['text'] }}</p>
                         </div>
                     </div>
-                    <button type="button" data-toast-dismiss class="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg opacity-60 transition hover:opacity-100" aria-label="Cerrar">
-                        <x-ui.icon name="close" class="h-3.5 w-3.5" />
-                    </button>
                 </div>
             </x-ui.alert>
         @endforeach

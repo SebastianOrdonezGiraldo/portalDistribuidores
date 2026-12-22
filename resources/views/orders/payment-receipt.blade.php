@@ -19,7 +19,7 @@ View contract:
             </div>
         </div>
 
-        @if (session('status'))
+        @if (session('status') && $order->payment_status !== \App\Modules\Shared\Enums\PaymentStatus::Confirming)
             <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
                 {{ session('status') }}
             </div>

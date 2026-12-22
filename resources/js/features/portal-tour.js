@@ -21,7 +21,6 @@ export function initPortalTour(sidebar) {
         const tourNext = portalTourRoot.querySelector('[data-portal-tour-next]');
         const tourSkipButtons = portalTourRoot.querySelectorAll('[data-portal-tour-skip]');
         const tourRestartButtons = document.querySelectorAll('[data-portal-tour-restart]');
-        const catalogMenuToggle = document.querySelector('[data-portal-tour-catalog-menu-toggle]');
         const originalDesktopSidebarState = sidebar.isDesktopCollapsed();
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         let currentTourStep = 0;
@@ -40,7 +39,7 @@ export function initPortalTour(sidebar) {
                 key: 'search',
                 title: 'Encuentra productos rápido',
                 description: 'Busca por nombre, SKU o marca y limita los resultados a una categoría.',
-                selector: '[data-portal-tour-target="search-desktop"], [data-portal-tour-target="search-mobile"]',
+                selector: '[data-portal-tour-target="search"]',
                 icon: icon('search'),
             },
             {
@@ -102,18 +101,9 @@ export function initPortalTour(sidebar) {
                 || candidates.find((element) => isElementRendered(element));
         };
 
-        const closeCatalogMenu = async () => {
-            if (catalogMenuToggle?.getAttribute('aria-expanded') === 'true') {
-                catalogMenuToggle.click();
-                await waitForTourLayout(170);
-            }
-        };
-
         const prepareTourStep = async (step) => {
             if (!sidebar.isDesktopViewport()) {
                 if (step.key === 'company') {
-                    await closeCatalogMenu();
-
                     if (!document.body.classList.contains('sidebar-open')) {
                         sidebar.showSidebar();
                         await waitForTourLayout(220);
@@ -127,16 +117,6 @@ export function initPortalTour(sidebar) {
                     await waitForTourLayout(190);
                 }
 
-                if (step.key === 'search') {
-                    if (catalogMenuToggle?.getAttribute('aria-expanded') !== 'true') {
-                        catalogMenuToggle?.click();
-                        await waitForTourLayout(190);
-                    }
-
-                    return;
-                }
-
-                await closeCatalogMenu();
                 return;
             }
 

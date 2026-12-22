@@ -8,7 +8,7 @@
     @if($reason)
         <p><strong>Motivo:</strong> {{ $reason }}</p>
     @endif
-    <p>Sube uno nuevo {{ $deadline ? 'antes de '.$deadline : 'cuanto antes' }}. Si no llega a tiempo, el pedido se cancela y las unidades se liberan.</p>
+    <p>Si ya transferiste, no pagues de nuevo. Sube otro comprobante {{ $deadline ? 'antes de '.$deadline : 'cuanto antes' }}. Si no llega a tiempo, el pedido se cancela y las unidades se liberan.</p>
     <p><a href="{{ $orderUrl }}">Subir nuevo comprobante</a></p>
 @elseif($kind === 'expired')
     <p>El plazo para completar el pago de tu pedido <strong>{{ $order->oc_number }}</strong> venció y la reserva de inventario se liberó.</p>

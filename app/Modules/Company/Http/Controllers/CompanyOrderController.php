@@ -86,11 +86,15 @@ class CompanyOrderController extends Controller
         $scopeQuery = Order::query()
             ->where('distributor_id', $user->distributor_id)
             ->when(! empty($filters['q']), function ($query) use ($filters) {
-                $term = trim((string) $filters['q']);
+                $term = '%'.mb_strtolower(trim((string) $filters['q'])).'%';
                 $query->where(function ($sub) use ($term) {
-                    $sub->where('oc_number', 'like', "%{$term}%")
-                        ->orWhere('company_name', 'like', "%{$term}%")
-                        ->orWhere('contact_name', 'like', "%{$term}%");
+                    foreach (['oc_number', 'company_name', 'contact_name', 'city'] as $column) {
+                        $sub->orWhereRaw("LOWER({$column}) LIKE ?", [$term]);
+                    }
+
+                    $sub->orWhereHas('items', fn ($items) => $items
+                        ->whereRaw('LOWER(product_name_snapshot) LIKE ?', [$term])
+                        ->orWhereRaw('LOWER(sku_snapshot) LIKE ?', [$term]));
                 });
             })
             ->when(! empty($filters['date_from']), fn ($query) => $query->whereDate('created_at', '>=', $filters['date_from']))
@@ -111,7 +115,7 @@ class CompanyOrderController extends Controller
             );
 
         $orders = (clone $baseQuery)
-            ->with(['user', 'statusHistory.actor'])
+            ->with(['user', 'statusHistory.actor', 'paymentReviews'])
             ->latest()
             ->paginate(20)
             ->withQueryString();
@@ -161,7 +165,7 @@ class CompanyOrderController extends Controller
     {
         $this->authorize('view', $order);
 
-        $order->load('items', 'distributor', 'user', 'statusHistory.actor');
+        $order->load('items', 'distributor', 'user', 'statusHistory.actor', 'paymentReviews');
 
         $items = $order->items;
         $totals = [
@@ -395,7 +399,7 @@ class CompanyOrderController extends Controller
                 ->with('warning', 'No se pudo agregar ningún producto al carrito: '.implode(', ', $skipped).'.');
         }
 
-        $statusMessage = "Se agregaron {$added} producto(s) al carrito desde {$order->oc_number}.";
+        $statusMessage = ($added === 1 ? 'Se agregó 1 producto' : "Se agregaron {$added} productos")." al carrito desde {$order->oc_number}.";
 
         if (! empty($skipped)) {
             $skippedList = implode(', ', $skipped);

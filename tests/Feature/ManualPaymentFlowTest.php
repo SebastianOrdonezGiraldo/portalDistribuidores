@@ -151,10 +151,10 @@ class ManualPaymentFlowTest extends TestCase
 
         $file = UploadedFile::fake()->image('comprobante.jpg', 400, 400);
 
-        $this->post(route('orders.payment-receipt.store', $order), [
+        $this->followingRedirects()->post(route('orders.payment-receipt.store', $order), [
             'token' => $plain,
             'receipt' => $file,
-        ])->assertRedirect();
+        ])->assertOk()->assertSee('Recibimos tu comprobante.')->assertDontSee('Comprobante recibido. Estamos confirmando tu pago.');
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Confirming, $order->payment_status);

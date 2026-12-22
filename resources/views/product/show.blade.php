@@ -342,6 +342,7 @@ View contract:
                         action="{{ route('cart.store') }}"
                         method="POST"
                         data-loading-form
+                        data-product-name="{{ $product->name }}"
                         data-qty-control
                         data-min-multiple="{{ $stepValue }}"
                         data-default-stock="{{ $defaultStockLimit ?? '' }}"

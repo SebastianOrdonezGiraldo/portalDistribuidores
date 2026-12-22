@@ -17,12 +17,15 @@ View contract:
     @endphp
 
     <x-slot name="header">
-        <x-ui.page-header title="Mis pedidos" subtitle="Consulta cotizaciones, estados y trazabilidad en un solo lugar.">
+        <x-ui.page-header title="Mis pedidos">
             <x-slot name="meta">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">{{ number_format($metrics['total']) }} pedidos</span>
+                    <span class="stat-pill">{{ number_format($metrics['total'], 0, ',', '.') }} {{ (int) $metrics['total'] === 1 ? 'pedido' : 'pedidos' }}</span>
                     <span class="stat-pill">${{ number_format($metrics['amount'], 0, ',', '.') }} acumulado</span>
                 </div>
+            </x-slot>
+            <x-slot name="actions">
+                <a href="{{ route('catalog.index') }}" class="btn btn-primary justify-center">Hacer un pedido</a>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
@@ -53,7 +56,7 @@ View contract:
                         @if($activeFiltersCount > 0)
                             <a href="{{ route('empresa.orders.index') }}" class="btn btn-secondary">Limpiar filtros</a>
                         @else
-                            <a href="{{ route('checkout.show') }}" class="btn btn-primary">Crear primer pedido</a>
+                            <a href="{{ route('catalog.index') }}" class="btn btn-primary">Hacer mi primer pedido</a>
                         @endif
                     </x-slot>
                 </x-ui.empty-state-panel>

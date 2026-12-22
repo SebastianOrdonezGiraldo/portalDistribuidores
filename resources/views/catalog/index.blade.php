@@ -150,7 +150,7 @@ View contract:
 
         <div class="catalog-head">
             <header class="catalog-results-heading">
-                <h2>{{ filled($search->term) ? 'Resultados para “'.$search->term.'”' : ($selectedCategory?->name ?? 'Productos para tu operación') }}</h2>
+                <h1>{{ filled($search->term) ? 'Resultados para “'.$search->term.'”' : ($selectedCategory?->name ?? 'Productos para tu operación') }}</h1>
                 <p>{{ number_format($resultsTotal, 0, ',', '.') }} {{ $resultsTotal === 1 ? 'producto disponible' : 'productos disponibles' }}</p>
             </header>
 

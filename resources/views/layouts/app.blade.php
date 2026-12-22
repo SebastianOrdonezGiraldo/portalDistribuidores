@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ config('app.name', 'Portal de Distribuidores') }}</title>
+    <title>{{ \App\View\Support\PageTitle::from($header ?? '', $slot) }}</title>
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,6 +30,7 @@ View contract:
     $isAdmin = $user?->isAdmin();
     $isDistributor = $user?->isDistributor();
     $isAdminDashboard = $isAdmin && request()->routeIs('admin.dashboard');
+    $hasCatalogFilters = request()->routeIs('catalog.index');
 @endphp
 
 @if($isDistributor)
@@ -193,6 +194,11 @@ View contract:
                     <x-ui.sidebar-link icon="user" :href="route('profile.edit')" :active="request()->routeIs('profile.*')">
                         Mi Perfil
                     </x-ui.sidebar-link>
+                    @if($isDistributor)
+                        <x-ui.sidebar-link :href="route('catalog.index', ['tutorial' => 1])" class="sm:hidden">
+                            <x-ui.icon name="info" class="h-5 w-5 flex-shrink-0" />Ver tutorial
+                        </x-ui.sidebar-link>
+                    @endif
                 </div>
             @endif
         </div>
@@ -231,7 +237,7 @@ View contract:
                         <button
                             type="button"
                             data-sidebar-toggle
-                            class="btn btn-secondary !min-h-10 shrink-0 !px-2.5 lg:hidden {{ isset($catalogToolbar) ? 'hidden' : '' }}"
+                            class="btn btn-secondary !min-h-10 shrink-0 !px-2.5 lg:hidden"
                             aria-label="Abrir menú"
                             aria-controls="app-sidebar"
                             aria-expanded="false"
@@ -252,7 +258,7 @@ View contract:
                     @endif
 
                     @isset($catalogToolbar)
-                        <div class="catalog-desktop-header-search hidden min-w-0 lg:block" data-portal-tour-target="search-desktop">
+                        <div class="catalog-desktop-header-search" data-portal-tour-target="search">
                             <div class="catalog-header-search">
                                 {{ $catalogToolbar }}
                             </div>
@@ -324,41 +330,24 @@ View contract:
                             @endif
                             @if($isDistributor)
                                 @if(($distributorTier ?? null) instanceof \App\Modules\Shared\Enums\DistributorTier)
-                                    <x-tier.badge
-                                        :tier="$distributorTier"
-                                        size="sm"
-                                        :interactive="$distributorTier->hasBenefitsModal()"
-                                        class="hidden sm:inline-flex"
-                                    />
+                                    {{-- Phones: the level and the tutorial live in the side menu; the bar keeps the search and the cart. --}}
+                                    <span class="hidden sm:inline-flex">
+                                        <x-tier.badge :tier="$distributorTier" size="sm" :interactive="$distributorTier->hasBenefitsModal()" />
+                                    </span>
                                 @endif
                                 @if(request()->routeIs('catalog.index'))
-                                    <button type="button" class="portal-tour-help" data-portal-tour-restart aria-label="Ver tutorial del portal" title="Ver tutorial">?</button>
+                                    <button type="button" class="portal-tour-help max-sm:hidden" data-portal-tour-restart aria-label="Ver tutorial del portal" title="Ver tutorial">?</button>
                                 @else
-                                    <a href="{{ route('catalog.index', ['tutorial' => 1]) }}" class="portal-tour-help" aria-label="Ver tutorial del portal" title="Ver tutorial">?</a>
+                                    <a href="{{ route('catalog.index', ['tutorial' => 1]) }}" class="portal-tour-help max-sm:hidden" aria-label="Ver tutorial del portal" title="Ver tutorial">?</a>
                                 @endif
                             @endif
-                            @isset($catalogToolbar)
-                                <div class="relative" x-data="{ catalogMenuOpen: false }" @keydown.escape.window="catalogMenuOpen = false">
-                                    <a href="{{ route('cart.index') }}" class="btn btn-secondary relative !min-h-10 !min-w-10 !px-2.5 lg:hidden" aria-label="Ver carrito" data-cart-target>
-                                        <x-ui.icon name="cart" class="h-5 w-5" />
-                                        <x-ui.badge :variant="($navCartCount ?? 0) > 0 ? 'brand' : 'neutral'" class="absolute -right-1.5 -top-1.5 !min-w-5 !px-1" data-cart-badge>{{ $navCartCount ?? 0 }}</x-ui.badge>
-                                    </a>
-                                    <button type="button" class="btn btn-secondary !min-h-10 !px-2.5 lg:hidden" @click="$dispatch('catalog-filters')" aria-label="Abrir filtros" data-portal-tour-target="filters-mobile">
-                                        <x-ui.icon name="filter" class="h-5 w-5" />
-                                    </button>
-                                    <button type="button" class="btn btn-secondary !min-h-10 !px-2.5 lg:hidden" @click="catalogMenuOpen = !catalogMenuOpen" x-bind:aria-expanded="catalogMenuOpen.toString()" aria-label="Abrir menú del catálogo" aria-controls="catalog-header-menu" data-portal-tour-catalog-menu-toggle>
-                                        <x-ui.icon name="menu" class="h-5 w-5" />
-                                    </button>
-                                    <div id="catalog-header-menu" x-cloak x-show="catalogMenuOpen" x-transition class="absolute right-0 top-[calc(100%+0.65rem)] z-[80] w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-panel sm:p-6">
-                                        <div class="mx-auto grid w-full max-w-2xl gap-6">
-                                            <div class="catalog-menu-panel-tools" data-portal-tour-target="search-mobile"><p class="catalog-menu-panel-title">Encuentra lo que necesitas</p><div class="catalog-header-search">{{ $catalogToolbar }}</div></div>
-                                            <a href="{{ route('profile.edit') }}" class="btn btn-primary min-h-12 w-full justify-center !px-4">Mi perfil</a>
-                                        </div>
-                                    </div>
-                                </div>
-                            @endisset
+                            @if($hasCatalogFilters)
+                                <button type="button" x-data class="btn btn-secondary !min-h-10 !px-2.5 lg:hidden" @click="$dispatch('catalog-filters')" aria-label="Abrir filtros" data-portal-tour-target="filters-mobile">
+                                    <x-ui.icon name="filter" class="h-5 w-5" />
+                                </button>
+                            @endif
                             @if($isDistributor)
-                                <a href="{{ route('cart.index') }}" class="btn btn-secondary relative {{ isset($catalogToolbar) ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex' }} !min-h-10 !min-w-10 !px-2.5" aria-label="Ver carrito" title="Carrito" data-cart-target>
+                                <a href="{{ route('cart.index') }}" class="btn btn-secondary relative !min-h-10 !min-w-10 !px-2.5" aria-label="Ver carrito" title="Carrito" data-cart-target>
                                     <x-ui.icon name="cart" class="h-5 w-5" />
                                     @if(($navCartCount ?? 0) > 0)
                                         <x-ui.badge variant="brand" class="absolute -right-1.5 -top-1.5 !min-w-5 !px-1" data-cart-badge>{{ $navCartCount }}</x-ui.badge>
@@ -367,7 +356,7 @@ View contract:
                                     @endif
                                 </a>
                             @endif
-                            <div class="{{ isset($catalogToolbar) ? 'hidden lg:block' : '' }} relative" x-data="{ profileMenuOpen: false }" @keydown.escape.window="profileMenuOpen = false">
+                            <div class="{{ $isDistributor ? 'hidden sm:block' : '' }} relative" x-data="{ profileMenuOpen: false }" @keydown.escape.window="profileMenuOpen = false">
                                 <button
                                     type="button"
                                     class="{{ ($isAdminDashboard || $isDistributor) ? 'admin-dashboard-profile-trigger' : 'btn btn-ghost !min-h-10 !px-2' }}"
@@ -406,11 +395,11 @@ View contract:
                                 </div>
                             </div>
                         @else
-                            @isset($catalogToolbar)
+                            @if($hasCatalogFilters)
                                 <button type="button" class="btn btn-secondary !min-h-10 !px-2.5 lg:hidden" @click="$dispatch('catalog-filters')" aria-label="Abrir filtros">
                                     <x-ui.icon name="filter" class="h-5 w-5" />
                                 </button>
-                            @endisset
+                            @endif
                             <button
                                 type="button"
                                 class="btn btn-secondary !min-h-10 !px-2.5 {{ isset($catalogToolbar) ? 'lg:hidden' : 'sm:hidden' }}"
@@ -431,23 +420,10 @@ View contract:
                                 x-transition:leave="transition ease-in duration-100"
                                 x-transition:leave-start="opacity-100 scale-100 translate-y-0"
                                 x-transition:leave-end="opacity-0 scale-95 translate-y-1"
-                                class="{{ isset($catalogToolbar) ? 'absolute right-0 top-[calc(100%+0.65rem)] z-[80] w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-panel sm:p-6' : 'absolute right-0 top-[calc(100%+0.5rem)] z-40 grid w-52 gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-panel sm:hidden' }}"
+                                class="absolute right-0 top-[calc(100%+0.5rem)] z-[80] grid w-52 gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-panel {{ isset($catalogToolbar) ? 'lg:hidden' : 'sm:hidden' }}"
                             >
-                                @isset($catalogToolbar)
-                                    <div class="mx-auto grid w-full max-w-2xl gap-6">
-                                        <div class="catalog-menu-panel-tools">
-                                            <p class="catalog-menu-panel-title">Encuentra lo que necesitas</p>
-                                            <div class="catalog-header-search">
-                                                {{ $catalogToolbar }}
-                                            </div>
-                                        </div>
-                                        <a href="{{ route('register') }}" class="btn btn-secondary min-h-12 w-full justify-center !px-4">Ser distribuidor</a>
-                                        <a href="{{ route('login') }}" class="btn btn-primary min-h-12 w-full justify-center !px-4">Iniciar sesión</a>
-                                    </div>
-                                @else
-                                    <a href="{{ route('register') }}" class="btn btn-secondary w-full justify-center !px-3">Ser distribuidor</a>
-                                    <a href="{{ route('login') }}" class="btn btn-primary w-full justify-center !px-3">Iniciar sesión</a>
-                                @endisset
+                                <a href="{{ route('register') }}" class="btn btn-secondary w-full justify-center !px-3">Ser distribuidor</a>
+                                <a href="{{ route('login') }}" class="btn btn-primary w-full justify-center !px-3">Iniciar sesión</a>
                             </div>
                             <a href="{{ route('register') }}" class="btn btn-secondary {{ isset($catalogToolbar) ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex' }} !min-h-10 !px-3 sm:!px-4">Ser distribuidor</a>
                             <a href="{{ route('login') }}" class="btn btn-primary {{ isset($catalogToolbar) ? 'hidden lg:inline-flex' : 'hidden sm:inline-flex' }} !min-h-10 !px-3 sm:!px-4">Iniciar sesión</a>

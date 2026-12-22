@@ -38,7 +38,7 @@ Notes: status-poll.js updates the badge/message and swaps the upload zone for wh
                     Transfiere el valor exacto y sube el comprobante. Si no llega a tiempo, el pedido se cancela y las unidades se liberan.
                     @break
                 @case(\App\Modules\Shared\Enums\PaymentStatus::Rejected)
-                    Tu comprobante fue rechazado.@if($order->paymentRejectionReason()) <strong class="text-slate-900">Motivo: {{ $order->paymentRejectionReason() }}</strong>@endif
+                    Tu comprobante fue rechazado.@if($order->paymentRejectionReason()) <strong class="text-slate-900">Motivo: {{ \Illuminate\Support\Str::finish($order->paymentRejectionReason(), '.') }}</strong>@endif
                     Sube uno nuevo antes de que venza la reserva.
                     @break
                 @case(\App\Modules\Shared\Enums\PaymentStatus::Confirming)
@@ -77,6 +77,9 @@ Notes: status-poll.js updates the badge/message and swaps the upload zone for wh
                 <ol class="payment-steps">
                     <li>
                         <h3 class="payment-step-title"><span aria-hidden="true">1</span> Transfiere con {{ $method->label() }}</h3>
+                        @if($order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Rejected)
+                            <p class="mt-2 text-sm font-semibold text-slate-900">¿Ya transferiste? No pagues de nuevo: sube otro comprobante en el paso 2.</p>
+                        @endif
                         <div @class(['mt-3 grid gap-4', 'lg:grid-cols-[minmax(0,1fr)_11rem]' => $methodImageUrl])>
                             <div>
                                 <dl class="payment-facts">
