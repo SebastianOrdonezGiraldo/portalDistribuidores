@@ -9,6 +9,7 @@ import { initCartPage } from './cart/cart-page';
 import { initCartQtyControlsOnPage } from './cart/qty-controls';
 import { initPortalTour } from './features/portal-tour';
 import { initStockAlerts } from './features/stock-alerts';
+import { registerVerificationCode } from './features/verification-code';
 import { initCookieBanner } from './layout/cookie-banner';
 import { initSidebar } from './layout/sidebar';
 import { initCheckout } from './orders/checkout';
@@ -22,6 +23,7 @@ import { initImageFallback } from './ui/image-fallback';
 import { initLoginRequiredModal } from './ui/login-required-modal';
 
 window.Alpine = Alpine;
+registerVerificationCode(Alpine);
 Alpine.start();
 
 // Each module only binds to elements present on the current page; keep the

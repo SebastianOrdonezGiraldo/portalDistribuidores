@@ -117,6 +117,18 @@
             </a>
         @endif
 
+        @if($companiesToApprove > 0)
+            <a href="{{ route('admin.distributors.index', ['status' => 'pending_review']) }}" class="focus-ring mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 hover:bg-amber-100">
+                <span>
+                    <strong class="block text-slate-900">{{ $companiesToApprove === 1 ? '1 empresa por aprobar' : $companiesToApprove.' empresas por aprobar' }}</strong>
+                    @if($oldestCompanyToApproveAt)
+                        <span class="text-sm text-slate-700">La más antigua espera desde {{ $oldestCompanyToApproveAt->diffForHumans() }}.</span>
+                    @endif
+                </span>
+                <span class="btn btn-secondary w-full justify-center sm:w-auto">Ver solicitudes</span>
+            </a>
+        @endif
+
         @if($identityRequestsPending > 0)
             <a href="{{ route('admin.distributors.index') }}" class="focus-ring mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 hover:bg-amber-100">
                 <span>

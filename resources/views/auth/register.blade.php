@@ -1,118 +1,95 @@
 <x-guest-layout>
-    <div class="mb-4">
+    @php
+        $value = static fn (string $field): ?string => old($field, $draft[$field] ?? null);
+        $companyExists = in_array(\App\Http\Controllers\Auth\RegisteredUserController::COMPANY_EXISTS, $errors->get('nit'), true);
+        $emailExists = in_array(\App\Http\Controllers\Auth\RegisteredUserController::EMAIL_EXISTS, $errors->get('email'), true);
+    @endphp
+
+    <div class="mb-6">
         <p class="text-xs font-bold text-brand-primary">Portal mayorista</p>
         <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950">Crea tu cuenta</h1>
         <p class="mt-2 text-sm leading-relaxed text-slate-600">
-            Crea tu solicitud de acceso. El equipo comercial validará tu empresa antes de habilitar la cuenta.
+            Validamos tu empresa y te avisamos por correo cuando puedas entrar.
         </p>
     </div>
 
-    <form method="POST" action="{{ route('register') }}" data-loading-form class="space-y-5">
+    <form method="POST" action="{{ route('register') }}" data-loading-form class="space-y-6">
         @csrf
 
-        <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-                <x-input-label for="name" :value="__('Nombre completo')" />
-                <x-text-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" required autofocus autocomplete="name" />
-                <x-input-error :messages="$errors->get('name')" class="mt-2" />
-            </div>
-
-            <div>
-                <x-input-label for="company_name" :value="__('Nombre de empresa')" />
-                <x-text-input id="company_name" class="block mt-1 w-full" type="text" name="company_name" :value="old('company_name')" required autocomplete="organization" />
-                <x-input-error :messages="$errors->get('company_name')" class="mt-2" />
-            </div>
-
-            <div>
-                <x-input-label for="nit" :value="__('NIT')" />
-                <x-text-input
-                    id="nit"
-                    class="block mt-1 w-full"
-                    type="text"
-                    name="nit"
-                    :value="old('nit')"
-                    required
-                    inputmode="numeric"
-                    pattern="[0-9]+"
-                    title="Solo números"
-                    oninput="this.value=this.value.replace(/\D/g, '')"
-                />
-                <x-input-error :messages="$errors->get('nit')" class="mt-2" />
-            </div>
-
-            <div>
-                <x-input-label for="address" :value="__('Dirección (opcional)')" />
-                <x-text-input id="address" class="block mt-1 w-full" type="text" name="address" :value="old('address')" autocomplete="street-address" />
-                <x-input-error :messages="$errors->get('address')" class="mt-2" />
-            </div>
-
-            <div>
-                <x-input-label for="city" :value="__('Ciudad')" />
-                <x-text-input
-                    id="city"
-                    class="block mt-1 w-full"
-                    type="text"
-                    name="city"
-                    :value="old('city')"
-                    required
-                    pattern="[A-Za-zÁÉÍÓÚáéíóúÑñÜü ]+"
-                    title="Solo letras"
-                    oninput="this.value=this.value.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñÜü\s]/g, '')"
-                />
-                <x-input-error :messages="$errors->get('city')" class="mt-2" />
-            </div>
-            <div>
-                <x-input-label for="phone" :value="__('Teléfono')" />
-                <x-text-input
-                    id="phone"
-                    class="block mt-1 w-full"
-                    type="text"
-                    name="phone"
-                    :value="old('phone')"
-                    required
-                    autocomplete="tel"
-                    inputmode="numeric"
-                    pattern="[0-9]+"
-                    title="Solo números"
-                    oninput="this.value=this.value.replace(/\D/g, '')"
-                />
-                <x-input-error :messages="$errors->get('phone')" class="mt-2" />
-            </div>
-
-            <div class="sm:col-span-2">
-                <x-input-label for="email" :value="__('Correo electrónico')" />
-                <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autocomplete="username" />
-                <x-input-error :messages="$errors->get('email')" class="mt-2" />
-            </div>
-
-            <div x-data="{ visible: false }">
-                <x-input-label for="password" :value="__('Contraseña')" />
-                <div class="relative mt-1">
-                    <x-text-input id="password" class="block w-full pr-11" type="password" x-bind:type="visible ? 'text' : 'password'" name="password" required autocomplete="new-password" />
-                    <button type="button" @click="visible = !visible" x-bind:aria-label="visible ? 'Ocultar contraseña' : 'Mostrar contraseña'" x-bind:aria-pressed="visible" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-brand-dark focus-ring">
-                        <x-ui.icon name="eye" x-show="!visible" class="h-5 w-5" />
-                        <x-ui.icon name="eye-off" x-cloak x-show="visible" class="h-5 w-5" />
-                    </button>
+        <fieldset>
+            <legend class="text-base font-semibold text-slate-900">Tu empresa</legend>
+            <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <x-input-label for="company_name" value="Nombre de la empresa" />
+                    <x-text-input id="company_name" class="mt-1 block w-full" type="text" name="company_name" :value="$value('company_name')" required autofocus maxlength="120" autocomplete="organization" />
+                    <x-input-error :messages="$errors->get('company_name')" class="mt-2" />
                 </div>
-                <x-input-error :messages="$errors->get('password')" class="mt-2" />
-            </div>
 
-            <div x-data="{ visible: false }">
-                <x-input-label for="password_confirmation" :value="__('Confirmar contraseña')" />
-                <div class="relative mt-1">
-                    <x-text-input id="password_confirmation" class="block w-full pr-11" type="password" x-bind:type="visible ? 'text' : 'password'" name="password_confirmation" required autocomplete="new-password" />
-                    <button type="button" @click="visible = !visible" x-bind:aria-label="visible ? 'Ocultar contraseña' : 'Mostrar contraseña'" x-bind:aria-pressed="visible" class="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-brand-dark focus-ring">
-                        <x-ui.icon name="eye" x-show="!visible" class="h-5 w-5" />
-                        <x-ui.icon name="eye-off" x-cloak x-show="visible" class="h-5 w-5" />
-                    </button>
+                <div>
+                    <x-input-label for="nit" value="NIT o cédula" />
+                    <x-text-input id="nit" class="mt-1 block w-full" type="text" name="nit" :value="$value('nit')" required maxlength="20" inputmode="text" placeholder="900123456-8" aria-describedby="nit-help" />
+                    <p id="nit-help" class="form-help">Con o sin dígito de verificación.</p>
+                    <x-input-error :messages="$errors->get('nit')" class="mt-2" />
                 </div>
-                <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
+
+                <div>
+                    <x-input-label for="city" value="Ciudad" />
+                    <x-text-input id="city" class="mt-1 block w-full" type="text" name="city" :value="$value('city')" required maxlength="120" autocomplete="address-level2" />
+                    <x-input-error :messages="$errors->get('city')" class="mt-2" />
+                </div>
+
+                @if($companyExists)
+                    <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-slate-700 sm:col-span-2" data-company-exists>
+                        <p>Pide el acceso a quien maneja la cuenta en tu empresa. Si nadie la tiene, tu asesor te ayuda.</p>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <a href="{{ route('login') }}" class="btn btn-secondary">Iniciar sesión</a>
+                            @if($supportWhatsappUrl)
+                                <a href="{{ $supportWhatsappUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Escribir por WhatsApp</a>
+                            @endif
+                        </div>
+                    </div>
+                @endif
             </div>
-        </div>
+        </fieldset>
 
-        <x-turnstile />
+        <fieldset class="border-t border-slate-200 pt-5">
+            <legend class="float-left w-full text-base font-semibold text-slate-900">Tu acceso</legend>
+            <div class="clear-both grid gap-4 pt-3 sm:grid-cols-2">
+                <div>
+                    <x-input-label for="name" value="Tu nombre completo" />
+                    <x-text-input id="name" class="mt-1 block w-full" type="text" name="name" :value="$value('name')" required maxlength="255" autocomplete="name" />
+                    <x-input-error :messages="$errors->get('name')" class="mt-2" />
+                </div>
 
-        <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                <div>
+                    <x-input-label for="phone" value="Teléfono" />
+                    <x-text-input id="phone" class="mt-1 block w-full" type="tel" name="phone" :value="$value('phone')" required maxlength="25" autocomplete="tel" placeholder="300 123 4567" />
+                    <x-input-error :messages="$errors->get('phone')" class="mt-2" />
+                </div>
+
+                <div class="sm:col-span-2">
+                    <x-input-label for="email" value="Correo electrónico" />
+                    <x-text-input id="email" class="mt-1 block w-full" type="email" name="email" :value="$value('email')" required autocomplete="username" autocapitalize="none" aria-describedby="email-help" />
+                    <p id="email-help" class="form-help">Te enviaremos un código para confirmarlo.</p>
+                    <x-input-error :messages="$errors->get('email')" class="mt-2" />
+                    @if($emailExists)
+                        <p class="mt-1 text-sm">
+                            <a href="{{ route('login') }}" class="font-semibold text-brand-dark hover:underline">Iniciar sesión</a>
+                            <span class="text-slate-400" aria-hidden="true">·</span>
+                            <a href="{{ route('password.request') }}" class="font-semibold text-brand-dark hover:underline">Recuperar contraseña</a>
+                        </p>
+                    @endif
+                </div>
+
+                <div class="sm:col-span-2">
+                    <x-input-label for="password" value="Contraseña" />
+                    <x-ui.password-input autocomplete="new-password" rules />
+                    <x-input-error :messages="$errors->get('password')" class="mt-2" />
+                </div>
+            </div>
+        </fieldset>
+
+        <div>
             <label class="flex items-start gap-3 text-sm text-slate-700">
                 <input
                     id="privacy_accepted"
@@ -125,24 +102,23 @@
                 >
                 <span>
                     Autorizo el tratamiento de mis datos personales conforme al
-                    <a href="{{ route('legal.treatment') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-primary hover:underline">aviso de tratamiento</a>
+                    <a href="{{ route('legal.treatment') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-dark hover:underline">aviso de tratamiento</a>
                     y la
-                    <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-primary hover:underline">política de privacidad</a>.
+                    <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-dark hover:underline">política de privacidad</a>.
                     También acepto los
-                    <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-primary hover:underline">términos y condiciones</a>.
+                    <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-dark hover:underline">términos y condiciones</a>.
                 </span>
             </label>
             <x-input-error :messages="$errors->get('privacy_accepted')" class="mt-2" />
         </div>
 
-        <div class="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <a class="rounded text-sm font-medium text-slate-600 hover:text-brand-dark hover:underline focus-ring" href="{{ route('login') }}">
-                {{ __('¿Ya tienes cuenta? Inicia sesión') }}
-            </a>
+        <x-turnstile />
 
-            <x-ui.button type="submit" variant="primary" class="w-full justify-center sm:w-auto" data-loading-label="Enviando solicitud...">
-                {{ __('Enviar solicitud') }}
-            </x-ui.button>
-        </div>
+        <x-ui.button type="submit" variant="primary" class="w-full justify-center !py-3" data-loading-label="Enviando código...">Continuar</x-ui.button>
+
+        <p class="text-center text-sm text-slate-600">
+            ¿Ya tienes cuenta?
+            <a class="focus-ring rounded font-semibold text-brand-dark hover:underline" href="{{ route('login') }}">Inicia sesión</a>
+        </p>
     </form>
 </x-guest-layout>

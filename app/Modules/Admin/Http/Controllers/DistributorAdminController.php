@@ -9,6 +9,7 @@ use App\Modules\Admin\Http\Requests\StoreDistributorRequest;
 use App\Modules\Admin\Http\Requests\UpdateDistributorRequest;
 use App\Modules\Admin\Http\Requests\UpdateDistributorTierRequest;
 use App\Modules\AuthAccess\Mail\DistributorAccountActivatedMail;
+use App\Modules\AuthAccess\Mail\DistributorRejectedMail;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\AuthAccess\Services\DistributorTierService;
 use App\Modules\Company\Models\CompanyIdentityRequest;
@@ -124,6 +125,7 @@ class DistributorAdminController extends Controller
             'total_distributors' => (clone $filteredQuery)->count(),
             'active_distributors' => (clone $filteredQuery)->where('status', DistributorStatus::Active->value)->count(),
             'inactive_distributors' => (clone $filteredQuery)->where('status', '!=', DistributorStatus::Active->value)->count(),
+            'pending_distributors' => (clone $filteredQuery)->where('status', DistributorStatus::PendingReview->value)->count(),
             'with_users' => (clone $filteredQuery)->has('user')->count(),
             'with_orders' => (clone $filteredQuery)->has('orders')->count(),
             'silver_distributors' => (clone $filteredQuery)->where('tier', DistributorTier::Silver->value)->count(),
@@ -279,7 +281,9 @@ class DistributorAdminController extends Controller
     {
         $this->authorize('update', $distributor);
         $previousAdvisorId = $distributor->commercial_advisor_id;
+        $previousStatus = $distributor->status;
         $distributor->update($request->validated());
+        $this->statusChanged($distributor, $previousStatus);
         $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
 
         return $this->redirectAfterSave($request, $distributor, false);
@@ -343,10 +347,23 @@ class DistributorAdminController extends Controller
 
         $payload = $request->validate([
             'status' => ['required', 'string', Rule::in($this->statusValues())],
+            // Approving a request chooses the advisor in the same step.
+            'commercial_advisor_id' => ['sometimes', 'required', 'integer', Rule::exists('commercial_advisors', 'id')->where('is_active', true)],
+            'rejection_reason' => ['nullable', 'required_if:status,'.DistributorStatus::Rejected->value, 'string', 'max:500'],
+        ], [
+            'commercial_advisor_id.*' => 'Elige el asesor que atenderá a esta empresa.',
+            'rejection_reason.required_if' => 'Escribe el motivo: el cliente lo recibirá por correo.',
         ]);
 
         $previousStatus = $distributor->status;
+        $previousAdvisorId = $distributor->commercial_advisor_id;
         $status = DistributorStatus::from($payload['status']);
+
+        if (isset($payload['commercial_advisor_id'])) {
+            $distributor->update(['commercial_advisor_id' => $payload['commercial_advisor_id']]);
+            $distributor->unsetRelation('commercialAdvisor');
+            $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
+        }
 
         if ($status === DistributorStatus::Active && ! $distributor->commercialAdvisor?->is_active) {
             return redirect()
@@ -354,11 +371,11 @@ class DistributorAdminController extends Controller
                 ->withErrors(['commercial_advisor_id' => 'Elige el asesor comercial antes de activar esta empresa.']);
         }
 
-        $distributor->update(['status' => $status]);
-
-        if ($previousStatus !== DistributorStatus::Active && $status === DistributorStatus::Active) {
-            $this->notifyUsersAccountActivated($distributor->fresh('user') ?? $distributor);
-        }
+        $distributor->update([
+            'status' => $status,
+            'rejection_reason' => $status === DistributorStatus::Rejected ? $payload['rejection_reason'] : null,
+        ]);
+        $this->statusChanged($distributor, $previousStatus);
 
         $message = match ($status) {
             DistributorStatus::Active => 'Distribuidor activado.',
@@ -512,7 +529,25 @@ class DistributorAdminController extends Controller
         return redirect()->route('admin.distributors.index')->with('status', $status);
     }
 
-    private function notifyUsersAccountActivated(Distributor $distributor): void
+    /** The client hears about every approval and rejection, wherever the admin made it. */
+    private function statusChanged(Distributor $distributor, DistributorStatus $previous): void
+    {
+        if ($distributor->status === $previous) {
+            return;
+        }
+
+        if ($distributor->status === DistributorStatus::Active) {
+            $distributor->update(['rejection_reason' => null]);
+            $this->notifyUser($distributor, DistributorAccountActivatedMail::class);
+        }
+
+        if ($distributor->status === DistributorStatus::Rejected) {
+            $this->notifyUser($distributor, DistributorRejectedMail::class);
+        }
+    }
+
+    /** @param  class-string<DistributorAccountActivatedMail|DistributorRejectedMail>  $mail */
+    private function notifyUser(Distributor $distributor, string $mail): void
     {
         $user = $distributor->user()->where('is_active', true)->first(['id', 'name', 'email', 'distributor_id']);
 
@@ -521,9 +556,9 @@ class DistributorAdminController extends Controller
         }
 
         try {
-            Mail::to($user->email)->send(new DistributorAccountActivatedMail($user, $distributor));
+            Mail::to($user->email)->send(new $mail($user, $distributor));
         } catch (\Throwable $exception) {
-            Log::error('distributor.activation_email.failed', [
+            Log::error('distributor.status_email.failed', [
                 'distributor_id' => $distributor->id,
                 'user_id' => $user->id,
                 'error' => $exception->getMessage(),

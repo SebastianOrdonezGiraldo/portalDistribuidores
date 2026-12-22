@@ -65,7 +65,8 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        $credentials = array_merge($this->only('email', 'password'), [
+        $credentials = array_merge($this->only('password'), [
+            'email' => User::registeredEmail((string) $this->input('email')),
             'is_active' => true,
         ]);
 

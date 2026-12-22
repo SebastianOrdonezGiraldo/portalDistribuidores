@@ -55,6 +55,8 @@ class DashboardDataService
             'paymentsToReview' => Order::query()->withPaymentToReview()->count(),
             'oldestPaymentToReviewAt' => Order::query()->withPaymentToReview()->oldest('payment_receipt_uploaded_at')->first()?->payment_receipt_uploaded_at,
             'identityRequestsPending' => CompanyIdentityRequest::query()->pending()->count(),
+            'companiesToApprove' => Distributor::query()->where('status', DistributorStatus::PendingReview)->count(),
+            'oldestCompanyToApproveAt' => Distributor::query()->where('status', DistributorStatus::PendingReview)->oldest()->first()?->created_at,
             'recentOrders' => $this->getRecentOrders(),
             'recentEvents' => $this->getRecentEvents(),
             'latestOrderAt' => $this->getLatestOrderAt(),

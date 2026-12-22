@@ -149,14 +149,12 @@ View contract:
                 </div>
 
                 @unless($isCompact)
-                <div class="mt-2 grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+                <div class="mt-2 grid {{ $supportWhatsappUrl ? 'grid-cols-2' : '' }} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
                     @if($supportWhatsappUrl)
                     <a href="{{ $supportWhatsappUrl }}" target="_blank" rel="noopener noreferrer" class="flex gap-3 p-4 transition hover:bg-emerald-50/60 focus-ring">
                         <x-ui.icon name="whatsapp" class="mt-0.5 h-6 w-6 shrink-0 text-emerald-500" />
                         <span><span class="block text-xs font-semibold text-slate-900">WhatsApp</span><span class="mt-0.5 block text-xs text-slate-500">Atención comercial inmediata</span></span>
                     </a>
-                    @else
-                    <span class="flex gap-3 p-4 text-slate-400">WhatsApp no configurado</span>
                     @endif
                     <a href="mailto:comercial@importcorporal.com" class="flex gap-3 border-l border-slate-200 p-4 transition hover:bg-brand-primary/5 focus-ring">
                         <x-ui.icon name="mail" class="mt-0.5 h-6 w-6 shrink-0 text-brand-primary" />
@@ -164,14 +162,12 @@ View contract:
                     </a>
                 </div>
                 @else
+                @if($supportWhatsappUrl)
                 <p class="mt-4 text-center text-xs text-slate-500">
                     ¿Necesitas ayuda?
-                    @if($supportWhatsappUrl)
                         <a href="{{ $supportWhatsappUrl }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-primary hover:underline">WhatsApp</a>
-                    @else
-                        WhatsApp no configurado
-                    @endif
                 </p>
+                @endif
                 @endunless
             </div>
         </section>

@@ -44,7 +44,6 @@ class NewPasswordController extends Controller
      * @bodyParam token string required Token de recuperacion.
      * @bodyParam email string required Correo del usuario. Example: usuario@example.com
      * @bodyParam password string required Nueva contrasena. Example: secret123
-     * @bodyParam password_confirmation string required Confirmacion. Example: secret123
      *
      * @response 302 {"redirect":"login"}
      * @response 422 {"message":"Token o datos invalidos"}
@@ -56,14 +55,17 @@ class NewPasswordController extends Controller
         $request->validate([
             'token' => ['required'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'confirmed', Rules\Password::defaults()],
+            'password' => ['required', 'string', Rules\Password::defaults()],
         ]);
 
         // Here we will attempt to reset the user's password. If it is successful we
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
         $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
+            [
+                ...$request->only('password', 'token'),
+                'email' => User::registeredEmail((string) $request->input('email')),
+            ],
             function (User $user) use ($request) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),

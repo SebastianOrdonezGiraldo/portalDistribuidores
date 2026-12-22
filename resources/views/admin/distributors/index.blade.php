@@ -8,6 +8,7 @@
         $quickFilters = [
             ['label' => 'Todos', 'params' => $baseQuickFilters, 'active' => empty($filters['status']) && empty($filters['status_group']) && empty($filters['relation']) && empty($filters['tier']), 'count' => $metrics['total_distributors']],
             ['label' => 'Activos', 'params' => array_merge($baseQuickFilters, ['status' => 'active']), 'active' => $filters['status'] === 'active', 'count' => $metrics['active_distributors']],
+            ...($metrics['pending_distributors'] > 0 || $filters['status'] === 'pending_review' ? [['label' => 'Por aprobar', 'params' => array_merge($baseQuickFilters, ['status' => 'pending_review']), 'active' => $filters['status'] === 'pending_review', 'count' => $metrics['pending_distributors']]] : []),
             ['label' => 'Con usuarios', 'params' => array_merge($baseQuickFilters, ['relation' => 'with_users']), 'active' => $filters['relation'] === 'with_users', 'count' => $metrics['with_users']],
             ['label' => 'Con pedidos', 'params' => array_merge($baseQuickFilters, ['relation' => 'with_orders']), 'active' => $filters['relation'] === 'with_orders', 'count' => $metrics['with_orders']],
             ['label' => 'ICM Plata', 'params' => array_merge($baseQuickFilters, ['tier' => 'plata']), 'active' => $filters['tier'] === 'plata', 'count' => $metrics['silver_distributors']],
@@ -311,9 +312,10 @@
                                             <span x-text="expanded ? 'Ocultar detalle' : 'Ver pedidos'"></span>
                                         </button>
                                         <x-ui.action-menu>
-                                            <a href="{{ route('admin.distributors.edit', $distributor) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Editar empresa</a>
+                                            <a href="{{ route('admin.distributors.edit', $distributor) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">{{ $statusValue === 'pending_review' ? 'Revisar solicitud' : 'Editar empresa' }}</a>
                                             <a href="{{ route('admin.orders.index', ['distributor_id' => $distributor->id]) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Ver pedidos</a>
                                             <x-admin.distributors.tier-change-form :distributor="$distributor" variant="menu" />
+                                            @unless($statusValue === 'pending_review')
                                             <form action="{{ route('admin.distributors.status', $distributor) }}" method="POST" data-confirm="{{ $statusValue === 'active' ? '¿Suspender '.$distributor->name.'?' : '¿Activar '.$distributor->name.'?' }}">
                                                 @csrf
                                                 @method('PATCH')
@@ -322,6 +324,7 @@
                                                     {{ $statusValue === 'active' ? 'Suspender' : 'Activar' }}
                                                 </button>
                                             </form>
+                                            @endunless
                                             <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" data-confirm="¿Eliminar {{ $distributor->name }}? Esta acción no se puede deshacer.">
                                                 @csrf
                                                 @method('DELETE')

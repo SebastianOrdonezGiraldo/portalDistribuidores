@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property-read CommercialAdvisor|null $commercialAdvisor
  * @property string|null $contact_email
  * @property string|null $contact_name
+ * @property string|null $rejection_reason
  * @property Carbon|null $portal_tour_completed_at
  */
 class Distributor extends Model
@@ -53,6 +54,7 @@ class Distributor extends Model
         'phone',
         'contact_email',
         'contact_name',
+        'rejection_reason',
         'portal_tour_completed_at',
     ];
 

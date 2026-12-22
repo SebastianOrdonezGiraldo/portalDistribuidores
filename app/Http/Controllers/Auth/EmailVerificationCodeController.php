@@ -5,45 +5,56 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\AuthAccess\Mail\DistributorRegistrationNotificationMail;
-use App\Modules\AuthAccess\Mail\EmailVerificationCodeMail;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\AuthAccess\Services\PendingRegistration;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\UserRole;
-use App\Modules\Shared\Support\EmailMasker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class EmailVerificationCodeController extends Controller
 {
-    public function show(Request $request): RedirectResponse|View
+    public function __construct(private readonly PendingRegistration $registration) {}
+
+    public function show(): RedirectResponse|View
     {
-        $pending = $this->pending($request);
+        $pending = $this->registration->data();
 
         if (! $pending) {
             return redirect()->route('register');
         }
 
-        return view('auth.verify-email-code', ['email' => $pending['email'], 'resendCooldown' => RateLimiter::availableIn($this->key($pending['email']))]);
+        return view('auth.verify-email-code', [
+            'email' => $pending['email'],
+            'resendCooldown' => $this->registration->secondsToResend(),
+            'canChangeEmail' => $this->registration->canChangeEmail(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $request->validate(['code' => ['required', 'string', 'digits:4']]);
-        $pending = $this->pending($request);
+        $request->validate(['code' => ['required', 'string', 'digits:4']], ['code.*' => 'Escribe los 4 dígitos del código.']);
+        $pending = $this->registration->data();
 
         if (! $pending) {
             return redirect()->route('register');
         }
 
-        if ($pending['expires_at'] <= now()->timestamp || ! Hash::check($request->string('code')->toString(), $pending['code'])) {
-            return back()->withErrors(['code' => 'El código es incorrecto o ha expirado.']);
+        $error = $this->registration->codeError($request->string('code')->toString());
+
+        if ($error !== null) {
+            return back()->withErrors(['code' => $error]);
+        }
+
+        // Someone may have taken the email while this registration was waiting.
+        if (User::query()->whereRaw('LOWER(email) = ?', [$pending['email']])->exists()) {
+            return redirect()->route('register')->withErrors(['email' => RegisteredUserController::EMAIL_EXISTS]);
         }
 
         $distributor = DB::transaction(function () use ($pending): Distributor {
@@ -51,7 +62,7 @@ class EmailVerificationCodeController extends Controller
                 'name' => $pending['company_name'],
                 'status' => DistributorStatus::PendingReview,
                 'nit' => $pending['nit'],
-                'address' => $pending['address'],
+                'address' => $pending['address'] ?? null,
                 'city' => $pending['city'],
                 'phone' => $pending['phone'],
                 'contact_email' => $pending['email'],
@@ -77,58 +88,49 @@ class EmailVerificationCodeController extends Controller
             return $distributor;
         });
         $this->notifyAdmin($distributor);
-        $request->session()->forget('pending_registration');
-        RateLimiter::clear($this->key($pending['email']));
+        $this->registration->forget();
 
-        return redirect()->route('register.pending')->with('status', 'Recibimos tu solicitud. Validaremos tus datos y activaremos tu acceso.');
+        return redirect()->route('register.pending')->with('registered_email', $pending['email']);
     }
 
-    public function resend(Request $request): RedirectResponse
+    public function resend(): RedirectResponse
     {
-        $pending = $this->pending($request);
+        $pending = $this->registration->data();
 
         if (! $pending) {
             return redirect()->route('register');
         }
-        $key = $this->key($pending['email']);
 
-        if (RateLimiter::tooManyAttempts($key, 1)) {
+        if ($this->registration->secondsToResend() > 0) {
             return back()->with('status', 'Espera un momento antes de solicitar otro código.');
         }
-        $code = (string) random_int(1000, 9999);
 
-        try {
-            Mail::to($pending['email'])->send(new EmailVerificationCodeMail($pending['name'], $code));
-        } catch (\Throwable $exception) {
-            Log::error('email_verification_code.resend.failed', [
-                'email' => EmailMasker::mask($pending['email']),
-                'mailer' => config('mail.default'),
-                'error' => $exception->getMessage(),
-            ]);
-
-            return back()->withErrors([
-                'resend' => 'No pudimos reenviar el código. Inténtalo nuevamente en unos segundos.',
-            ]);
+        if (! $this->registration->sendCode($pending)) {
+            return back()->withErrors(['code' => 'No pudimos reenviar el código. Inténtalo nuevamente en unos segundos.']);
         }
-
-        $pending['code'] = Hash::make($code);
-        $pending['expires_at'] = now()->addMinutes(15)->timestamp;
-        $request->session()->put('pending_registration', $pending);
-        RateLimiter::hit($key, 60);
 
         return back()->with('status', 'Te enviamos un nuevo código de verificación.');
     }
 
-    private function pending(Request $request): ?array
+    /** The email was mistyped: fix it without filling the whole form again. */
+    public function changeEmail(Request $request): RedirectResponse
     {
-        $data = $request->session()->get('pending_registration');
+        if (! $this->registration->data()) {
+            return redirect()->route('register');
+        }
 
-        return is_array($data) ? $data : null;
-    }
+        if (! $this->registration->canChangeEmail()) {
+            return back()->withErrors(['email' => 'Ya cambiaste el correo varias veces. Escríbenos y te ayudamos.']);
+        }
 
-    private function key(string $email): string
-    {
-        return 'registration-email-verification-resend:'.hash('sha256', $email);
+        $request->merge(['email' => Str::lower(trim((string) $request->input('email')))]);
+        $email = $request->validate(['email' => RegisteredUserController::emailRules()])['email'];
+
+        if (! $this->registration->changeEmail($email)) {
+            return back()->withInput()->withErrors(['email' => 'No pudimos enviar el código a ese correo. Revísalo e inténtalo de nuevo.']);
+        }
+
+        return back()->with('status', 'Listo. Enviamos un código nuevo a '.$email.'.');
     }
 
     private function notifyAdmin(Distributor $distributor): void

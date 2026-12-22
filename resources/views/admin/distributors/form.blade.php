@@ -24,6 +24,14 @@
 
     <div class="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
         <div class="space-y-4">
+            @if($isEdit && $distributor->status->value === 'pending_review')
+                @include('admin.distributors.partials.access-request')
+            @endif
+
+            @if($isEdit && $distributor->status->value === 'rejected' && $distributor->rejection_reason)
+                <x-ui.alert variant="warning" :dismissible="false"><strong>Motivo del rechazo:</strong> {{ $distributor->rejection_reason }}</x-ui.alert>
+            @endif
+
             @if($isEdit && $identityRequest)
                 @include('admin.distributors.partials.identity-request')
             @endif
@@ -141,7 +149,7 @@
                 </div>
             </x-ui.card>
 
-            @if($isEdit)
+            @if($isEdit && $distributor->status->value !== 'pending_review')
                 <x-ui.card class="p-5">
                     <h2 class="card-title">Estado operativo</h2>
                     <p class="mt-2 text-sm text-slate-600">Activa o suspende el acceso comercial del distribuidor en el portal.</p>

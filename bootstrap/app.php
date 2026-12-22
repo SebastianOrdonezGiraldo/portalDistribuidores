@@ -92,6 +92,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json($payload, 429, $headers);
             }
 
+            if ($request->is('register/verify-email*')) {
+                return redirect()->route('register.verify-email')->withErrors(['code' => $message]);
+            }
+
             $isAuthFormRequest = $request->is('login')
                 || $request->is('register')
                 || $request->is('forgot-password')
