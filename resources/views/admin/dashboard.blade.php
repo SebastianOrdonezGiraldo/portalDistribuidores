@@ -105,6 +105,18 @@
             </div>
         </header>
 
+        @if($paymentsToReview > 0)
+            <a href="{{ route('admin.orders.index', ['payment_status' => 'confirming']) }}" class="focus-ring mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 hover:bg-amber-100">
+                <span>
+                    <strong class="block text-slate-900">{{ $paymentsToReview === 1 ? '1 comprobante por revisar' : $paymentsToReview.' comprobantes por revisar' }}</strong>
+                    @if($oldestPaymentToReviewAt)
+                        <span class="text-sm text-slate-700">El más antiguo llegó {{ $oldestPaymentToReviewAt->diffForHumans() }}.</span>
+                    @endif
+                </span>
+                <span class="btn btn-primary w-full justify-center sm:w-auto">Revisar pagos</span>
+            </a>
+        @endif
+
         <div class="admin-dashboard-grid">
             <div class="min-w-0 space-y-4">
                 <section class="admin-dashboard-kpis" aria-label="Indicadores principales">

@@ -3,6 +3,7 @@
 namespace App\Modules\Orders\Mail;
 
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Support\PaymentDeadline;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -17,6 +18,7 @@ class PaymentStatusCustomerMail extends Mailable
     public function __construct(
         public readonly Order $order,
         public readonly string $kind,
+        public readonly ?string $actionUrl = null,
     ) {}
 
     public function envelope(): Envelope
@@ -40,7 +42,9 @@ class PaymentStatusCustomerMail extends Mailable
                 'order' => $this->order,
                 'kind' => $this->kind,
                 'catalogUrl' => route('catalog.index'),
-                'orderUrl' => route('orders.show', $this->order),
+                'orderUrl' => $this->actionUrl ?? route('orders.show', $this->order),
+                'reason' => $this->order->paymentRejectionReason(),
+                'deadline' => PaymentDeadline::label($this->order, withDate: true),
             ],
         );
     }

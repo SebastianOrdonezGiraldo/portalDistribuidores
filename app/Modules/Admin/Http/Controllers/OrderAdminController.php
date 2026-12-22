@@ -9,6 +9,7 @@ use App\Modules\Orders\Actions\UpdateOrderAction;
 use App\Modules\Orders\Http\Requests\UpdateOrderRequest;
 use App\Modules\Orders\Jobs\GenerateOrderPdfJob;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderPaymentReview;
 use App\Modules\Orders\Queries\OrderEditCatalogOptionsQuery;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderPdfGenerator;
@@ -24,10 +25,12 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class OrderAdminController extends Controller
 {
@@ -59,7 +62,7 @@ class OrderAdminController extends Controller
             fn (PaymentStatus $status) => $status->value,
             PaymentStatus::adminFilterable(),
         );
-        $sortOptions = ['newest', 'oldest', 'amount_desc', 'amount_asc'];
+        $sortOptions = ['newest', 'oldest', 'amount_desc', 'amount_asc', 'receipt_oldest'];
         $perPageOptions = [20, 50, 100];
 
         $filters = $request->validate([
@@ -73,6 +76,9 @@ class OrderAdminController extends Controller
             'per_page' => ['nullable', 'integer', Rule::in($perPageOptions)],
         ]);
 
+        $reviewingPayments = ($filters['payment_status'] ?? null) === PaymentStatus::Confirming->value;
+        $filters = array_filter($filters, fn ($value) => $value !== null);
+
         $filters = array_merge([
             'q' => null,
             'status' => null,
@@ -80,38 +86,49 @@ class OrderAdminController extends Controller
             'distributor_id' => null,
             'date_from' => null,
             'date_to' => null,
-            'sort' => 'newest',
+            // Receipts are a queue: whoever has waited longest goes first.
+            'sort' => $reviewingPayments ? 'receipt_oldest' : 'newest',
             'per_page' => 20,
         ], $filters);
 
-        $filteredQuery = Order::query()
+        $searchQuery = Order::query()
             ->when(! empty($filters['q']), function ($query) use ($filters) {
                 $term = trim((string) $filters['q']);
 
                 $query->where(function ($subQuery) use ($term) {
                     $subQuery
-                        ->where('oc_number', 'like', "%{$term}%")
-                        ->orWhere('company_name', 'like', "%{$term}%")
-                        ->orWhere('contact_name', 'like', "%{$term}%")
-                        ->orWhere('contact_email', 'like', "%{$term}%");
+                        ->whereLike('oc_number', "%{$term}%")
+                        ->orWhereLike('company_name', "%{$term}%")
+                        ->orWhereLike('company_nit', "%{$term}%")
+                        ->orWhereLike('contact_name', "%{$term}%")
+                        ->orWhereLike('contact_email', "%{$term}%")
+                        ->orWhereLike('phone', "%{$term}%");
                 });
             })
-            ->when(! empty($filters['status']), fn ($query) => $query->where('status', $filters['status']))
-            ->when(! empty($filters['payment_status']), fn ($query) => $query->where('payment_status', $filters['payment_status']))
             ->when(! empty($filters['distributor_id']), fn ($query) => $query->where('distributor_id', $filters['distributor_id']))
             ->when(! empty($filters['date_from']), fn ($query) => $query->whereDate('created_at', '>=', $filters['date_from']))
             ->when(! empty($filters['date_to']), fn ($query) => $query->whereDate('created_at', '<=', $filters['date_to']));
+
+        $filteredQuery = (clone $searchQuery)
+            ->when(! empty($filters['status']), fn ($query) => $query->where('status', $filters['status']))
+            ->when($reviewingPayments, fn ($query) => $query->withPaymentToReview())
+            ->when(
+                ! $reviewingPayments && ! empty($filters['payment_status']),
+                fn ($query) => $query->where('payment_status', $filters['payment_status']),
+            );
 
         $orders = (clone $filteredQuery)
             ->with('distributor', 'user')
             ->when($filters['sort'] === 'newest', fn ($query) => $query->latest())
             ->when($filters['sort'] === 'oldest', fn ($query) => $query->oldest())
             ->when($filters['sort'] === 'amount_desc', fn ($query) => $query->orderByDesc('total_amount')->orderByDesc('created_at'))
+            ->when($filters['sort'] === 'receipt_oldest', fn ($query) => $query->orderBy('payment_receipt_uploaded_at')->orderBy('id'))
             ->when($filters['sort'] === 'amount_asc', fn ($query) => $query->orderBy('total_amount')->orderByDesc('created_at'))
             ->paginate((int) $filters['per_page'])
             ->withQueryString();
 
-        $statusCounts = (clone $filteredQuery)
+        // Tab counters ignore the selected tab, so the others never drop to zero.
+        $statusCounts = (clone $searchQuery)
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -119,16 +136,11 @@ class OrderAdminController extends Controller
         $statusSummary = collect(OrderStatus::cases())
             ->mapWithKeys(fn (OrderStatus $status) => [$status->value => (int) ($statusCounts[$status->value] ?? 0)]);
 
-        $paymentConfirmingCount = Order::query()
-            ->where('payment_status', PaymentStatus::Confirming->value)
-            ->count();
-
         $metrics = [
-            'total_orders' => (clone $filteredQuery)->count(),
+            'total_orders' => $orders->total(),
+            'all_orders' => $statusSummary->sum(),
             'total_amount' => (float) (clone $filteredQuery)->sum('total_amount'),
-            'pending_pdf' => (clone $filteredQuery)->whereNull('pdf_path')->count(),
-            'in_progress' => (int) (($statusSummary[OrderStatus::Sold->value] ?? 0) + ($statusSummary[OrderStatus::Dispatched->value] ?? 0)),
-            'payment_confirming' => $paymentConfirmingCount,
+            'payments_to_review' => (clone $searchQuery)->withPaymentToReview()->count(),
         ];
 
         $activeFiltersCount = collect([
@@ -171,7 +183,7 @@ class OrderAdminController extends Controller
     {
         $this->authorize('view', $order);
 
-        $order->load('items', 'distributor', 'user', 'statusHistory.actor', 'inventoryHolds');
+        $order->load('items', 'distributor', 'user', 'statusHistory.actor', 'paymentReviews.reviewer', 'inventoryHolds');
 
         $items = $order->items;
 
@@ -179,20 +191,14 @@ class OrderAdminController extends Controller
             'items_count' => $items->count(),
             'units_total' => (float) $items->sum('qty'),
             'subtotals_total' => (float) $items->sum('subtotal'),
-            'average_unit_price' => $items->isNotEmpty()
-                ? (float) $items->avg('price_each')
-                : 0.0,
         ];
 
         $hasFinancialGap = abs($totals['subtotals_total'] - (float) $order->total_amount) > 0.01;
-        $nextStatuses = collect($order->status->nextAllowedStatuses())
-            ->filter(function (OrderStatus $status) use ($order): bool {
-                if ($status === OrderStatus::Dispatched && ! $order->canDispatchRegardingPayment()) {
-                    return false;
-                }
-
-                return true;
-            })
+        $needsPaymentFirst = fn (OrderStatus $status): bool => ! $order->isPaymentSettled()
+            && in_array($status, [OrderStatus::Sold, OrderStatus::Dispatched], true);
+        $allowedStatuses = collect($order->status->nextAllowedStatuses());
+        $nextStatuses = $allowedStatuses
+            ->reject($needsPaymentFirst)
             ->map(fn (OrderStatus $status) => [
                 'value' => $status->value,
                 'label' => $status->label(),
@@ -230,13 +236,12 @@ class OrderAdminController extends Controller
             'totals' => $totals,
             'hasFinancialGap' => $hasFinancialGap,
             'nextStatuses' => $nextStatuses,
+            'receiptAvailable' => $this->receiptFileExists($order),
+            'paymentBlocksProgress' => $allowedStatuses->contains($needsPaymentFirst),
             'timeline' => $timeline,
             'recommendedAction' => $recommendedAction,
             'secondaryActions' => $secondaryActions,
             'dangerActions' => $dangerActions,
-            'paymentWaitingHours' => $order->payment_receipt_uploaded_at
-                ? round($order->payment_receipt_uploaded_at->diffInMinutes(now()) / 60, 1)
-                : null,
         ]);
     }
 
@@ -267,14 +272,16 @@ class OrderAdminController extends Controller
         $this->authorize('update', $order);
 
         $payload = $request->validate([
-            'note' => ['nullable', 'string', 'max:500'],
+            'note' => ['required', 'string', 'max:500'],
+        ], [
+            'note.required' => 'Escribe el motivo del rechazo: el cliente lo recibirá por correo.',
         ]);
 
         /** @var User $actor */
         $actor = $request->user();
 
         try {
-            $paymentService->reject($order, $actor, $payload['note'] ?? null);
+            $paymentService->reject($order, $actor, $payload['note']);
         } catch (DomainException $exception) {
             return back()->withErrors($exception->getMessage());
         }
@@ -282,7 +289,7 @@ class OrderAdminController extends Controller
         return back()->with('status', "Comprobante de {$order->oc_number} rechazado. El cliente puede subir uno nuevo.");
     }
 
-    public function downloadPaymentReceipt(Order $order): StreamedResponse|RedirectResponse
+    public function downloadPaymentReceipt(Request $request, Order $order): StreamedResponse|RedirectResponse
     {
         $this->authorize('view', $order);
 
@@ -296,10 +303,34 @@ class OrderAdminController extends Controller
             return back()->withErrors('No se encontró el archivo del comprobante.');
         }
 
+        // Shown next to the amount in the order page. Only types a browser renders safely.
+        $contentType = $order->paymentReceiptPreviewType();
+
+        if ($request->boolean('inline') && $contentType !== null) {
+            return $disk->response($order->payment_receipt_path, null, [
+                'Content-Type' => $contentType,
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, max-age=300',
+            ]);
+        }
+
         return $disk->download(
             $order->payment_receipt_path,
             $order->payment_receipt_filename ?: ('comprobante-'.$order->oc_number)
         );
+    }
+
+    private function receiptFileExists(Order $order): bool
+    {
+        if (! filled($order->payment_receipt_path)) {
+            return false;
+        }
+
+        try {
+            return Storage::disk(PaymentReceiptUploadService::diskName())->exists($order->payment_receipt_path);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function buildOrderTimeline(Order $order): Collection
@@ -307,12 +338,11 @@ class OrderAdminController extends Controller
         $timeline = $order->statusHistory
             ->map(function ($event): array {
                 $status = OrderStatus::tryFrom((string) $event->to_status);
-                $actor = $event->actor?->name ? ' por '.$event->actor->name : ' por sistema';
 
                 return [
-                    'title' => 'Estado: '.($status?->label() ?? strtoupper((string) $event->to_status)),
-                    'description' => $event->note ?: 'Cambio registrado'.$actor.'.',
-                    'status' => $event->to_status,
+                    'title' => $status?->label() ?? strtoupper((string) $event->to_status),
+                    'description' => $event->note,
+                    'actor' => $event->actor->name ?? 'Automático',
                     'at' => $event->created_at,
                 ];
             })
@@ -322,14 +352,21 @@ class OrderAdminController extends Controller
             $timeline = collect([
                 [
                     'title' => 'Pedido creado',
-                    'description' => 'Registro inicial en el portal.',
-                    'status' => $order->status,
+                    'description' => null,
+                    'actor' => 'Automático',
                     'at' => $order->created_at,
                 ],
             ]);
         }
 
-        return $timeline->sortByDesc('at')->values();
+        $payments = $order->paymentReviews->map(fn (OrderPaymentReview $review): array => [
+            'title' => $review->decision === OrderPaymentReview::VALIDATED ? 'Pago validado' : 'Comprobante rechazado',
+            'description' => $review->note ? 'Motivo: '.$review->note : null,
+            'actor' => $review->reviewer->name ?? 'Usuario eliminado',
+            'at' => $review->created_at,
+        ]);
+
+        return $timeline->toBase()->concat($payments)->sortByDesc('at')->values();
     }
 
     private function buildRecommendedAction(OrderStatus $currentStatus, Collection $nextStatuses): ?array
@@ -364,6 +401,8 @@ class OrderAdminController extends Controller
             OrderStatus::Dispatched => 'Marcar como despachado',
             OrderStatus::Delivered => 'Marcar como entregado',
             OrderStatus::PendingApproval => 'Reingresar a revisión',
+            OrderStatus::Cancelled => 'Cancelar pedido',
+            OrderStatus::Rejected => 'Rechazar pedido',
             default => 'Actualizar estado',
         };
     }
@@ -544,6 +583,7 @@ class OrderAdminController extends Controller
         ])->filter()->unique()->values();
 
         $orderNumber = $order->oc_number;
+        $receiptDirectory = 'orders/payment-receipts/'.$order->id;
 
         try {
             DB::transaction(function () use ($order, $inventoryService): void {
@@ -566,6 +606,15 @@ class OrderAdminController extends Controller
                     Storage::disk($diskName)->delete($path);
                 }
             }
+        }
+
+        try {
+            Storage::disk(PaymentReceiptUploadService::diskName())->deleteDirectory($receiptDirectory);
+        } catch (Throwable $exception) {
+            Log::warning('payment.receipt_directory_delete_failed', [
+                'directory' => $receiptDirectory,
+                'message' => $exception->getMessage(),
+            ]);
         }
 
         return redirect()->route('admin.orders.index')->with('status', "Pedido {$orderNumber} eliminado.");

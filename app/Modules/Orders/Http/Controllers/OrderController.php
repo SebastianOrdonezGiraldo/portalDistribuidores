@@ -250,7 +250,7 @@ class OrderController extends Controller
             'payment_status' => $order->payment_status->value,
             'payment_status_label' => $order->payment_status->label(),
             'order_status' => $order->status->value,
-            'allows_upload' => $order->payment_status->allowsReceiptUpload(),
+            'allows_upload' => $order->acceptsPaymentReceipt(),
             'expires_at' => $order->payment_reservation_expires_at?->toIso8601String(),
             'receipt_uploaded_at' => $order->payment_receipt_uploaded_at?->toIso8601String(),
         ]);
@@ -296,7 +296,7 @@ class OrderController extends Controller
             return $this->unauthorizedOrderAccessResponse();
         }
 
-        if (! $order->payment_status->allowsReceiptUpload()) {
+        if (! $order->acceptsPaymentReceipt()) {
             return back()->withErrors('Este pedido ya no acepta comprobantes de pago.');
         }
 

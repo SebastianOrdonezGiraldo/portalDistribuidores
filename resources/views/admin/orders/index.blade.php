@@ -2,101 +2,57 @@
 View contract:
 - Source: App\Modules\Admin\Http\Controllers\OrderAdminController::index.
 - Expects: $orders paginator, $filters, option lists, $distributors, $statusSummary, $metrics, $activeFiltersCount.
-- Owns: admin order listing, metrics, filters, and status shortcuts.
+- Owns: admin order listing, receipt queue shortcut, filters, and status shortcuts.
 - Notes: query validation, status rules, and authorization stay in OrderAdminController/Order policy.
 --}}
 <x-app-layout>
-    <x-slot name="header">
-        <x-ui.page-header title="Listado de Pedidos" subtitle="Búsqueda operativa por cliente, estado y rango de fechas para seguimiento comercial.">
-            <x-slot name="meta">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">Pedidos filtrados: {{ number_format($metrics['total_orders']) }}</span>
-                    <span class="stat-pill">Monto filtrado: ${{ number_format($metrics['total_amount'], 0, ',', '.') }}</span>
-                    <span class="stat-pill">Pendientes PDF: {{ number_format($metrics['pending_pdf']) }}</span>
-                    <span class="stat-pill">Confirmando pago: {{ number_format($metrics['payment_confirming'] ?? 0) }}</span>
-                    <span class="stat-pill">Filtros activos: {{ $activeFiltersCount }}</span>
-                </div>
-            </x-slot>
-            <x-slot name="actions">
-                <a href="{{ route('admin.orders.index') }}" class="btn btn-secondary w-full justify-center sm:w-auto">Limpiar filtros</a>
-            </x-slot>
-        </x-ui.page-header>
-    </x-slot>
-
-    <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <x-ui.kpi-card
-            label="Pedidos Filtrados"
-            :value="number_format($metrics['total_orders'])"
-            hint="Resultado actual del listado"
-        />
-        <x-ui.kpi-card
-            label="Valor Comercial"
-            :value="'$'.number_format($metrics['total_amount'], 0, ',', '.')"
-            hint="Suma del conjunto filtrado"
-        />
-        <x-ui.kpi-card
-            label="PDF Pendiente"
-            :value="number_format($metrics['pending_pdf'])"
-            hint="Órdenes sin documento generado"
-        />
-        <x-ui.kpi-card
-            label="En Proceso"
-            :value="number_format($metrics['in_progress'])"
-            hint="Vendidas y despachadas"
-        />
-    </section>
-
-    {{-- Status shortcut labels are UI copy for filters; canonical statuses live in OrderStatus enum. --}}
     @php
-        $baseStatusQuery = request()->except(['page', 'status']);
-        $statusLabels = [
-            'draft' => 'Pendiente',
-            'pending_approval' => 'En revisión',
-            'submitted' => 'Registrado',
-            'sold' => 'Vendido',
-            'dispatched' => 'Despachado',
-            'delivered' => 'Entregado',
-            'rejected' => 'Rechazado',
-            'cancelled' => 'Cancelado',
-            'sending' => 'En proceso (legado)',
-            'sent' => 'Completado (legado)',
-            'failed' => 'Fallido (legado)',
-        ];
+        $reviewing = $filters['payment_status'] === \App\Modules\Shared\Enums\PaymentStatus::Confirming->value;
+        $tabQuery = request()->except(['page', 'status', 'payment_status', 'sort']);
+        $tabs = collect(\App\Modules\Shared\Enums\OrderStatus::cases())
+            ->filter(fn ($status) => $statusSummary[$status->value] > 0 || $filters['status'] === $status->value);
+        $moreFiltersOpen = filled($filters['date_from']) || filled($filters['date_to']);
     @endphp
 
-    <x-ui.card class="mt-4 p-4">
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.orders.index', $baseStatusQuery) }}"
-               class="btn {{ empty($filters['status']) ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Todos <span class="ml-1 text-xs opacity-80">{{ number_format($metrics['total_orders']) }}</span>
-            </a>
-            @foreach($statusOptions as $status)
-                <a href="{{ route('admin.orders.index', array_merge($baseStatusQuery, ['status' => $status])) }}"
-                   class="btn {{ $filters['status'] === $status ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                    {{ $statusLabels[$status] ?? ucfirst($status) }}
-                    <span class="ml-1 text-xs opacity-80">{{ number_format($statusSummary[$status] ?? 0) }}</span>
-                </a>
-            @endforeach
-            <a href="{{ route('admin.orders.index', array_merge(request()->except(['page']), ['payment_status' => 'confirming'])) }}"
-               class="btn {{ ($filters['payment_status'] ?? null) === 'confirming' ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Confirmando pago
-                <span class="ml-1 text-xs opacity-80">{{ number_format($metrics['payment_confirming'] ?? 0) }}</span>
-            </a>
-        </div>
-    </x-ui.card>
+    <x-slot name="header">
+        <x-ui.page-header title="Pedidos" />
+    </x-slot>
 
-    <x-ui.filter-bar method="GET" action="{{ route('admin.orders.index') }}" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-8">
-        <div class="xl:col-span-2">
+    <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar pedidos">
+        @if($metrics['payments_to_review'] > 0 || $reviewing)
+            <a href="{{ route('admin.orders.index', array_merge($tabQuery, ['payment_status' => 'confirming'])) }}"
+               class="btn {{ $reviewing ? 'btn-primary' : 'btn-secondary !border-amber-300 !bg-amber-50' }} !px-3 !py-1.5 text-xs" @if($reviewing) aria-current="page" @endif>
+                Comprobantes por revisar <span class="ml-1 font-semibold">{{ number_format($metrics['payments_to_review']) }}</span>
+            </a>
+        @endif
+        <a href="{{ route('admin.orders.index', $tabQuery) }}"
+           class="btn {{ empty($filters['status']) && empty($filters['payment_status']) ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
+            Todos <span class="ml-1 opacity-80">{{ number_format($metrics['all_orders']) }}</span>
+        </a>
+        @foreach($tabs as $status)
+            <a href="{{ route('admin.orders.index', array_merge($tabQuery, ['status' => $status->value])) }}"
+               class="btn {{ $filters['status'] === $status->value ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
+                {{ $status->label() }} <span class="ml-1 opacity-80">{{ number_format($statusSummary[$status->value]) }}</span>
+            </a>
+        @endforeach
+    </nav>
+
+    <x-ui.filter-bar method="GET" action="{{ route('admin.orders.index') }}" class="mt-4 !p-4">
+        @if(filled($filters['status']))
+            <input type="hidden" name="status" value="{{ $filters['status'] }}">
+        @endif
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end">
+        <div class="col-span-2 xl:col-span-1">
             <label class="form-label" for="orders-q">Buscar</label>
-            <x-ui.input id="orders-q" name="q" :value="$filters['q']" placeholder="CTC, cliente, contacto o email" />
+            <x-ui.input id="orders-q" name="q" :value="$filters['q']" placeholder="Pedido, cliente, NIT, teléfono o correo" />
         </div>
 
         <div>
-            <label class="form-label" for="orders-status">Estado</label>
-            <x-ui.select id="orders-status" name="status">
+            <label class="form-label" for="orders-payment">Pago</label>
+            <x-ui.select id="orders-payment" name="payment_status">
                 <option value="">Todos</option>
-                @foreach($statusOptions as $status)
-                    <option value="{{ $status }}" @selected($filters['status'] === $status)>{{ $statusLabels[$status] ?? ucfirst($status) }}</option>
+                @foreach($paymentStatusOptions as $option)
+                    <option value="{{ $option }}" @selected($filters['payment_status'] === $option)>{{ \App\Modules\Shared\Enums\PaymentStatus::from($option)->label() }}</option>
                 @endforeach
             </x-ui.select>
         </div>
@@ -111,6 +67,12 @@ View contract:
             </x-ui.select>
         </div>
 
+        <x-ui.button type="submit" variant="primary" class="col-span-2 w-full justify-center xl:col-span-1 xl:w-auto">Buscar</x-ui.button>
+        </div>
+
+        <details class="mt-3" @if($moreFiltersOpen) open @endif>
+            <summary class="focus-ring cursor-pointer rounded text-sm font-medium text-slate-700">Fechas y orden</summary>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div>
             <label class="form-label" for="orders-date-from">Fecha desde</label>
             <x-ui.input id="orders-date-from" name="date_from" type="date" :value="$filters['date_from']" />
@@ -124,6 +86,9 @@ View contract:
         <div>
             <label class="form-label" for="orders-sort">Orden</label>
             <x-ui.select id="orders-sort" name="sort">
+                @if($reviewing)
+                    <option value="receipt_oldest" @selected($filters['sort'] === 'receipt_oldest')>Comprobante más antiguo</option>
+                @endif
                 <option value="newest" @selected($filters['sort'] === 'newest')>Más recientes</option>
                 <option value="oldest" @selected($filters['sort'] === 'oldest')>Más antiguos</option>
                 <option value="amount_desc" @selected($filters['sort'] === 'amount_desc')>Mayor valor</option>
@@ -140,24 +105,29 @@ View contract:
             </x-ui.select>
         </div>
 
-        <div class="xl:col-span-8 flex flex-col gap-3 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                <span>Resultados: <strong class="text-slate-700">{{ number_format($orders->total()) }}</strong></span>
-                <span>Mostrando: <strong class="text-slate-700">{{ $orders->firstItem() ?? 0 }}-{{ $orders->lastItem() ?? 0 }}</strong></span>
-                <span>Seleccionados: <strong data-bulk-count>0</strong></span>
             </div>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                <x-ui.button type="button" variant="secondary" size="sm" class="w-full justify-center sm:w-auto" data-bulk-copy disabled>Copiar CTC</x-ui.button>
-                <x-ui.button type="submit" variant="primary" class="w-full justify-center sm:w-auto">Aplicar filtros</x-ui.button>
-            </div>
-        </div>
+        </details>
     </x-ui.filter-bar>
 
-    <section data-bulk-table class="mt-4">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+        <p>
+            <strong class="text-slate-900">{{ $orders->total() === 1 ? '1 pedido' : number_format($orders->total()).' pedidos' }}</strong>
+            · ${{ number_format($metrics['total_amount'], 0, ',', '.') }}
+            @if($activeFiltersCount > 0)
+                · <a href="{{ route('admin.orders.index') }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">Quitar filtros</a>
+            @endif
+        </p>
+        <div class="hidden items-center gap-2 sm:flex">
+            <span class="text-xs">Seleccionados: <strong data-bulk-count>0</strong></span>
+            <x-ui.button type="button" variant="secondary" size="sm" data-bulk-copy disabled>Copiar números</x-ui.button>
+        </div>
+    </div>
+
+    <section data-bulk-table class="mt-3">
         @if($orders->isEmpty())
-            <x-ui.empty-state title="No se encontraron pedidos" description="Ajusta filtros o limpia la búsqueda para recuperar resultados.">
+            <x-ui.empty-state :title="$reviewing ? 'No hay comprobantes por revisar' : 'No se encontraron pedidos'" :description="$reviewing ? 'Estás al día.' : 'Prueba con otra búsqueda o quita los filtros.'">
                 <x-slot name="action">
-                    <a href="{{ route('admin.orders.index') }}" class="btn btn-primary">Restablecer búsqueda</a>
+                    <a href="{{ route('admin.orders.index') }}" class="btn btn-primary">Ver todos los pedidos</a>
                 </x-slot>
             </x-ui.empty-state>
         @else
@@ -165,50 +135,46 @@ View contract:
                 <thead>
                     <tr>
                         <th class="w-10"><input type="checkbox" class="form-checkbox" data-bulk-master></th>
-                        <th>CTC</th>
+                        <th>Pedido</th>
                         <th>Cliente</th>
-                        <th>Contacto</th>
                         <th>Estado</th>
+                        <th>Pago</th>
                         <th>Total</th>
-                        <th>Creado</th>
-                        <th>Actualizado</th>
-                        <th>Documento</th>
                         <th class="text-right">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($orders as $order)
                         <tr>
-                            <td data-label="Seleccionar"><input type="checkbox" class="form-checkbox" data-bulk-row value="{{ $order->oc_number }}"></td>
-                            <td data-label="CTC" data-full="true">
-                                <p class="font-semibold text-slate-900">{{ $order->oc_number }}</p>
-                                <p class="text-xs text-slate-500">{{ $order->user?->email }}</p>
+                            <td class="max-sm:!hidden"><input type="checkbox" class="form-checkbox" data-bulk-row value="{{ $order->oc_number }}" aria-label="Seleccionar {{ $order->oc_number }}"></td>
+                            <td data-label="Pedido">
+                                <a href="{{ route('admin.orders.show', $order) }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">{{ $order->oc_number }}</a>
+                                <p class="text-xs text-slate-500" title="{{ $order->created_at?->format('d/m/Y H:i') }}">{{ $order->created_at?->format('d/m/Y') }}</p>
                             </td>
-                            <td data-label="Cliente" data-full="true">
+                            <td data-label="Cliente">
                                 <p class="font-medium text-slate-900">{{ $order->company_name }}</p>
-                                <p class="text-xs text-slate-500">{{ $order->distributor?->name ?? 'Sin distribuidor' }}</p>
-                            </td>
-                            <td data-label="Contacto" data-full="true">
-                                <p class="text-sm text-slate-900">{{ $order->contact_name }}</p>
-                                <p class="text-xs text-slate-500">{{ $order->contact_email ?? 'Sin email' }}</p>
+                                <p class="text-xs text-slate-500">{{ $order->contact_name }}</p>
                             </td>
                             <td data-label="Estado"><x-ui.status-badge :status="$order->status" /></td>
-                            <td data-label="Total" class="font-medium text-slate-900">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</td>
-                            <td data-label="Creado">
-                                <p>{{ $order->created_at?->format('d/m/Y H:i') }}</p>
-                                <p class="text-xs text-slate-500">{{ $order->created_at?->diffForHumans() }}</p>
-                            </td>
-                            <td data-label="Actualizado">{{ $order->updated_at?->format('d/m/Y H:i') }}</td>
-                            <td data-label="Documento">
-                                @if($order->pdf_path)
-                                    <x-ui.badge variant="success">Disponible</x-ui.badge>
+                            <td data-label="Pago">
+                                @if($order->requiresManualPayment())
+                                    <span class="badge {{ $order->payment_status->badgeClass() }}">{{ $order->payment_status->label() }}</span>
+                                    @if($order->hasPaymentToReview() && $order->payment_receipt_uploaded_at)
+                                        <p class="mt-1 text-xs text-slate-500">Llegó {{ $order->payment_receipt_uploaded_at->diffForHumans() }}</p>
+                                    @endif
                                 @else
-                                    <x-ui.badge variant="warning">Pendiente</x-ui.badge>
+                                    <span class="text-sm text-slate-500">Cotización</span>
                                 @endif
                             </td>
+                            <td data-label="Total" class="font-semibold tabular-nums text-slate-900">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</td>
                             <td data-label="Acciones" class="text-right">
-                                <x-ui.action-menu>
-                                    <a href="{{ route('admin.orders.show', $order) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Ver detalle</a>
+                                <div class="flex items-center justify-end gap-2">
+                                @if($order->hasPaymentToReview())
+                                    <a href="{{ route('admin.orders.show', $order) }}#pago" class="btn btn-primary btn-sm whitespace-nowrap px-3 text-sm">Revisar pago</a>
+                                @else
+                                    <a href="{{ route('admin.orders.show', $order) }}" class="btn btn-secondary px-3 text-sm">Ver</a>
+                                @endif
+                                <x-ui.action-menu label="Más">
                                     <a href="{{ route('admin.orders.pdf', $order) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Descargar PDF</a>
                                     <form action="{{ route('admin.orders.destroy', $order) }}" method="POST" data-confirm="¿Eliminar {{ $order->oc_number }}? Esta acción no se puede deshacer.">
                                         @csrf
@@ -216,6 +182,7 @@ View contract:
                                         <button type="submit" class="block w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50">Eliminar</button>
                                     </form>
                                 </x-ui.action-menu>
+                                </div>
                             </td>
                         </tr>
                     @endforeach

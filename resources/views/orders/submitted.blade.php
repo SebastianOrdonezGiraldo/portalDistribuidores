@@ -8,7 +8,7 @@ View contract:
 <x-app-layout>
     @php
         $isPayOrder = $order->requiresManualPayment();
-        $needsReceipt = $isPayOrder && $order->payment_status->allowsReceiptUpload();
+        $needsReceipt = $isPayOrder && $order->acceptsPaymentReceipt();
         $money = fn ($value) => '$'.number_format((float) $value, 0, ',', '.');
         $itemsCount = $order->items->count();
         $visibleItems = 6;

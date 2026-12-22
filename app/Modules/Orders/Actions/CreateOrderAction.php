@@ -302,7 +302,7 @@ class CreateOrderAction
             $this->orderStatusTransitionService->recordInitialStatus(
                 $order,
                 $user,
-                'Estado inicial registrado al crear la cotización.'
+                'Estado inicial registrado al crear el pedido.'
             );
 
             if (! $data->requiresApproval) {

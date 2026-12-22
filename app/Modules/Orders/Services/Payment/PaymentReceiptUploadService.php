@@ -42,7 +42,7 @@ class PaymentReceiptUploadService
         UploadedFile $file,
         ?PaymentUploadToken $token = null,
     ): Order {
-        if (! $order->payment_status->allowsReceiptUpload()) {
+        if (! $order->acceptsPaymentReceipt()) {
             throw new DomainException(
                 'Este pedido ya no acepta comprobantes de pago. Estado actual: '.$order->payment_status->label().'.'
             );
@@ -96,7 +96,7 @@ class PaymentReceiptUploadService
                 /** @var Order $locked */
                 $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-                if (! $locked->payment_status->allowsReceiptUpload()) {
+                if (! $locked->acceptsPaymentReceipt()) {
                     throw new DomainException(
                         'Este pedido ya no acepta comprobantes de pago. Estado actual: '.$locked->payment_status->label().'.'
                     );

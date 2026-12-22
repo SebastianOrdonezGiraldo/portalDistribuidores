@@ -56,7 +56,7 @@ class CreateOrderActionTest extends TestCase
                         && str_starts_with($order->oc_number, Order::OC_PREFIX);
                 }),
                 $user,
-                'Estado inicial registrado al crear la cotización.'
+                'Estado inicial registrado al crear el pedido.'
             );
 
         $inventoryService = $this->createMock(OrderInventoryService::class);
@@ -144,7 +144,7 @@ class CreateOrderActionTest extends TestCase
             ->with(
                 $this->callback(fn (Order $order) => $order->status === OrderStatus::PendingApproval),
                 $user,
-                'Estado inicial registrado al crear la cotización.'
+                'Estado inicial registrado al crear el pedido.'
             );
 
         $inventoryService = $this->createMock(OrderInventoryService::class);

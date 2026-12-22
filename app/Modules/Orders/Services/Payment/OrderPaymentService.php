@@ -5,12 +5,16 @@ namespace App\Modules\Orders\Services\Payment;
 use App\Models\User;
 use App\Modules\Orders\Jobs\SendPaymentStatusNotificationJob;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderPaymentReview;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
+use App\Modules\Orders\Support\OrderLinks;
+use App\Modules\Orders\Support\PaymentDeadline;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -37,7 +41,7 @@ class OrderPaymentService
             throw new DomainException('Solo se pueden validar pedidos con comprobante en revisión.');
         }
 
-        $validated = DB::transaction(function () use ($order): Order {
+        $validated = DB::transaction(function () use ($order, $actor): Order {
             /** @var Order $locked */
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -45,9 +49,13 @@ class OrderPaymentService
                 throw new DomainException('Solo se pueden validar pedidos con comprobante en revisión.');
             }
 
+            $this->assertOpen($locked);
+
             $locked->update([
                 'payment_status' => PaymentStatus::Validated,
             ]);
+
+            $this->recordReview($locked, OrderPaymentReview::VALIDATED, $actor);
 
             return $locked->refresh();
         });
@@ -60,19 +68,30 @@ class OrderPaymentService
     /**
      * @throws DomainException
      */
-    public function reject(Order $order, ?User $actor = null, ?string $note = null): Order
+    public function reject(Order $order, ?User $actor, string $note): Order
     {
         if ($order->payment_status !== PaymentStatus::Confirming) {
             throw new DomainException('Solo se pueden rechazar comprobantes en revisión.');
         }
 
-        $rejected = DB::transaction(function () use ($order): Order {
+        $note = trim($note);
+
+        if ($note === '') {
+            throw new DomainException('Escribe el motivo del rechazo: el cliente lo recibirá por correo.');
+        }
+
+        $receiptPath = null;
+
+        $rejected = DB::transaction(function () use ($order, $actor, $note, &$receiptPath): Order {
             /** @var Order $locked */
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->payment_status !== PaymentStatus::Confirming) {
                 throw new DomainException('Solo se pueden rechazar comprobantes en revisión.');
             }
+
+            $this->assertOpen($locked);
+            $receiptPath = $locked->payment_receipt_path;
 
             $locked->update([
                 'payment_status' => PaymentStatus::Rejected,
@@ -83,9 +102,12 @@ class OrderPaymentService
                 'payment_reservation_expires_at' => now()->addMinutes($this->reservationTtlMinutes()),
             ]);
 
+            $this->recordReview($locked, OrderPaymentReview::REJECTED, $actor, $note);
+
             return $locked->refresh();
         });
 
+        $this->deleteReceiptBestEffort($rejected, $receiptPath);
         $this->dispatchNotification($rejected, 'rejected');
 
         return $rejected;
@@ -195,13 +217,67 @@ class OrderPaymentService
      */
     public function uploadUrlFor(Order $order, ?int $ttlMinutes = null): ?string
     {
-        if (! $order->requiresManualPayment() || ! $order->payment_status->allowsReceiptUpload()) {
+        if (! $order->requiresManualPayment() || ! $order->acceptsPaymentReceipt()) {
             return null;
         }
 
         $token = $this->issueUploadTokenBestEffort($order, $ttlMinutes);
 
         return $token === null ? null : $this->tokenService->uploadUrl($order, $token);
+    }
+
+    /**
+     * Link for customer emails. Company users open the order (login required). A
+     * guest has no account to come back with, so they get an upload link that
+     * lasts until the deadline.
+     */
+    public function customerActionUrl(Order $order): string
+    {
+        if ($order->user === null && $order->awaitsPaymentReceipt()) {
+            $minutes = (int) ceil(PaymentDeadline::secondsLeft($order) / 60);
+            $uploadUrl = $this->uploadUrlFor($order, $minutes > 0 ? $minutes : null);
+
+            if ($uploadUrl !== null) {
+                return $uploadUrl;
+            }
+        }
+
+        return OrderLinks::detail($order, $order->user).'#pago';
+    }
+
+    /**
+     * @throws DomainException
+     */
+    private function assertOpen(Order $order): void
+    {
+        if ($order->isClosed()) {
+            throw new DomainException("Este pedido está {$order->status->label()}: su pago ya no se puede revisar.");
+        }
+    }
+
+    private function recordReview(Order $order, string $decision, ?User $actor, ?string $note = null): void
+    {
+        $order->paymentReviews()->create([
+            'reviewed_by_user_id' => $actor?->id,
+            'decision' => $decision,
+            'note' => $note,
+        ]);
+    }
+
+    private function deleteReceiptBestEffort(Order $order, ?string $path): void
+    {
+        if (! filled($path)) {
+            return;
+        }
+
+        try {
+            Storage::disk(PaymentReceiptUploadService::diskName())->delete($path);
+        } catch (Throwable $exception) {
+            Log::warning('payment.rejected_receipt_delete_failed', [
+                'order_id' => $order->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     public function issueUploadTokenBestEffort(Order $order, ?int $ttlMinutes = null): ?string

@@ -6,7 +6,7 @@ Notes: status-poll.js updates the badge/message and hides the upload zone; payme
 --}}
 @php
     $paymentUploadUrl = $paymentUploadUrl ?? null;
-    $allowsUpload = $order->payment_status->allowsReceiptUpload();
+    $allowsUpload = $order->acceptsPaymentReceipt();
     $method = $order->payment_method;
     $account = $method?->account();
     $methodImageUrl = $method?->instructionImageUrl();
@@ -30,12 +30,16 @@ Notes: status-poll.js updates the badge/message and hides the upload zone; payme
         </div>
 
         <p class="mt-2 text-sm text-slate-600" data-payment-status-message>
+            @if($order->isClosed())
+                Este pedido está {{ mb_strtolower($order->status->label()) }}: no hagas transferencias. Si ya pagaste, escríbele a tu asesor.
+            @else
             @switch($order->payment_status)
                 @case(\App\Modules\Shared\Enums\PaymentStatus::PendingUpload)
                     Transfiere el valor exacto y sube el comprobante. Si no llega a tiempo, el pedido se cancela y las unidades se liberan.
                     @break
                 @case(\App\Modules\Shared\Enums\PaymentStatus::Rejected)
-                    Tu comprobante fue rechazado. Sube uno nuevo antes de que venza la reserva.
+                    Tu comprobante fue rechazado.@if($order->paymentRejectionReason()) <strong class="text-slate-900">Motivo: {{ $order->paymentRejectionReason() }}</strong>@endif
+                    Sube uno nuevo antes de que venza la reserva.
                     @break
                 @case(\App\Modules\Shared\Enums\PaymentStatus::Confirming)
                     Comprobante recibido. Estamos confirmando tu pago.
@@ -47,6 +51,7 @@ Notes: status-poll.js updates the badge/message and hides the upload zone; payme
                     El plazo de pago venció y la reserva se liberó. Puedes armar un nuevo pedido desde el catálogo.
                     @break
             @endswitch
+            @endif
         </p>
 
         @if($allowsUpload)

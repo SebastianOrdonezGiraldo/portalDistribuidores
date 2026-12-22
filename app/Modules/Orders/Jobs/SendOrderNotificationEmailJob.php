@@ -9,8 +9,6 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderPdfGenerator;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
-use App\Modules\Orders\Support\OrderLinks;
-use App\Modules\Orders\Support\PaymentDeadline;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -186,7 +184,7 @@ class SendOrderNotificationEmailJob implements ShouldQueue
         }
 
         Mail::to($customerRecipient)->send($order->requiresManualPayment()
-            ? new OrderCreatedCustomerPaymentMail($order, $pdfContents, $this->paymentActionUrl($order))
+            ? new OrderCreatedCustomerPaymentMail($order, $pdfContents, app(OrderPaymentService::class)->customerActionUrl($order))
             : new OrderCreatedCustomerQuotationMail($order, $pdfContents));
 
         Log::info('order.email.customer.sent', [
@@ -194,24 +192,5 @@ class SendOrderNotificationEmailJob implements ShouldQueue
             'oc_number' => $order->oc_number,
             'recipient' => $this->maskEmail($customerRecipient),
         ]);
-    }
-
-    /**
-     * Company users open the order (login required). A guest has no account to
-     * come back with, so they get an upload link that lasts until the deadline.
-     */
-    private function paymentActionUrl(Order $order): string
-    {
-        if ($order->user === null && $order->awaitsPaymentReceipt()) {
-            $payments = app(OrderPaymentService::class);
-            $minutes = (int) ceil(PaymentDeadline::secondsLeft($order) / 60);
-            $uploadUrl = $payments->uploadUrlFor($order, $minutes > 0 ? $minutes : null);
-
-            if ($uploadUrl !== null) {
-                return $uploadUrl;
-            }
-        }
-
-        return OrderLinks::detail($order, $order->user).'#pago';
     }
 }

@@ -51,6 +51,8 @@ class DashboardDataService
     private function getLiveData(): array
     {
         return [
+            'paymentsToReview' => Order::query()->withPaymentToReview()->count(),
+            'oldestPaymentToReviewAt' => Order::query()->withPaymentToReview()->oldest('payment_receipt_uploaded_at')->first()?->payment_receipt_uploaded_at,
             'recentOrders' => $this->getRecentOrders(),
             'recentEvents' => $this->getRecentEvents(),
             'latestOrderAt' => $this->getLatestOrderAt(),
