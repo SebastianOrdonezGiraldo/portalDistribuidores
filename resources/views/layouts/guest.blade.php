@@ -156,7 +156,7 @@ View contract:
                         <span><span class="block text-xs font-semibold text-slate-900">WhatsApp</span><span class="mt-0.5 block text-xs text-slate-500">Atención comercial inmediata</span></span>
                     </a>
                     @endif
-                    <a href="mailto:comercial@importcorporal.com" class="flex gap-3 border-l border-slate-200 p-4 transition hover:bg-brand-primary/5 focus-ring">
+                    <a href="mailto:comercial@importcorporalmedical.com" class="flex gap-3 border-l border-slate-200 p-4 transition hover:bg-brand-primary/5 focus-ring">
                         <x-ui.icon name="mail" class="mt-0.5 h-6 w-6 shrink-0 text-brand-primary" />
                         <span><span class="block text-xs font-semibold text-slate-900">Correo comercial</span><span class="mt-0.5 block text-xs text-slate-500">Resolvemos tus consultas</span></span>
                     </a>

@@ -94,6 +94,20 @@ class ClientAccessTest extends TestCase
         $this->get(route('admin.distributors.edit', $user->distributor))->assertSee('Falta el RUT');
     }
 
+    public function test_the_client_sees_the_email_of_the_assigned_advisor(): void
+    {
+        $user = $this->client(DistributorStatus::Active);
+        $user->distributor->update(['commercial_advisor_id' => CommercialAdvisor::factory()->create(['email' => 'asesor@example.test'])->id]);
+        $general = config('legal.controller.email');
+
+        $this->get(route('catalog.index'))->assertSee('mailto:'.$general, false);
+        $this->actingAs($user->fresh())->get(route('catalog.index'))
+            ->assertSee('mailto:asesor@example.test', false)
+            ->assertDontSee('mailto:'.$general, false);
+
+        (new DistributorRejectedMail($user, $user->distributor->fresh()))->assertSeeInHtml('asesor@example.test');
+    }
+
     private function client(DistributorStatus $status, string $email = 'cliente@example.com'): User
     {
         $company = Distributor::factory()->create(['status' => $status, 'commercial_advisor_id' => null]);

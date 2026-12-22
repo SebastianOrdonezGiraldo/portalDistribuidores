@@ -4,6 +4,7 @@ namespace App\Modules\AuthAccess\Mail;
 
 use App\Models\User;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\Orders\Services\AdvisorProvider;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -35,7 +36,8 @@ class DistributorRejectedMail extends Mailable
             with: [
                 'user' => $this->user,
                 'distributor' => $this->distributor,
-                'contactEmail' => (string) config('legal.controller.email'),
+                'contactEmail' => app(AdvisorProvider::class)->forDistributor($this->distributor)?->email
+                    ?: (string) config('legal.controller.email'),
             ],
         );
     }

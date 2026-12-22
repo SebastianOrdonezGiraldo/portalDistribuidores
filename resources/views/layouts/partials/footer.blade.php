@@ -66,6 +66,7 @@
                 <ul class="mt-3 space-y-2 text-sm text-slate-600">
                     @php
                         $footerWhatsappUrl = ($currentAdvisor ?? null)?->whatsappUrl('Hola, vengo desde la plataforma.') ?? $supportWhatsappUrl;
+                        $footerEmail = ($currentAdvisor ?? null)?->email ?: config('legal.controller.email');
                     @endphp
                     @if($footerWhatsappUrl)
                         <li>
@@ -78,7 +79,7 @@
                         @endif
                     </li>
                     <li>
-                        <a href="mailto:ventas@importcorporalmedical.com" class="transition hover:text-brand-primary">ventas@<wbr>importcorporalmedical.com</a>
+                        <a href="mailto:{{ $footerEmail }}" class="transition hover:text-brand-primary">{{ Str::before($footerEmail, '@') }}@<wbr>{{ Str::after($footerEmail, '@') }}</a>
                     </li>
                     <li>Armenia, Quindio</li>
                 </ul>
