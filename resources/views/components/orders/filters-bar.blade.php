@@ -52,8 +52,8 @@
         @endif
     </div>
 
-    <a href="{{ route('checkout.show') }}" class="btn btn-primary min-h-11 w-full whitespace-nowrap sm:self-end xl:col-span-2 xl:mb-px">
+    <a href="{{ route('catalog.index') }}" class="btn btn-primary min-h-11 w-full whitespace-nowrap sm:self-end xl:col-span-2 xl:mb-px">
         <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-        Nuevo pedido
+        Hacer un pedido
     </a>
 </x-ui.filter-bar>

@@ -373,19 +373,26 @@ class CompanyOrderController extends Controller
                 continue;
             }
 
-            $cartService->add(
-                product: $product,
-                qty: max(1, (int) $item->qty),
-                unitLabel: $item->unit_label ?? 'unidad',
-                variant: $variant,
-            );
+            try {
+                $cartService->add(
+                    product: $product,
+                    qty: max(1, (int) $item->qty),
+                    unitLabel: $item->unit_label ?? 'unidad',
+                    variant: $variant,
+                );
+            } catch (DomainException) {
+                // One line short of stock must not stop the rest of the order.
+                $skipped[] = $item->product_name_snapshot.' (no hay suficientes unidades)';
+
+                continue;
+            }
 
             $added++;
         }
 
         if ($added === 0) {
             return redirect()->route('catalog.index')
-                ->with('warning', 'No se pudo agregar ningún producto al carrito. Puede que todos estén inactivos o requieran selección de variante.');
+                ->with('warning', 'No se pudo agregar ningún producto al carrito: '.implode(', ', $skipped).'.');
         }
 
         $statusMessage = "Se agregaron {$added} producto(s) al carrito desde {$order->oc_number}.";
