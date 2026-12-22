@@ -70,7 +70,7 @@
             <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--brand" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                        <x-ui.icon name="calendar" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Último pedido</p>
@@ -81,7 +81,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--success" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        <x-ui.icon name="money" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Monto acumulado</p>
@@ -92,7 +92,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--info" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+                        <x-ui.icon name="order" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Pedidos</p>
@@ -103,7 +103,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--neutral" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        <x-ui.icon name="user" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Usuario principal</p>
@@ -119,7 +119,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--brand" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                        <x-ui.icon name="phone" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Contacto</p>
@@ -130,7 +130,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--info" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                        <x-ui.icon name="location" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Ubicación</p>
@@ -141,7 +141,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--warning" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        <x-ui.icon name="users" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Tipo de relación</p>
@@ -152,7 +152,7 @@
 
                 <div class="distributor-context-cell">
                     <span class="distributor-context-icon distributor-context-icon--neutral" aria-hidden="true">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+                        <x-ui.icon name="file" class="h-5 w-5" />
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Notas internas</p>
@@ -171,7 +171,7 @@
                         <span class="distributor-check-item__label">Contacto comercial</span>
                         <span class="distributor-check-item__status {{ $hasContact ? 'is-complete' : 'is-pending' }}">
                             @if($hasContact)
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+                                <x-ui.icon name="check" class="h-3.5 w-3.5" />
                                 Completo
                             @else
                                 Pendiente
@@ -182,7 +182,7 @@
                         <span class="distributor-check-item__label">Ubicación completa</span>
                         <span class="distributor-check-item__status {{ $hasLocation ? 'is-complete' : 'is-pending' }}">
                             @if($hasLocation)
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+                                <x-ui.icon name="check" class="h-3.5 w-3.5" />
                                 Completo
                             @else
                                 Incompleta
@@ -193,7 +193,7 @@
                         <span class="distributor-check-item__label">Actividad reciente</span>
                         <span class="distributor-check-item__status {{ $hasRecentActivity ? 'is-complete' : 'is-pending' }}">
                             @if($hasRecentActivity)
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+                                <x-ui.icon name="check" class="h-3.5 w-3.5" />
                                 Activa
                             @else
                                 Sin pedidos

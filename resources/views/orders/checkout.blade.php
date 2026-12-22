@@ -38,7 +38,7 @@ View contract:
     <x-slot name="header">
         <div class="checkout-header">
             <a href="{{ route('cart.index') }}" class="checkout-back focus-ring" aria-label="Volver al carrito">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+                <x-ui.icon name="arrow-left" class="h-5 w-5" />
             </a>
             <h1 class="text-balance text-2xl font-semibold tracking-tight text-slate-900">Confirmar pedido</h1>
         </div>

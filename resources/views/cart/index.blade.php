@@ -45,11 +45,7 @@ View contract:
             description="Explora el catálogo, agrega los productos que necesitas y arma tu pedido comercial en un solo lugar."
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                    <circle cx="9" cy="19" r="1.75" />
-                    <circle cx="17" cy="19" r="1.75" />
-                    <path d="M3 4h2l2.2 10.2a1 1 0 0 0 1 .8H18a1 1 0 0 0 .97-.76L20.6 8H7" />
-                </svg>
+                <x-ui.icon name="cart" class="h-9 w-9" />
             </x-slot>
             <x-slot name="action">
                 <a href="{{ route('catalog.index') }}" class="btn btn-primary">Ir al catálogo</a>
@@ -149,7 +145,7 @@ View contract:
                                 <div class="cart-line-qty">
                                     <div class="cart-stepper">
                                         <button type="button" data-cart-step="-1" class="cart-step" @disabled($available === 0) aria-label="Disminuir cantidad de {{ $product->name }}">
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/></svg>
+                                            <x-ui.icon name="minus" class="h-4 w-4" />
                                         </button>
                                         <input
                                             type="number"
@@ -164,7 +160,7 @@ View contract:
                                             aria-label="Cantidad de {{ $product->name }}"
                                         >
                                         <button type="button" data-cart-step="1" class="cart-step" @disabled($available === 0) aria-label="Aumentar cantidad de {{ $product->name }}">
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                            <x-ui.icon name="plus" class="h-4 w-4" />
                                         </button>
                                     </div>
                                 </div>
@@ -174,7 +170,7 @@ View contract:
                                 </div>
 
                                 <button type="button" data-cart-remove class="cart-line-remove" aria-label="Quitar {{ $product->name }}" title="Quitar">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12"/></svg>
+                                    <x-ui.icon name="trash" class="h-5 w-5" />
                                 </button>
 
                                 <p class="cart-line-note" data-line-note role="status" @if($available === null || $qty <= $available) hidden @endif>
@@ -190,7 +186,7 @@ View contract:
 
                     <div class="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
                         <a href="{{ route('catalog.index') }}" class="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded text-sm font-semibold text-brand-dark hover:underline">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+                            <x-ui.icon name="arrow-left" class="h-5 w-5" />
                             Seguir comprando
                         </a>
                         <button type="submit" form="cart-clear-form" class="focus-ring inline-flex min-h-10 items-center rounded px-1 text-sm font-medium text-slate-500 hover:text-red-700 hover:underline">

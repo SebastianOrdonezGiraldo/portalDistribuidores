@@ -3,7 +3,7 @@
 <section {{ $attributes->merge(['class' => 'rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4']) }}>
     <div class="flex items-start gap-3">
         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
-            <svg aria-hidden="true" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+            <x-ui.icon name="truck" class="h-5 w-5" />
         </span>
 
         <div class="min-w-0 flex-1">

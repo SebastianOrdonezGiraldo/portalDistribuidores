@@ -119,14 +119,10 @@
         width: 1.85rem;
         height: 1.85rem;
         filter: drop-shadow(0 0 0.5px rgb(15 23 42 / 0.55));
-        paint-order: stroke fill;
-        stroke: rgb(15 23 42 / 0.35);
-        stroke-width: 0.8px;
     }
 
     .tier-welcome-banner--gold .tier-welcome-banner__emblem-icon {
         filter: drop-shadow(0 0 0.5px rgb(120 53 15 / 0.45));
-        stroke: rgb(120 53 15 / 0.4);
     }
 
     .tier-welcome-banner__emblem-label {
@@ -149,8 +145,6 @@
         width: 0.95rem;
         height: 0.95rem;
         flex-shrink: 0;
-        paint-order: stroke fill;
-        stroke-width: 1px;
     }
 
     .tier-badge--gold {
@@ -163,13 +157,11 @@
 
     .tier-badge--silver .tier-badge__icon {
         color: #64748b; /* slate-500 */
-        stroke: #334155; /* slate-700 outline for contrast */
         filter: drop-shadow(0 0 0.45px rgb(15 23 42 / 0.35));
     }
 
     .tier-badge--gold .tier-badge__icon {
         color: #d97706; /* amber-600 — gold accent, not neon yellow */
-        stroke: #92400e; /* amber-800 outline */
         filter: drop-shadow(0 0 0.45px rgb(120 53 15 / 0.35));
     }
 

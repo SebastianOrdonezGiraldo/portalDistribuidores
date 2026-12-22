@@ -161,7 +161,7 @@
                 <p class="mt-3 max-w-3xl text-base leading-relaxed text-slate-600">Cambios, devoluciones, derecho de retracto y garantías de Import Corporal Medical S.A.S.</p>
             </div>
             <div class="flex shrink-0 items-center gap-2 rounded-full border border-brand-primary/20 bg-brand-primary/5 px-3 py-2 text-xs font-semibold text-brand-dark">
-                <svg class="h-4 w-4 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16l-7-3-7 3V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6"/></svg>
+                <x-ui.icon name="file" class="h-5 w-5 text-brand-primary" />
                 Última actualización: 15/10/2025
             </div>
         </div>
@@ -183,7 +183,7 @@
                     <details class="group rounded-2xl border border-slate-200 bg-slate-50 lg:hidden">
                         <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-slate-900">
                             <span>En esta política</span>
-                            <svg class="h-4 w-4 text-slate-500 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            <x-ui.icon name="chevron-down" class="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
                         </summary>
                         <nav class="border-t border-slate-200 px-4 py-3" aria-label="Secciones de la política">
                             <ol class="space-y-2 text-sm text-slate-600">

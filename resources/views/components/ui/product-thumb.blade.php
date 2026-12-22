@@ -28,8 +28,8 @@ Component contract:
             data-image-fallback
             class="h-full w-full object-contain"
         >
-        <div class="hidden h-full items-center justify-center text-slate-400" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m8 13 2.5-2.5 2.5 2.5 3-3 2 2"></path><circle cx="9" cy="9" r="1.2"></circle></svg>
+        <div class="hidden h-full items-center [&:not(.hidden)]:flex justify-center text-slate-400" aria-hidden="true">
+            <x-ui.icon name="image" class="h-5 w-5" />
         </div>
     @else
         <div class="flex h-full items-center justify-center text-xs text-slate-400">Sin foto</div>

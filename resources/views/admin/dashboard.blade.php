@@ -90,7 +90,7 @@
     <div class="admin-dashboard-page">
         <nav class="admin-dashboard-breadcrumb" aria-label="Breadcrumb">
             <a href="{{ route('admin.dashboard') }}">Inicio</a>
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            <x-ui.icon name="chevron-right" class="h-3.5 w-3.5 shrink-0 text-slate-300" />
             <span>Dashboard</span>
         </nav>
 
@@ -100,7 +100,7 @@
                 <p>Resumen ejecutivo de la operación y salud de la plataforma.</p>
             </div>
             <div class="admin-dashboard-period" aria-label="Periodo actual">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                <x-ui.icon name="calendar" />
                 <span>{{ now()->startOfMonth()->format('d/m/Y') }} – {{ now()->endOfMonth()->format('d/m/Y') }}</span>
             </div>
         </header>
@@ -157,7 +157,7 @@
                         </div>
                         <div class="admin-orders-actions">
                             <a href="{{ route('admin.orders.index') }}" class="admin-dashboard-secondary-button">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M7 12h10M10 19h4"/></svg>
+                                <x-ui.icon name="filter" />
                                 Filtros avanzados
                             </a>
                             <a href="{{ route('admin.orders.index') }}" class="admin-dashboard-primary-button">Ver todos los pedidos</a>
@@ -169,7 +169,7 @@
                     @if($dashboardOrders->isEmpty())
                         <div class="admin-dashboard-empty">
                             <span aria-hidden="true">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+                                <x-ui.icon name="order" />
                             </span>
                             <h3>Sin pedidos recientes</h3>
                             <p>Las nuevas CTC aparecerán aquí con su estado y trazabilidad.</p>
@@ -205,7 +205,7 @@
                                             <td data-label="Actualizado">{{ $order->updated_at?->format('d/m/Y H:i') }}</td>
                                             <td data-label="Acciones" data-no-label="true" class="text-right">
                                                 <a href="{{ route('admin.orders.show', $order) }}" class="admin-dashboard-row-action" aria-label="Ver pedido {{ $order->oc_number }}" title="Ver pedido">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
+                                                    <x-ui.icon name="more" />
                                                 </a>
                                             </td>
                                         </tr>
@@ -224,7 +224,7 @@
                 <section class="admin-dashboard-panel admin-sync-strip" aria-labelledby="sync-health-title">
                     <div class="admin-sync-identity">
                         <span class="admin-sync-icon" aria-hidden="true">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7h-5V2"/><path d="M20 2 9.5 12.5a5 5 0 0 0 7 7L21 15"/><path d="M4 17h5v5"/><path d="m4 22 10.5-10.5a5 5 0 0 0-7-7L3 9"/></svg>
+                            <x-ui.icon name="link" />
                         </span>
                         <div>
                             <p class="text-xs text-slate-500">Salud de sincronización</p>
@@ -278,28 +278,28 @@
                     <div class="admin-system-list">
                         <div>
                             <span class="admin-system-item-icon">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5"/><path d="M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>
+                                <x-ui.icon name="database" />
                             </span>
                             <p>Base de datos</p>
                             <strong class="text-emerald-600">OK</strong>
                         </div>
                         <div>
                             <span class="admin-system-item-icon">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.4 7.7 7.6 4.4 7.6-4.4"/></svg>
+                                <x-ui.icon name="product" />
                             </span>
                             <p>Catálogo</p>
                             <strong>{{ number_format($totals['products']) }}</strong>
                         </div>
                         <div>
                             <span class="admin-system-item-icon">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><path d="m17 17 2 2 4-4"/></svg>
+                                <x-ui.icon name="check" />
                             </span>
                             <p>Mapeos validados</p>
                             <strong>{{ number_format($contapymeSync['mapping_validated']) }}/{{ number_format($contapymeSync['mapping_total']) }}</strong>
                         </div>
                         <div>
                             <span class="admin-system-item-icon">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7h-5V2"/><path d="M20 2 9.5 12.5a5 5 0 0 0 7 7L21 15"/><path d="M4 17h5v5"/></svg>
+                                <x-ui.icon name="sync" />
                             </span>
                             <p>Sincronización</p>
                             <strong class="{{ $systemHealthy ? 'text-emerald-600' : 'text-amber-600' }}">{{ $syncRunning ? 'En curso' : ($systemHealthy ? 'OK' : 'Revisar') }}</strong>
@@ -309,7 +309,7 @@
                     <div class="admin-system-footer">
                         <span>Verificación al cargar esta vista</span>
                         <a href="{{ route('admin.dashboard') }}" aria-label="Actualizar estado" title="Actualizar estado">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-5V2"/><path d="M20 2a9 9 0 1 0 2 9"/></svg>
+                            <x-ui.icon name="sync" />
                         </a>
                     </div>
                 </section>
@@ -325,9 +325,9 @@
                             <div class="admin-alert-item admin-alert-item--{{ $alert['variant'] }}">
                                 <span class="admin-alert-icon" aria-hidden="true">
                                     @if($alert['variant'] === 'info')
-                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+                                        <x-ui.icon name="info" />
                                     @else
-                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
+                                        <x-ui.icon name="warning" />
                                     @endif
                                 </span>
                                 <div>
@@ -354,21 +354,21 @@
                     </div>
                     <div class="admin-quick-actions-list">
                         <a href="{{ route('admin.products.create') }}">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.4 7.7 7.6 4.4 7.6-4.4"/></svg>
+                            <x-ui.icon name="product" />
                             Nuevo producto
                         </a>
                         <a href="{{ route('admin.distributors.create') }}">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
+                            <x-ui.icon name="company" />
                             Nuevo distribuidor
                         </a>
                         <a href="{{ route('admin.users.create') }}">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M19 5v6M22 8h-6"/></svg>
+                            <x-ui.icon name="user-add" />
                             Nuevo usuario
                         </a>
                         <form method="POST" action="{{ route('admin.contapyme.sync') }}" data-confirm="Se encolará una sincronización completa de stock con ContaPyme. ¿Deseas continuar?">
                             @csrf
                             <button type="submit" @disabled($syncRunning)>
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 7h-5V2"/><path d="M20 2a9 9 0 1 0 2 9"/></svg>
+                                <x-ui.icon name="sync" />
                                 {{ $syncRunning ? 'Sincronización en curso' : 'Sincronizar ContaPyme' }}
                             </button>
                         </form>

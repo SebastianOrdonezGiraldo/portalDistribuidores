@@ -19,8 +19,9 @@
         @apply border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100;
     }
 
-    .stock-alert-button[data-active="true"] svg {
-        fill: currentColor;
+    /* Duotone icon drawn solid. */
+    .stock-alert-button[data-active="true"] svg [opacity] {
+        opacity: 1;
     }
 
     .stock-alert-modal { @apply fixed inset-0 z-[70] items-end justify-center bg-slate-950/55 sm:items-center sm:p-4; }

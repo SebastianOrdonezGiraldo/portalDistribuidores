@@ -47,7 +47,7 @@ View contract:
                     :description="$activeFiltersCount > 0 ? 'Prueba con otra búsqueda, cambia el estado o amplía el rango de fechas.' : 'Cuando generes cotizaciones o pedidos, aquí podrás revisar su estado y trazabilidad completa.'"
                 >
                     <x-slot name="icon">
-                        <svg aria-hidden="true" class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 7V5a4 4 0 1 1 8 0v2"/><path d="M6 9h12l-1 10H7z"/><path d="M9.5 13.5h5"/><path d="M9.5 17h3"/></svg>
+                        <x-ui.icon name="order" class="h-9 w-9" />
                     </x-slot>
                     <x-slot name="action">
                         @if($activeFiltersCount > 0)

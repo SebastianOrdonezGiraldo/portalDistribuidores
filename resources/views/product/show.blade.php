@@ -42,10 +42,7 @@ View contract:
             <div class="catalog-toolbar-controls">
                 <div class="catalog-search-field">
                     <label class="sr-only" for="product-top-search">Buscar productos</label>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="catalog-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="11" cy="11" r="8" />
-                        <path d="m21 21-4.35-4.35" />
-                    </svg>
+                    <x-ui.icon name="search" class="catalog-search-icon" />
                     <input
                         id="product-top-search"
                         type="text"
@@ -105,17 +102,13 @@ View contract:
                             class="h-full w-full object-contain object-center lg:max-h-[24rem]"
                         >
                         <div class="hidden text-center text-sm text-slate-500" data-main-image-placeholder>
-                            <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto mb-2 h-10 w-10 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m8 13 2.5-2.5 2.5 2.5 3-3 2 2"/><circle cx="9" cy="9" r="1.2"/></svg>
+                            <x-ui.icon name="image" class="mx-auto mb-2 h-10 w-10 text-slate-300" />
                             Imagen no disponible
                         </div>
                     @else
                         <div class="flex flex-col items-center justify-center gap-3 text-center">
                             <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-soft">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                                    <rect x="3" y="5" width="18" height="14" rx="2"/>
-                                    <path d="m8 13 2.5-2.5 2.5 2.5 3-3 2 2"/>
-                                    <circle cx="9" cy="9" r="1.2"/>
-                                </svg>
+                                <x-ui.icon name="image" class="h-14 w-14 text-slate-300" />
                             </div>
                             <p class="text-xs font-medium text-slate-400">Sin imagen disponible</p>
                         </div>
@@ -203,10 +196,7 @@ View contract:
                                 class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-400 transition hover:border-slate-300 hover:text-slate-600 focus-ring"
                                 aria-label="Copiar SKU"
                             >
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <rect x="9" y="9" width="13" height="13" rx="2"/>
-                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                                </svg>
+                                <x-ui.icon name="copy" class="h-3.5 w-3.5" />
                             </button>
                         </div>
                     </div>
@@ -219,9 +209,7 @@ View contract:
                     {{-- Promo --}}
                     @if($promoLabel)
                         <div class="mb-4 flex items-center gap-2 rounded-lg border border-brand-primary/20 bg-brand-primary/5 px-3 py-2">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-                            </svg>
+                            <x-ui.icon name="lightning" class="h-5 w-5 shrink-0 text-brand-primary" />
                             <p class="text-sm font-semibold text-brand-dark">{{ $promoLabel }}</p>
                         </div>
                     @endif
@@ -262,9 +250,7 @@ View contract:
                                             @click="$dispatch('open-modal', 'tier-upgrade')"
                                         >
                                             <span class="product-detail-price__nudge-label">
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0 text-amber-700" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                    <path d="M12 2.5 14.6 8l6 .5-4.6 4 1.4 5.8L12 15.8 6.6 18.3 8 12.5 3.4 8.5l6-.5L12 2.5Z"/>
-                                                </svg>
+                                                <x-ui.icon name="star" class="h-4 w-4 shrink-0 text-amber-700" />
                                                 Con Oro
                                             </span>
                                             <span
@@ -469,10 +455,7 @@ View contract:
                                     @disabled(! $canBuy)
                                 >
                                     @if($canBuy)
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 max-sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <circle cx="10" cy="20.5" r="1.25"/><circle cx="17.5" cy="20.5" r="1.25"/>
-                                            <path d="M3 3h2l2.3 10.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 1.9-1.4L21 7H7.2"/>
-                                        </svg>
+                                        <x-ui.icon name="cart" class="h-5 w-5 shrink-0 max-sm:hidden" />
                                         <span>Agregar<span class="max-sm:hidden"> al pedido</span></span>
                                     @else
                                         No disponible
@@ -484,9 +467,7 @@ View contract:
                             {{-- Indicadores de múltiplo y no disponible --}}
                             @if($minMultiple > 1)
                                 <p class="mt-2 flex items-center gap-1 text-xs text-slate-400">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                                    </svg>
+                                    <x-ui.icon name="info" class="h-3.5 w-3.5" />
                                     Se vende en múltiplos de {{ $stepValue }} {{ $unitLabelLower }}.
                                 </p>
                             @endif
@@ -555,9 +536,7 @@ View contract:
             <div class="px-4 py-4 sm:px-6 sm:py-5">
                 @if(blank($product->description))
                     <div class="flex items-start gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-5 py-4">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                        </svg>
+                        <x-ui.icon name="info" class="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
                         <div>
                             <p class="text-sm font-semibold text-slate-700">Sin descripción comercial</p>
                             <p class="mt-0.5 text-sm text-slate-500">
@@ -862,8 +841,8 @@ View contract:
             // ── Copiar SKU al portapapeles ────────────────────────────────
             const copySkuBtn = document.querySelector('[data-copy-sku]');
             if (copySkuBtn) {
-                const iconCopy = `<svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
-                const iconCheck = `<svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+                const iconCopy = `<x-ui.icon name="copy" class="h-3.5 w-3.5" />`;
+                const iconCheck = `<x-ui.icon name="check" class="h-3 w-3 text-emerald-600" />`;
 
                 copySkuBtn.addEventListener('click', async () => {
                     const value = copySkuBtn.dataset.value || '';

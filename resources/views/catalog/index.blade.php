@@ -88,10 +88,7 @@ View contract:
             <div class="catalog-toolbar-controls">
                 <div class="catalog-search-field">
                     <label class="sr-only" for="catalog-top-search">Buscar productos</label>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="catalog-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="11" cy="11" r="8" />
-                        <path d="m21 21-4.35-4.35" />
-                    </svg>
+                    <x-ui.icon name="search" class="catalog-search-icon" />
                     <input
                         id="catalog-top-search"
                         type="text"
@@ -121,10 +118,10 @@ View contract:
 
         @guest
         <div class="catalog-trust-strip" aria-label="Beneficios del portal">
-            <div><span class="catalog-trust-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h12v11H3z"/><path d="M15 10h3l3 3v4h-6z"/><circle cx="7" cy="19" r="1.6"/><circle cx="18" cy="19" r="1.6"/><path d="M3 10h12"/></svg></span><span><strong>Compra mayorista</strong><small>Precios para distribuidores</small></span></div>
-            <div><span class="catalog-trust-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="M8 12h8M12 8l4 4-4 4"/></svg></span><span><strong>Envíos nacionales</strong><small>Entrega a todo el país</small></span></div>
-            <div><span class="catalog-trust-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 15a4 4 0 0 1-4 4h-1l-3 2v-2h-2a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4z"/><path d="M10 11h.01M15 11h.01"/></svg></span><span><strong>Asesoría especializada</strong><small>Te ayudamos a elegir</small></span></div>
-            <div><span class="catalog-trust-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 15h6M9 18h4M9 12h3"/></svg></span><span><strong>Soporte técnico</strong><small>Documentos por producto</small></span></div>
+            <div><span class="catalog-trust-icon" aria-hidden="true"><x-ui.icon name="company" /></span><span><strong>Compra mayorista</strong><small>Precios para distribuidores</small></span></div>
+            <div><span class="catalog-trust-icon" aria-hidden="true"><x-ui.icon name="truck" /></span><span><strong>Envíos nacionales</strong><small>Entrega a todo el país</small></span></div>
+            <div><span class="catalog-trust-icon" aria-hidden="true"><x-ui.icon name="support" /></span><span><strong>Asesoría especializada</strong><small>Te ayudamos a elegir</small></span></div>
+            <div><span class="catalog-trust-icon" aria-hidden="true"><x-ui.icon name="file" /></span><span><strong>Soporte técnico</strong><small>Documentos por producto</small></span></div>
         </div>
         @endguest
 
@@ -203,7 +200,7 @@ View contract:
                         aria-labelledby="catalog-bar-category-label catalog-bar-category-value"
                     >
                         <span id="catalog-bar-category-value" class="truncate">{{ $selectedCategory?->name ?? 'Todas' }}</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        <x-ui.icon name="chevron-down" class="h-4 w-4 shrink-0 text-slate-500" />
                     </button>
 
                     <nav
@@ -266,11 +263,7 @@ View contract:
                     description="Prueba con otro término, cambia la categoría o ajusta los filtros para ampliar los resultados del catálogo."
                 >
                     <x-slot name="icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                            <circle cx="11" cy="11" r="6.5" />
-                            <path d="m20 20-3.5-3.5" />
-                            <path d="M9 11h4" />
-                        </svg>
+                        <x-ui.icon name="search" class="h-9 w-9" />
                     </x-slot>
                     <x-slot name="action">
                         <a href="{{ route('catalog.index') }}" class="btn btn-primary">Ver todo el catálogo</a>

@@ -22,7 +22,7 @@
         >
             <x-slot name="actions">
                 <a href="{{ route('admin.distributors.create') }}" class="btn btn-primary w-full justify-center gap-2 sm:w-auto">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    <x-ui.icon name="plus" class="h-4 w-4" />
                     Nueva empresa distribuidora
                 </a>
             </x-slot>
@@ -38,7 +38,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg>
+                <x-ui.icon name="company" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
@@ -50,7 +50,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <x-ui.icon name="star" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
@@ -62,7 +62,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12l4 7-10 13L2 10z"/><path d="M11 3 8 10l4 13 4-13-3-7"/><path d="M2 10h20"/></svg>
+                <x-ui.icon name="gold" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
@@ -74,7 +74,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                <x-ui.icon name="cart" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
     </section>

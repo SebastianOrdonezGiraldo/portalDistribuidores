@@ -40,12 +40,12 @@
 
                 <x-orders.stepper :status="$order->status" />
 
-                <svg aria-hidden="true" class="hidden h-5 w-5 text-slate-400 transition group-open:rotate-180 lg:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <x-ui.icon name="chevron-down" class="hidden h-5 w-5 text-slate-400 transition group-open:rotate-180 lg:block" />
             </div>
 
             <div class="mt-4 flex items-center justify-center gap-2 border-t border-slate-100 pt-3 text-xs font-semibold text-brand-dark lg:hidden">
                 <span>Ver trazabilidad y acciones</span>
-                <svg aria-hidden="true" class="h-4 w-4 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <x-ui.icon name="chevron-down" class="h-4 w-4 transition group-open:rotate-180" />
             </div>
         </summary>
 

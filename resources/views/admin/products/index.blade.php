@@ -668,10 +668,7 @@ View contract:
                                         title="Editar producto"
                                         aria-label="Editar {{ $product->name }}"
                                     >
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <path d="M12 20h9"></path>
-                                            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
-                                        </svg>
+                                        <x-ui.icon name="edit" class="h-5 w-5" />
                                     </a>
 
                                     <form
@@ -689,10 +686,7 @@ View contract:
                                             title="Duplicar producto"
                                             aria-label="Duplicar {{ $product->name }}"
                                         >
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <rect x="9" y="9" width="13" height="13" rx="2"></rect>
-                                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                                            </svg>
+                                            <x-ui.icon name="copy" class="h-5 w-5" />
                                         </button>
                                     </form>
 
@@ -705,10 +699,7 @@ View contract:
                                             title="Ver como distribuidor"
                                             aria-label="Ver {{ $product->name }}"
                                         >
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
-                                                <circle cx="12" cy="12" r="3"></circle>
-                                            </svg>
+                                            <x-ui.icon name="eye" class="h-5 w-5" />
                                         </a>
                                     @else
                                         <span
@@ -716,10 +707,7 @@ View contract:
                                             title="Activa el producto para previsualizarlo"
                                             aria-hidden="true"
                                         >
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
-                                                <circle cx="12" cy="12" r="3"></circle>
-                                            </svg>
+                                            <x-ui.icon name="eye" class="h-5 w-5" />
                                         </span>
                                     @endif
 
@@ -753,13 +741,7 @@ View contract:
                                             title="Eliminar producto"
                                             aria-label="Eliminar {{ $product->name }}"
                                         >
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                <path d="M3 6h18"></path>
-                                                <path d="M8 6V4h8v2"></path>
-                                                <path d="M19 6l-1 14H6L5 6"></path>
-                                                <path d="M10 11v6"></path>
-                                                <path d="M14 11v6"></path>
-                                            </svg>
+                                            <x-ui.icon name="trash" class="h-5 w-5" />
                                         </button>
                                     </form>
                                 </div>

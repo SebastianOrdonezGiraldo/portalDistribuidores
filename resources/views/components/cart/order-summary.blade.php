@@ -35,7 +35,7 @@ Component contract:
 
 <div class="cart-review-total {{ $goldPricingApplied ? 'cart-review-total--gold' : 'cart-review-total--silver' }} mt-3">
     @if($goldPricingApplied)
-        <svg class="cart-review-crown" xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m5 16 -1.6 -8 4.6 3.5L12 5l3.9 6.5L20.6 8 19 16z"/></svg>
+        <x-ui.icon name="crown" class="cart-review-crown h-18 w-18" />
     @endif
     <p class="relative text-xs font-semibold text-slate-500">Total del pedido</p>
     <p class="relative mt-1 break-words text-3xl font-bold tracking-tight text-slate-950" data-sum-total>{{ $money($grossTotal) }} <span class="text-base font-semibold text-slate-400">COP</span></p>

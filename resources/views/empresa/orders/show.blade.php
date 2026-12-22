@@ -292,7 +292,7 @@ View contract:
     @if($order->status->isPendingReview())
         <div class="mt-4 rounded-xl border border-violet-200 bg-violet-50 p-4">
             <div class="flex items-start gap-3">
-                <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-5 w-5 flex-shrink-0 text-violet-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <x-ui.icon name="clock" class="mt-0.5 h-5 w-5 flex-shrink-0 text-violet-600" />
                 <div>
                     <p class="font-semibold text-violet-800">En revisión interna</p>
                     <p class="mt-0.5 text-sm text-violet-700">Esta solicitud está siendo revisada por el equipo comercial. Recibirás una notificación cuando cambie de estado.</p>
@@ -305,7 +305,7 @@ View contract:
     @if($order->status->isRejected())
         <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
             <div class="flex items-start gap-3">
-                <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                <x-ui.icon name="blocked" class="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600" />
                 <div>
                     <p class="font-semibold text-red-800">Solicitud rechazada</p>
                     @if($order->approval_note)

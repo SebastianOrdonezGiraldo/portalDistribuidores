@@ -31,14 +31,7 @@
                     @if(isset($icon))
                         {{ $icon }}
                     @else
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                            <path d="M12 3v18" />
-                            <path d="M3 12h18" />
-                            <path d="m19 5-2 2" />
-                            <path d="m7 17-2 2" />
-                            <path d="m19 19-2-2" />
-                            <path d="m7 7-2-2" />
-                        </svg>
+                        <x-ui.icon name="sparkle" class="h-9 w-9" />
                     @endif
                 </div>
             </div>
