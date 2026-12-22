@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Company\Mail\CompanyIdentityRequestMail;
 use App\Modules\Company\Models\CompanyIdentityRequest;
+use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,6 +18,8 @@ use Throwable;
  */
 final class CompanyIdentityService
 {
+    public function __construct(private readonly AdvisorProvider $advisors) {}
+
     /**
      * @throws DomainException when nothing changes or another request is waiting
      */
@@ -44,7 +47,8 @@ final class CompanyIdentityService
             ]);
         });
 
-        $this->mail((string) config('mail.registration_notification_to'), $request);
+        $advisor = $this->advisors->forDistributor($distributor);
+        $this->mail($advisor?->email ?: (string) config('mail.registration_notification_to'), $request);
 
         return $request;
     }

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\AuthAccess\Mail\DistributorRegistrationNotificationMail;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\AuthAccess\Services\PendingRegistration;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\UserRole;
 use Illuminate\Http\RedirectResponse;
@@ -87,7 +88,7 @@ class EmailVerificationCodeController extends Controller
 
             return $distributor;
         });
-        $this->notifyAdmin($distributor);
+        $this->notifyAdvisors($distributor);
         $this->registration->forget();
 
         return redirect()->route('register.pending')->with('registered_email', $pending['email']);
@@ -133,22 +134,25 @@ class EmailVerificationCodeController extends Controller
         return back()->with('status', 'Listo. Enviamos un código nuevo a '.$email.'.');
     }
 
-    private function notifyAdmin(Distributor $distributor): void
+    /** Nobody owns a new company yet, so every active advisor hears about it. */
+    private function notifyAdvisors(Distributor $distributor): void
     {
-        $to = trim((string) config('mail.registration_notification_to'));
+        $recipients = CommercialAdvisor::query()->where('is_active', true)->pluck('email')
+            ->push(config('mail.registration_notification_to'))
+            ->map(fn (mixed $email): string => Str::lower(trim((string) $email)))
+            ->filter(fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)
+            ->unique();
 
-        if ($to === '' || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
-            return;
-        }
-
-        try {
-            Mail::to($to)->send(new DistributorRegistrationNotificationMail($distributor));
-        } catch (\Throwable $exception) {
-            Log::error('distributor.registration_notification_email.failed', [
-                'distributor_id' => $distributor->id,
-                'mailer' => config('mail.default'),
-                'error' => $exception->getMessage(),
-            ]);
+        foreach ($recipients as $to) {
+            try {
+                Mail::to($to)->send(new DistributorRegistrationNotificationMail($distributor));
+            } catch (\Throwable $exception) {
+                Log::error('distributor.registration_notification_email.failed', [
+                    'distributor_id' => $distributor->id,
+                    'mailer' => config('mail.default'),
+                    'error' => $exception->getMessage(),
+                ]);
+            }
         }
     }
 }

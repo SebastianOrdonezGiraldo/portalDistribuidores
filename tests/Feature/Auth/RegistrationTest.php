@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\AuthAccess\Mail\DistributorRegistrationNotificationMail;
 use App\Modules\AuthAccess\Mail\EmailVerificationCodeMail;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\UserRole;
 use App\Modules\Shared\Support\Nit;
@@ -262,6 +263,25 @@ class RegistrationTest extends TestCase
 
         $this->post(route('register.verify-email.change-email'), ['email' => 'cambio4@example.com'])->assertSessionHasErrors('email');
         Mail::assertSentCount(4);
+    }
+
+    public function test_every_active_advisor_hears_once_about_a_new_company(): void
+    {
+        Mail::fake();
+        CommercialAdvisor::query()->delete();
+        CommercialAdvisor::factory()->create(['email' => 'uno@example.com']);
+        CommercialAdvisor::factory()->create(['email' => 'dos@example.com']);
+        CommercialAdvisor::factory()->create(['email' => 'inactivo@example.com', 'is_active' => false]);
+        config(['mail.registration_notification_to' => 'Dos@example.com']);
+
+        $this->post('/register', $this->form());
+        $this->confirm();
+
+        Mail::assertSent(DistributorRegistrationNotificationMail::class, 2);
+
+        foreach (['uno@example.com', 'dos@example.com'] as $email) {
+            Mail::assertSent(DistributorRegistrationNotificationMail::class, fn ($mail) => $mail->hasTo($email));
+        }
     }
 
     public function test_a_code_stops_working_after_five_wrong_attempts(): void

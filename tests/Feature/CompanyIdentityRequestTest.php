@@ -28,7 +28,7 @@ class CompanyIdentityRequestTest extends TestCase
         parent::setUp();
         Mail::fake();
         config(['mail.registration_notification_to' => 'admin@example.test']);
-        $this->company = Distributor::factory()->create(['name' => 'Fisio SAS', 'nit' => '900111222', 'commercial_advisor_id' => CommercialAdvisor::factory()]);
+        $this->company = Distributor::factory()->create(['name' => 'Fisio SAS', 'nit' => '900111222', 'commercial_advisor_id' => CommercialAdvisor::factory()->state(['email' => 'asesor@example.test'])]);
         $this->client = User::factory()->create(['distributor_id' => $this->company->id, 'email' => 'cliente@example.test']);
         $this->admin = User::factory()->admin()->create();
     }
@@ -38,12 +38,21 @@ class CompanyIdentityRequestTest extends TestCase
         $this->send()->assertSessionHasNoErrors();
 
         $this->assertSame(['Fisio SAS', '900111222'], [$this->company->fresh()->name, $this->company->fresh()->nit]);
-        Mail::assertQueued(CompanyIdentityRequestMail::class, fn ($mail) => $mail->hasTo('admin@example.test'));
+        Mail::assertQueued(CompanyIdentityRequestMail::class, 1);
+        Mail::assertQueued(CompanyIdentityRequestMail::class, fn ($mail) => $mail->hasTo('asesor@example.test'));
         $this->get(route('empresa.profile.edit'))->assertSee('Tu solicitud está en revisión')->assertDontSee('Enviar solicitud');
 
         $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertSee('1 empresa pide cambiar');
         $this->get(route('admin.distributors.index'))->assertSee('Piden cambiar su Razón Social o NIT');
         $this->get(route('admin.distributors.edit', $this->company))->assertSee('Fisio Nueva SAS')->assertSee('Aprobar cambio');
+    }
+
+    public function test_without_an_active_advisor_the_general_address_hears_about_it(): void
+    {
+        $this->company->commercialAdvisor->update(['is_active' => false]);
+        $this->send();
+
+        Mail::assertQueued(CompanyIdentityRequestMail::class, fn ($mail) => $mail->hasTo('admin@example.test'));
     }
 
     public function test_only_one_request_at_a_time_and_it_must_change_something(): void
