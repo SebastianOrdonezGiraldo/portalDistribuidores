@@ -3,11 +3,11 @@
 namespace App\Modules\Orders\Services\Payment;
 
 use App\Modules\Catalog\Security\SafeUploadValidator;
-use App\Modules\Orders\Jobs\SendGoldPaymentReceiptAdminNotificationJob;
+use App\Modules\Orders\Jobs\SendAdvisorPaymentNoticeJob;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\PaymentUploadToken;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
-use App\Modules\Shared\Enums\DistributorTier;
+use App\Modules\Shared\Enums\AdvisorPaymentNotice;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Http\UploadedFile;
@@ -110,6 +110,7 @@ class PaymentReceiptUploadService
 
                 $locked->update([
                     'payment_status' => PaymentStatus::Confirming,
+                    'payment_review_reminded_at' => null,
                     'payment_receipt_path' => $storedPath,
                     'payment_receipt_filename' => $safeName,
                     'payment_receipt_uploaded_at' => now(),
@@ -134,30 +135,18 @@ class PaymentReceiptUploadService
                 : new DomainException('No fue posible registrar el comprobante. Intenta de nuevo.');
         }
 
-        $this->notifyTierAdminBestEffort($updated);
+        $this->notifyAdvisorBestEffort($updated);
 
         return $updated;
     }
 
-    private function notifyTierAdminBestEffort(Order $order): void
+    private function notifyAdvisorBestEffort(Order $order): void
     {
-        $order->loadMissing('distributor');
-
-        $tier = $order->distributor_tier_snapshot instanceof DistributorTier
-            ? $order->distributor_tier_snapshot
-            : $order->distributor?->tier;
-
-        if (! in_array($tier, [DistributorTier::Gold, DistributorTier::Silver], true)) {
-            return;
-        }
-
         try {
-            // dispatchSync: same reliability as registration notifyAdmin (no queue worker required).
-            SendGoldPaymentReceiptAdminNotificationJob::dispatchSync($order->id);
+            SendAdvisorPaymentNoticeJob::dispatch($order->id, AdvisorPaymentNotice::ReceiptReceived);
         } catch (Throwable $exception) {
-            Log::warning('payment.receipt_admin_email.dispatch_failed', [
+            Log::error('payment.advisor_notice.dispatch_failed', [
                 'order_id' => $order->id,
-                'tier' => $tier->value,
                 'message' => $exception->getMessage(),
             ]);
         }

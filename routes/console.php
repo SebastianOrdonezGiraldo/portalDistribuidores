@@ -39,6 +39,12 @@ Schedule::command('payments:expire-pending')
     ->onOneServer()
     ->withoutOverlapping(10);
 
+Schedule::command('payments:remind-review')
+    ->everyTenMinutes()
+    ->name('payments-remind-review')
+    ->onOneServer()
+    ->withoutOverlapping(10);
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

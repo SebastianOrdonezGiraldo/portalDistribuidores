@@ -3,12 +3,15 @@
 namespace App\Modules\Orders\Services\Payment;
 
 use App\Models\User;
+use App\Modules\Orders\Jobs\SendAdvisorPaymentNoticeJob;
 use App\Modules\Orders\Jobs\SendPaymentStatusNotificationJob;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPaymentReview;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
+use App\Modules\Orders\Support\BusinessHours;
 use App\Modules\Orders\Support\OrderLinks;
 use App\Modules\Orders\Support\PaymentDeadline;
+use App\Modules\Shared\Enums\AdvisorPaymentNotice;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -169,6 +172,10 @@ class OrderPaymentService
 
         if ($didExpire) {
             $this->dispatchNotification($order->refresh(), 'expired');
+
+            if ($order->status === OrderStatus::Cancelled) {
+                $this->notifyAdvisor($order, AdvisorPaymentNotice::OrderExpired);
+            }
         }
 
         return $didExpire;
@@ -291,6 +298,56 @@ class OrderPaymentService
             ]);
 
             return null;
+        }
+    }
+
+    /**
+     * One reminder per receipt after the configured office time without review.
+     * Old backlog is left out so the first run does not flood the advisors.
+     */
+    public function remindPendingReviews(): int
+    {
+        if (! BusinessHours::isOpen(now())) {
+            return 0;
+        }
+
+        $sent = 0;
+        $orders = Order::query()
+            ->withPaymentToReview()
+            ->whereNull('payment_review_reminded_at')
+            ->where('payment_receipt_uploaded_at', '>=', now()->subDays(7))
+            ->get();
+
+        foreach ($orders as $order) {
+            $waited = BusinessHours::minutesBetween($order->payment_receipt_uploaded_at, now());
+
+            if ($waited < (int) config('commerce.payment.review_reminder_minutes', 120)) {
+                continue;
+            }
+
+            if ($this->notifyAdvisor($order, AdvisorPaymentNotice::ReviewReminder)) {
+                $order->update(['payment_review_reminded_at' => now()]);
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    private function notifyAdvisor(Order $order, AdvisorPaymentNotice $notice): bool
+    {
+        try {
+            SendAdvisorPaymentNoticeJob::dispatch($order->id, $notice);
+
+            return true;
+        } catch (Throwable $exception) {
+            Log::error('payment.advisor_notice.dispatch_failed', [
+                'order_id' => $order->id,
+                'notice' => $notice->value,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return false;
         }
     }
 

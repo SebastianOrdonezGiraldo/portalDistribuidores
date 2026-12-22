@@ -23,7 +23,8 @@ class OrderCreatedNotificationMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Nueva CTC '.$this->order->oc_number,
+            subject: ($this->order->requiresManualPayment() ? 'Pedido nuevo, espera pago: ' : 'Cotización nueva: ')
+                .$this->order->oc_number.', '.$this->order->company_name,
         );
     }
 
@@ -34,6 +35,11 @@ class OrderCreatedNotificationMail extends Mailable
             text: 'emails.orders.created-text',
             with: [
                 'order' => $this->order,
+                'heading' => $this->order->requiresManualPayment() ? 'Pedido nuevo, espera pago' : 'Cotización nueva',
+                'intro' => $this->order->requiresManualPayment()
+                    ? "Tu cliente {$this->order->company_name} va a pagar por {$this->order->payment_method?->label()}. Te avisaremos cuando envíe el comprobante."
+                    : "Tu cliente {$this->order->company_name} pidió una cotización. No ha elegido pagar todavía.",
+                'orderUrl' => route('admin.orders.show', $this->order),
             ],
         );
     }
