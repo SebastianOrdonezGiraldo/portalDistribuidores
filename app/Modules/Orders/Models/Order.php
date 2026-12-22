@@ -147,6 +147,17 @@ class Order extends Model
             && $this->payment_method !== null;
     }
 
+    /**
+     * The customer still has to send the receipt and the reservation is alive.
+     */
+    public function awaitsPaymentReceipt(): bool
+    {
+        return $this->requiresManualPayment()
+            && $this->payment_status->allowsReceiptUpload()
+            && ($this->payment_reservation_expires_at === null
+                || $this->payment_reservation_expires_at->isFuture());
+    }
+
     public function canDispatchRegardingPayment(): bool
     {
         return ! $this->payment_status->blocksDispatchUnlessOk();

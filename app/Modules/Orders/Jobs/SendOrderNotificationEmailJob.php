@@ -2,11 +2,15 @@
 
 namespace App\Modules\Orders\Jobs;
 
+use App\Modules\Orders\Mail\OrderCreatedCustomerPaymentMail;
 use App\Modules\Orders\Mail\OrderCreatedCustomerQuotationMail;
 use App\Modules\Orders\Mail\OrderCreatedNotificationMail;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderPdfGenerator;
+use App\Modules\Orders\Services\Payment\OrderPaymentService;
+use App\Modules\Orders\Support\OrderLinks;
+use App\Modules\Orders\Support\PaymentDeadline;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -165,7 +169,7 @@ class SendOrderNotificationEmailJob implements ShouldQueue
     }
 
     /**
-     * Send the customer-facing quotation email to the order contact address.
+     * Send the customer-facing email (quotation or payment steps) to the order contact address.
      */
     private function sendCustomerQuotation(Order $order, string $pdfContents): void
     {
@@ -181,12 +185,33 @@ class SendOrderNotificationEmailJob implements ShouldQueue
             return;
         }
 
-        Mail::to($customerRecipient)->send(new OrderCreatedCustomerQuotationMail($order, $pdfContents));
+        Mail::to($customerRecipient)->send($order->requiresManualPayment()
+            ? new OrderCreatedCustomerPaymentMail($order, $pdfContents, $this->paymentActionUrl($order))
+            : new OrderCreatedCustomerQuotationMail($order, $pdfContents));
 
         Log::info('order.email.customer.sent', [
             'order_id' => $order->id,
             'oc_number' => $order->oc_number,
             'recipient' => $this->maskEmail($customerRecipient),
         ]);
+    }
+
+    /**
+     * Company users open the order (login required). A guest has no account to
+     * come back with, so they get an upload link that lasts until the deadline.
+     */
+    private function paymentActionUrl(Order $order): string
+    {
+        if ($order->user === null && $order->awaitsPaymentReceipt()) {
+            $payments = app(OrderPaymentService::class);
+            $minutes = (int) ceil(PaymentDeadline::secondsLeft($order) / 60);
+            $uploadUrl = $payments->uploadUrlFor($order, $minutes > 0 ? $minutes : null);
+
+            if ($uploadUrl !== null) {
+                return $uploadUrl;
+            }
+        }
+
+        return OrderLinks::detail($order, $order->user).'#pago';
     }
 }

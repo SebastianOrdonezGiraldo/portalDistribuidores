@@ -119,6 +119,9 @@ class ManualPaymentFlowTest extends TestCase
         $this->assertSame(PaymentStatus::PendingUpload, $order->payment_status);
         $this->assertSame(PaymentMethod::Bancolombia, $order->payment_method);
         $this->assertNotNull($order->payment_reservation_expires_at);
+
+        // The upload link is issued when the confirmation page shows it.
+        $this->actingAs($user)->get(route('orders.submitted', $order))->assertOk();
         $this->assertTrue(PaymentUploadToken::query()->where('order_id', $order->id)->exists());
     }
 

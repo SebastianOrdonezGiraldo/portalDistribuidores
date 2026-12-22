@@ -94,7 +94,12 @@ View contract:
                                 @foreach($recentOrders as $order)
                                     <tr>
                                         <td data-label="CTC" class="font-semibold text-slate-900">{{ $order->oc_number }}</td>
-                                        <td data-label="Estado"><x-ui.status-badge :status="$order->status" /></td>
+                                        <td data-label="Estado">
+                                            <x-ui.status-badge :status="$order->status" />
+                                            @if($order->awaitsPaymentReceipt())
+                                                <a href="{{ route('empresa.orders.show', $order) }}#pago" class="focus-ring mt-1 block rounded text-xs font-semibold text-brand-dark underline">Falta tu comprobante</a>
+                                            @endif
+                                        </td>
                                         <td data-label="Total" class="font-medium">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</td>
                                         <td data-label="Fecha">
                                             <p class="text-sm">{{ $order->created_at?->format('d/m/Y') }}</p>

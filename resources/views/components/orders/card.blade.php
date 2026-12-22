@@ -1,6 +1,12 @@
 @props(['order'])
 
 <article {{ $attributes->merge(['class' => 'card overflow-hidden transition hover:border-slate-300']) }}>
+    @if($order->awaitsPaymentReceipt())
+        <div class="order-payment-due">
+            <p><strong>Falta tu comprobante de pago.</strong>@if($order->payment_reservation_expires_at) Tienes hasta {{ \App\Modules\Orders\Support\PaymentDeadline::label($order) }}@endif</p>
+            <a href="{{ route('empresa.orders.show', $order) }}#pago" class="btn btn-primary w-full justify-center sm:w-auto">Pagar y subir comprobante</a>
+        </div>
+    @endif
     <details class="group">
         <summary class="focus-ring cursor-pointer list-none rounded-2xl p-4 sm:p-5 [&::-webkit-details-marker]:hidden">
             <div class="grid items-start gap-4 lg:grid-cols-[minmax(11rem,.75fr)_minmax(14rem,1.15fr)_8rem_9rem_minmax(18rem,1.35fr)_2rem] lg:items-center">
@@ -52,6 +58,9 @@
                 <dl class="mt-4 space-y-3 text-sm">
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Generado por</dt><dd class="text-right font-medium text-slate-800">{{ $order->user?->name ?? '—' }}</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Última actualización</dt><dd class="text-right font-medium text-slate-800">{{ $order->updated_at?->diffForHumans() }}</dd></div>
+                    @if($order->requiresManualPayment())
+                        <div class="flex justify-between gap-4"><dt class="text-slate-500">Pago</dt><dd><x-ui.status-badge :status="$order->payment_status" /></dd></div>
+                    @endif
                     @if($order->status->isRejected() && $order->approval_note)
                         <div class="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
                             <dt class="text-xs font-semibold">Motivo</dt>

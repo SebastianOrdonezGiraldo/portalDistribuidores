@@ -549,7 +549,7 @@ View contract:
     <x-tier.upgrade-modal :tier="$distributorTier" :current-advisor="$currentAdvisor ?? null" />
 @endif
 
-@if(!$isAdmin && !request()->routeIs('catalog.*', 'products.show', 'cart.index', 'checkout.show') && view()->exists('layouts.partials.whatsapp-float'))
+@if(!$isAdmin && !request()->routeIs('catalog.*', 'products.show', 'cart.index', 'checkout.show', 'orders.submitted') && view()->exists('layouts.partials.whatsapp-float'))
     @include('layouts.partials.whatsapp-float')
 @endif
 

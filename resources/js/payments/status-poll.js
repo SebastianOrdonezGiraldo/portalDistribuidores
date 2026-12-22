@@ -251,7 +251,7 @@ export function initPaymentStatusPolling() {
             if (shouldStopForTtl()) {
                 stop();
                 if (message) {
-                    message.textContent = `${message.textContent} (El plazo de reserva venció; recarga si necesitás el estado final.)`;
+                    message.textContent = `${message.textContent} (El plazo venció. Recarga la página para ver el estado final.)`;
                 }
                 return;
             }

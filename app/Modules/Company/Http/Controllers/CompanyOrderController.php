@@ -13,6 +13,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Queries\OrderEditCatalogOptionsQuery;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Orders\Services\OrderPdfGenerator;
+use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Shared\Enums\OrderEditor;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -156,7 +157,7 @@ class CompanyOrderController extends Controller
      * @response 403 {"message":"No autorizado"}
      * @response 404 {"message":"Pedido no encontrado"}
      */
-    public function show(Order $order): View
+    public function show(Order $order, OrderPaymentService $paymentService): View
     {
         $this->authorize('view', $order);
 
@@ -176,6 +177,7 @@ class CompanyOrderController extends Controller
             'order' => $order,
             'totals' => $totals,
             'hasFinancialGap' => $hasFinancialGap,
+            'paymentUploadUrl' => session('payment_upload_url') ?? $paymentService->uploadUrlFor($order),
         ]);
     }
 

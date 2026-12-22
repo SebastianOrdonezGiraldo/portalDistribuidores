@@ -12,6 +12,7 @@ import { initStockAlerts } from './features/stock-alerts';
 import { initCookieBanner } from './layout/cookie-banner';
 import { initSidebar } from './layout/sidebar';
 import { initCheckout } from './orders/checkout';
+import { initPaymentPanel } from './payments/payment-panel';
 import { initReceiptQrCodes } from './payments/receipt-qr';
 import { initPaymentStatusPolling } from './payments/status-poll';
 import { initActionMenus } from './ui/action-menus';
@@ -47,6 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initProductLists();
     initProductForm({ showInlineToast: cartFeedback.showInlineToast });
 
+    initPaymentPanel();
     initReceiptQrCodes();
     initPaymentStatusPolling();
 });

@@ -189,10 +189,25 @@ class OrderPaymentService
         return ['expired' => $expired, 'failed' => $failed];
     }
 
-    public function issueUploadTokenBestEffort(Order $order): ?string
+    /**
+     * Magic link to upload the receipt from another device, or null when the
+     * order no longer accepts receipts.
+     */
+    public function uploadUrlFor(Order $order, ?int $ttlMinutes = null): ?string
+    {
+        if (! $order->requiresManualPayment() || ! $order->payment_status->allowsReceiptUpload()) {
+            return null;
+        }
+
+        $token = $this->issueUploadTokenBestEffort($order, $ttlMinutes);
+
+        return $token === null ? null : $this->tokenService->uploadUrl($order, $token);
+    }
+
+    public function issueUploadTokenBestEffort(Order $order, ?int $ttlMinutes = null): ?string
     {
         try {
-            return $this->tokenService->issue($order);
+            return $this->tokenService->issue($order, $ttlMinutes);
         } catch (Throwable $exception) {
             Log::warning('payment.token_issue_failed', [
                 'order_id' => $order->id,

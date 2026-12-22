@@ -1,13 +1,15 @@
 {{--
 View contract:
 - Source: App\Modules\Company\Http\Controllers\CompanyOrderController::show.
-- Expects: $order with items, distributor, user, statusHistory.actor, plus $totals and $hasFinancialGap.
+- Expects: $order with items, distributor, user, statusHistory.actor, plus $totals, $hasFinancialGap and $paymentUploadUrl (nullable)
 - Owns: company-facing quotation detail, timeline display, reorder/edit/download actions.
 - Notes: company authorization, reorder behavior, and PDF streaming stay in CompanyOrderController/services.
 --}}
 <x-app-layout>
     {{-- Timeline and quantity labels are presentation summaries; status history and totals are prepared by the controller/model. --}}
     @php
+        $isPayOrder = $order->requiresManualPayment();
+        $documentName = $isPayOrder ? 'pedido' : 'cotización';
         $formatQty = function (float|int|string|null $value): string {
             $n = (float) ($value ?? 0);
             $isInt = abs($n - round($n)) < 0.00001;
@@ -31,8 +33,8 @@ View contract:
         if ($timeline->isEmpty()) {
             $timeline = collect([
                 [
-                    'title' => 'Cotización creada',
-                    'description' => 'Registro inicial de la CTC en el portal.',
+                    'title' => $isPayOrder ? 'Pedido registrado' : 'Cotización creada',
+                    'description' => 'Registro inicial en el portal.',
                     'status' => $order->status,
                     'at' => $order->created_at,
                 ],
@@ -58,8 +60,7 @@ View contract:
 
     <x-slot name="header">
         <x-ui.page-header
-            title="Cotización {{ $order->oc_number }}"
-            subtitle="Detalle completo de tu cotización."
+            title="{{ ucfirst($documentName) }} {{ $order->oc_number }}"
         >
             <x-slot name="meta">
                 <div class="flex flex-wrap items-center gap-2">
@@ -72,7 +73,7 @@ View contract:
                 <a href="{{ route('empresa.orders.index') }}" class="btn btn-secondary w-full justify-center sm:w-auto">Volver al historial</a>
                 @can('update', $order)
                     @if($order->status->canBeEditedByCompany())
-                        <a href="{{ route('empresa.orders.edit', $order) }}" class="btn btn-secondary w-full justify-center sm:w-auto">Editar cotización</a>
+                        <a href="{{ route('empresa.orders.edit', $order) }}" class="btn btn-secondary w-full justify-center sm:w-auto">Editar {{ $documentName }}</a>
                     @endif
                 @endcan
                 @if(auth()->user()?->canReorder() && !$order->status->isPendingReview())
@@ -87,12 +88,14 @@ View contract:
     </x-slot>
 
     <section class="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
-        <div class="space-y-4">
+        <div class="min-w-0 space-y-4">
+            @include('orders.partials.payment-panel')
+
             {{-- Encabezado --}}
             <x-ui.card class="p-5">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <h2 class="card-title">Resumen de la Cotización</h2>
+                        <h2 class="card-title">Resumen</h2>
                         <p class="mt-1 text-sm text-slate-600">Información registrada al momento de la creación.</p>
                     </div>
                     <x-ui.status-badge :status="$order->status" class="shrink-0" />
@@ -158,7 +161,7 @@ View contract:
                 @if($hasFinancialGap)
                     <div class="mt-4">
                         <x-ui.alert variant="warning" title="Diferencia detectada en totales">
-                            La suma de subtotales (${{ number_format($totals['subtotals_total'], 0, ',', '.') }}) no coincide con el total de la cotización.
+                            La suma de subtotales (${{ number_format($totals['subtotals_total'], 0, ',', '.') }}) no coincide con el total.
                         </x-ui.alert>
                     </div>
                 @endif
@@ -168,7 +171,7 @@ View contract:
             <x-ui.card>
                 <x-slot name="header">
                     <div>
-                        <h2 class="card-title">Ítems de la Cotización</h2>
+                        <h2 class="card-title">Productos</h2>
                         <p class="mt-1 text-xs text-slate-500">Productos solicitados con cantidades y precios.</p>
                     </div>
                 </x-slot>
@@ -222,7 +225,7 @@ View contract:
                                 <p class="mt-1 text-sm font-semibold text-slate-900">${{ number_format($totals['average_unit_price'], 0, ',', '.') }}</p>
                             </div>
                             <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                                <p class="text-xs text-slate-500">Total cotización</p>
+                                <p class="text-xs text-slate-500">Total</p>
                                 <p class="mt-1 text-sm font-semibold text-slate-900">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</p>
                             </div>
                         </div>

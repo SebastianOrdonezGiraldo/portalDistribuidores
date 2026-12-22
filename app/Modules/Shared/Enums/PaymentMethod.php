@@ -42,6 +42,38 @@ enum PaymentMethod: string
         )));
     }
 
+    /**
+     * Account number or key the customer copies into the bank app.
+     *
+     * @return array{label: string, value: string}|null
+     */
+    public function account(): ?array
+    {
+        $account = config('commerce.payment.methods.'.$this->value.'.account');
+        $value = is_array($account) ? trim((string) ($account['value'] ?? '')) : '';
+
+        if ($value === '') {
+            return null;
+        }
+
+        return ['label' => (string) ($account['label'] ?? 'Número'), 'value' => $value];
+    }
+
+    /**
+     * Instruction lines that do not repeat the account number.
+     *
+     * @return list<string>
+     */
+    public function supportingLines(): array
+    {
+        $account = $this->account()['value'] ?? null;
+
+        return array_values(array_filter(
+            $this->instructionLines(),
+            static fn (string $line) => $account === null || ! str_contains($line, $account),
+        ));
+    }
+
     public function instructionImageUrl(): ?string
     {
         $path = config('commerce.payment.methods.'.$this->value.'.image');
