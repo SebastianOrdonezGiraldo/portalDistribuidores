@@ -27,16 +27,26 @@
                     <x-input-error :messages="$errors->get('name')" />
                 </div>
                 <div class="sm:col-span-2">
-                    <label class="form-label" for="branch-address">Dirección</label>
-                    <x-ui.input id="branch-address" name="address" :value="old('address', $branch->address)" placeholder="Calle, número, barrio" />
+                    <label class="form-label" for="branch-address">Dirección *</label>
+                    <x-ui.input id="branch-address" name="address" :value="old('address', $branch->address)" maxlength="180" required placeholder="Calle, número, barrio" />
                     <x-input-error :messages="$errors->get('address')" />
                 </div>
                 <div>
-                    <label class="form-label" for="branch-city">Ciudad</label>
-                    <x-ui.input id="branch-city" name="city" :value="old('city', $branch->city)" placeholder="Ciudad" />
+                    <label class="form-label" for="branch-city">Ciudad *</label>
+                    <x-ui.input id="branch-city" name="city" :value="old('city', $branch->city)" maxlength="120" required placeholder="Ciudad" />
                     <x-input-error :messages="$errors->get('city')" />
                 </div>
-                <div class="flex items-end pb-0.5">
+                <div>
+                    <label class="form-label" for="branch-department">Departamento *</label>
+                    <x-ui.select id="branch-department" name="department" required>
+                        <option value="">Selecciona un departamento</option>
+                        @foreach($departments as $department)
+                            <option value="{{ $department }}" @selected(old('department', $branch->department) === $department)>{{ $department }}</option>
+                        @endforeach
+                    </x-ui.select>
+                    <x-input-error :messages="$errors->get('department')" />
+                </div>
+                <div class="sm:col-span-2">
                     <label class="flex cursor-pointer items-center gap-2">
                         <x-ui.checkbox name="is_default" value="1" :checked="old('is_default', $branch->is_default)" />
                         <span class="text-sm text-slate-700">Marcar como dirección predeterminada</span>

@@ -44,6 +44,7 @@ class CompanyBranchController extends Controller
 
         return view('empresa.branches.form', [
             'branch' => new CompanyBranch,
+            'departments' => config('locations.colombia_departments', []),
         ]);
     }
 
@@ -55,8 +56,9 @@ class CompanyBranchController extends Controller
      * @authenticated
      *
      * @bodyParam name string required Nombre de sucursal. Example: Sede Norte
-     * @bodyParam address string Direccion. Example: Calle 100 # 10-20
-     * @bodyParam city string Ciudad. Example: Bogota
+     * @bodyParam address string required Direccion. Example: Calle 100 # 10-20
+     * @bodyParam city string required Ciudad. Example: Bogota
+     * @bodyParam department string required Departamento configurado. Example: Cundinamarca
      * @bodyParam is_default boolean Marca como predeterminada. Example: true
      *
      * @response 302 {"redirect":"empresa.branches.index"}
@@ -89,7 +91,10 @@ class CompanyBranchController extends Controller
         $this->authorize('manageBranches');
         $this->authorizeBranchBelongsToCompany($branch);
 
-        return view('empresa.branches.form', compact('branch'));
+        return view('empresa.branches.form', [
+            'branch' => $branch,
+            'departments' => config('locations.colombia_departments', []),
+        ]);
     }
 
     /**
@@ -102,8 +107,9 @@ class CompanyBranchController extends Controller
      * @urlParam branch integer required ID de sucursal propia. Example: 5
      *
      * @bodyParam name string required Nombre de sucursal. Example: Sede Norte
-     * @bodyParam address string Direccion. Example: Calle 100 # 10-20
-     * @bodyParam city string Ciudad. Example: Bogota
+     * @bodyParam address string required Direccion. Example: Calle 100 # 10-20
+     * @bodyParam city string required Ciudad. Example: Bogota
+     * @bodyParam department string required Departamento configurado. Example: Cundinamarca
      * @bodyParam is_default boolean Marca como predeterminada. Example: true
      *
      * @response 302 {"redirect":"empresa.branches.index"}

@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header title="Sucursales y Direcciones" subtitle="Gestiona las direcciones de entrega de tu empresa. Al cotizar podrás seleccionar una.">
+        <x-ui.page-header title="Sucursales y Direcciones" subtitle="Gestiona las direcciones de entrega de tu empresa. Tus pedidos usan la predeterminada y puedes elegir otra al confirmar.">
             <x-slot name="actions">
                 <a href="{{ route('empresa.branches.create') }}" class="btn btn-primary">Nueva sucursal</a>
             </x-slot>
@@ -39,7 +39,10 @@
                                 <p class="mt-1 text-sm text-slate-600">{{ $branch->address }}</p>
                             @endif
                             @if($branch->city)
-                                <p class="text-sm text-slate-500">{{ $branch->city }}</p>
+                                <p class="text-sm text-slate-500">{{ $branch->city }}{{ $branch->department ? ', '.$branch->department : '' }}</p>
+                            @endif
+                            @if(! $branch->address || ! $branch->city || ! $branch->department)
+                                <a href="{{ route('empresa.branches.edit', $branch) }}" class="mt-2 inline-block text-sm font-semibold text-amber-800 underline underline-offset-2">Completa los datos de entrega</a>
                             @endif
                         </div>
                         <x-ui.action-menu>

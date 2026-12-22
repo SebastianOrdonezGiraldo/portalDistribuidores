@@ -15,6 +15,7 @@ class CompanyBranch extends Model
         'name',
         'address',
         'city',
+        'department',
         'is_default',
     ];
 
@@ -33,6 +34,6 @@ class CompanyBranch extends Model
 
     public function fullAddress(): string
     {
-        return implode(', ', array_filter([$this->address, $this->city]));
+        return implode(', ', array_filter([$this->address, $this->city, $this->department]));
     }
 }

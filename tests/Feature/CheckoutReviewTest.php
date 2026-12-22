@@ -88,6 +88,39 @@ class CheckoutReviewTest extends TestCase
         );
     }
 
+    public function test_complete_branch_leaves_nothing_to_fill_in_checkout(): void
+    {
+        $data = ['name' => 'Norte', 'address' => 'Carrera 9', 'city' => 'Medellín', 'is_default' => '1'];
+
+        $this->post(route('empresa.branches.store'), $data)->assertSessionHasErrors('department');
+        $this->post(route('empresa.branches.store'), [...$data, 'department' => 'No existe'])->assertSessionHasErrors('department');
+        $this->post(route('empresa.branches.store'), ['name' => 'Vacía'])->assertSessionHasErrors(['address', 'city', 'department']);
+        $this->assertSame(0, CompanyBranch::query()->count());
+
+        $this->post(route('empresa.branches.store'), [...$data, 'department' => 'Antioquia'])->assertSessionHasNoErrors();
+
+        // The branch's own department wins over an older order to that city.
+        $this->pastOrder('Medellín', 'Caldas');
+        $delivery = $this->checkout()->assertDontSee('data-checkout-delivery  open', false)->viewData('delivery');
+
+        $this->assertTrue($delivery->complete);
+        $this->assertSame('Antioquia', $delivery->values['department']);
+    }
+
+    public function test_older_branch_without_department_asks_to_be_completed(): void
+    {
+        $branch = $this->branch('Norte', 'Carrera 9', 'Medellín');
+
+        $this->get(route('empresa.branches.index'))->assertSee('Completa los datos de entrega');
+
+        $this->put(route('empresa.branches.update', $branch), [
+            'name' => 'Norte', 'address' => 'Carrera 9', 'city' => 'Medellín', 'department' => 'Antioquia',
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('empresa.branches.index'))->assertSee('Medellín, Antioquia')->assertDontSee('Completa los datos de entrega');
+        $this->get(route('empresa.branches.edit', $branch))->assertOk()->assertSee('<option value="Antioquia" selected>', false);
+    }
+
     public function test_typed_address_survives_a_validation_error_despite_the_default_branch(): void
     {
         $this->branch('Norte', 'Carrera 9', 'Medellín');

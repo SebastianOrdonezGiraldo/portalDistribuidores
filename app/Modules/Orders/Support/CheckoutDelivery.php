@@ -14,8 +14,8 @@ use Illuminate\Support\Str;
  * Delivery data the checkout starts with.
  *
  * What the buyer already typed (old input) wins, then the default branch, then the
- * company profile. The profile has no department, so it is taken from the latest
- * order to the same city; another city never lends its department.
+ * company profile. A profile, or a branch saved without department, takes it from the
+ * latest order to the same city; another city never lends its department.
  */
 final class CheckoutDelivery
 {
@@ -51,7 +51,7 @@ final class CheckoutDelivery
             'phone' => $distributor?->phone,
             'company_address' => $default?->address ?: $distributor?->address,
             'city' => $city,
-            'department' => $departmentFor($city),
+            'department' => $default?->department ?: $departmentFor($city),
         ];
 
         foreach (array_keys($values) as $field) {
@@ -67,7 +67,7 @@ final class CheckoutDelivery
         return new self(
             values: $values,
             branchDepartments: $branches->mapWithKeys(fn (CompanyBranch $branch): array => [
-                (int) $branch->id => $departmentFor($branch->city),
+                (int) $branch->id => $branch->department ?: $departmentFor($branch->city),
             ])->all(),
             selectedBranchId: $selected?->id,
             complete: Validator::make($values, StoreOrderRequest::deliveryRules())->passes(),
