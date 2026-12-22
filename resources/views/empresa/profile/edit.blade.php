@@ -2,13 +2,10 @@
     @php($statusValue = $distributor->status?->value)
 
     <x-slot name="header">
-        <x-ui.page-header title="Datos de Empresa" subtitle="Información maestra de tu empresa. Se usa para autocompletar pedidos y como referencia comercial.">
+        <x-ui.page-header title="Datos de Empresa" subtitle="Los usamos para llenar tus próximos pedidos. Los pedidos ya hechos no cambian.">
             <x-slot name="meta">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="stat-pill">Estado: {{ $statusValue === 'active' ? 'Activo' : 'Suspendido' }}</span>
-                    @if($distributor->nit)
-                        <span class="stat-pill">NIT: {{ $distributor->nit }}</span>
-                    @endif
                 </div>
             </x-slot>
             <x-slot name="actions">
@@ -17,35 +14,18 @@
         </x-ui.page-header>
     </x-slot>
 
-    <form method="POST" action="{{ route('empresa.profile.update') }}" class="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
+    @include('empresa.profile.partials.identity')
+
+    <form method="POST" action="{{ route('empresa.profile.update') }}" class="mt-4 space-y-4">
         @csrf
         @method('PUT')
 
-        <div class="space-y-4">
-            {{-- Datos principales --}}
+        <div class="grid items-start gap-4 xl:grid-cols-2">
+            {{-- Dirección --}}
             <x-ui.card class="p-5">
-                <h2 class="card-title">Identificación Empresarial</h2>
+                <h2 class="card-title">Dirección</h2>
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
-                        <label class="form-label" for="company-name">Razón Social *</label>
-                        <x-ui.input id="company-name" name="name" :value="old('name', $distributor->name)" required />
-                        <x-input-error :messages="$errors->get('name')" />
-                    </div>
-                    <div>
-                        <label class="form-label" for="company-nit">NIT / Identificación *</label>
-                        <x-ui.input
-                            id="company-nit"
-                            name="nit"
-                            :value="old('nit', $distributor->nit)"
-                            inputmode="numeric"
-                            pattern="[0-9]*"
-                            placeholder="9001234567"
-                            required
-                        />
-                        <p class="form-help">Ingresa solo números, sin puntos, espacios ni guiones.</p>
-                        <x-input-error :messages="$errors->get('nit')" />
-                    </div>
-                    <div>
                         <label class="form-label" for="company-address">Dirección Principal *</label>
                         <x-ui.input id="company-address" name="address" :value="old('address', $distributor->address)" placeholder="Calle 80 # 30-15" required />
                         <x-input-error :messages="$errors->get('address')" />
@@ -91,45 +71,13 @@
                 </div>
             </x-ui.card>
 
-            <div class="sticky bottom-3 z-20 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
-                <div class="flex flex-wrap items-center justify-end gap-2">
-                    <a href="{{ route('empresa.dashboard') }}" class="btn btn-secondary">Cancelar</a>
-                    <button type="submit" class="btn btn-primary" data-loading-label="Guardando...">Guardar cambios</button>
-                </div>
-            </div>
         </div>
 
-        <aside class="space-y-4 xl:sticky xl:top-24 xl:self-start">
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Resumen</h2>
-                <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex items-center justify-between">
-                        <dt class="text-slate-500">Estado</dt>
-                        <dd>
-                            <x-ui.badge :variant="$statusValue === 'active' ? 'success' : 'neutral'">
-                                {{ $statusValue === 'active' ? 'Activo' : 'Suspendido' }}
-                            </x-ui.badge>
-                        </dd>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <dt class="text-slate-500">ID interno</dt>
-                        <dd class="font-medium text-slate-900">#{{ $distributor->id }}</dd>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <dt class="text-slate-500">Creado</dt>
-                        <dd class="font-medium text-slate-900">{{ $distributor->created_at?->format('d/m/Y') }}</dd>
-                    </div>
-                </dl>
-            </x-ui.card>
-
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Nota importante</h2>
-                <ul class="mt-3 space-y-2 text-sm text-slate-600">
-                    <li>Los datos aquí guardados se usan como referencia, pero <strong>no modifican pedidos históricos</strong>.</li>
-                    <li>Cada pedido registra un snapshot de los datos al momento de su creación.</li>
-                    <li>El estado (activo/suspendido) solo puede ser modificado por un administrador global.</li>
-                </ul>
-            </x-ui.card>
-        </aside>
+        <div class="sticky bottom-3 z-20 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <a href="{{ route('empresa.dashboard') }}" class="btn btn-secondary">Cancelar</a>
+                <button type="submit" class="btn btn-primary" data-loading-label="Guardando...">Guardar cambios</button>
+            </div>
+        </div>
     </form>
 </x-app-layout>

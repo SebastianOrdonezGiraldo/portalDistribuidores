@@ -117,6 +117,16 @@
             </a>
         @endif
 
+        @if($identityRequestsPending > 0)
+            <a href="{{ route('admin.distributors.index') }}" class="focus-ring mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 hover:bg-amber-100">
+                <span>
+                    <strong class="block text-slate-900">{{ $identityRequestsPending === 1 ? '1 empresa pide cambiar su Razón Social o NIT' : $identityRequestsPending.' empresas piden cambiar su Razón Social o NIT' }}</strong>
+                    <span class="text-sm text-slate-700">Los datos no cambian hasta que los apruebes.</span>
+                </span>
+                <span class="btn btn-secondary w-full justify-center sm:w-auto">Ver solicitudes</span>
+            </a>
+        @endif
+
         <div class="admin-dashboard-grid">
             <div class="min-w-0 space-y-4">
                 <section class="admin-dashboard-kpis" aria-label="Indicadores principales">

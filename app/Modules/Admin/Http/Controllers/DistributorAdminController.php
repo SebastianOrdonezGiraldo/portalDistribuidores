@@ -11,6 +11,7 @@ use App\Modules\Admin\Http\Requests\UpdateDistributorTierRequest;
 use App\Modules\AuthAccess\Mail\DistributorAccountActivatedMail;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\AuthAccess\Services\DistributorTierService;
+use App\Modules\Company\Models\CompanyIdentityRequest;
 use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\DistributorStatus;
@@ -149,6 +150,7 @@ class DistributorAdminController extends Controller
             'sortOptions' => $sortOptions,
             'perPageOptions' => $perPageOptions,
             'metrics' => $metrics,
+            'identityRequests' => CompanyIdentityRequest::query()->pending()->oldest('id')->get(),
             'activeFiltersCount' => $activeFiltersCount,
             'recentOrdersLimit' => self::RECENT_ORDERS_LIMIT,
         ]);
@@ -249,6 +251,7 @@ class DistributorAdminController extends Controller
 
         return view('admin.distributors.form', [
             'distributor' => $distributor->loadCount(['user', 'orders'])->load(['tierChangedBy', 'user']),
+            'identityRequest' => $distributor->identityRequests()->pending()->latest('id')->first(),
             'statusOptions' => $this->statusLabels(),
             'tierOptions' => $this->tierLabels(),
             'advisors' => $this->selectableAdvisors($distributor),

@@ -27,6 +27,7 @@ final class RouteKeyPattern
         'category',
         'distributor',
         'document',
+        'identityRequest',
         'order',
         'photo',
         'product',

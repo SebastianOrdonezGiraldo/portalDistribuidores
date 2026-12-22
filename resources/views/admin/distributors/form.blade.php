@@ -24,6 +24,10 @@
 
     <div class="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
         <div class="space-y-4">
+            @if($isEdit && $identityRequest)
+                @include('admin.distributors.partials.identity-request')
+            @endif
+
             <form method="POST"
                   action="{{ $isEdit ? route('admin.distributors.update', $distributor) : route('admin.distributors.store') }}"
                   data-loading-form
@@ -37,10 +41,16 @@
                     <h2 class="card-title">Información general</h2>
                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div class="sm:col-span-2">
-                            <label class="form-label" for="distributor-name">Nombre *</label>
+                            <label class="form-label" for="distributor-name">Razón Social *</label>
                             <x-ui.input id="distributor-name" name="name" :value="old('name', $distributor->name)" required />
-                            <p class="form-help">Nombre comercial visible para usuarios y pedidos.</p>
                             <x-input-error :messages="$errors->get('name')" />
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="form-label" for="distributor-nit">NIT</label>
+                            <x-ui.input id="distributor-nit" name="nit" :value="old('nit', $distributor->nit)" inputmode="numeric" maxlength="40" />
+                            <p class="form-help">Solo números. El cliente no puede cambiar su Razón Social ni su NIT: debe pedirte permiso.</p>
+                            <x-input-error :messages="$errors->get('nit')" />
                         </div>
 
                         <div>

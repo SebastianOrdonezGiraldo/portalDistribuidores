@@ -4,6 +4,7 @@ use App\Modules\Admin\Http\Controllers\CatalogBannerAdminController;
 use App\Modules\Admin\Http\Controllers\CategoryAdminController;
 use App\Modules\Admin\Http\Controllers\CommerceSettingsAdminController;
 use App\Modules\Admin\Http\Controllers\CommercialAdvisorAdminController;
+use App\Modules\Admin\Http\Controllers\CompanyIdentityRequestAdminController;
 use App\Modules\Admin\Http\Controllers\DashboardController;
 use App\Modules\Admin\Http\Controllers\DistributorAdminController;
 use App\Modules\Admin\Http\Controllers\OrderAdminController;
@@ -47,6 +48,8 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::patch('distributors/{distributor}/status', [DistributorAdminController::class, 'setStatus'])->name('distributors.status');
         Route::patch('distributors/{distributor}/tier', [DistributorAdminController::class, 'updateTier'])->name('distributors.tier.update');
         Route::patch('distributors/bulk/advisor', [DistributorAdminController::class, 'assignAdvisor'])->name('distributors.advisor.assign');
+        Route::post('distributors/identity-requests/{identityRequest}/approve', [CompanyIdentityRequestAdminController::class, 'approve'])->name('distributors.identity-requests.approve');
+        Route::post('distributors/identity-requests/{identityRequest}/reject', [CompanyIdentityRequestAdminController::class, 'reject'])->name('distributors.identity-requests.reject');
         Route::resource('distributors', DistributorAdminController::class)->except('show');
         Route::resource('users', UserAdminController::class)->except('show');
 

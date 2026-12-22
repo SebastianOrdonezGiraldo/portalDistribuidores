@@ -23,21 +23,31 @@ class StoreOrderRequest extends FormRequest
         if (! $this->filled('checkout_intent')) {
             $this->merge(['checkout_intent' => 'quote']);
         }
+
+        // Legal name and NIT come from the company, whatever was posted: they only change
+        // with an admin's permission. A company without NIT still types it here.
+        $company = $this->user()?->distributor;
+
+        $this->merge(array_filter([
+            'company_name' => $company?->name,
+            'company_nit' => $company?->nit,
+        ], filled(...)));
     }
 
     /**
      * Shared with the checkout, which shows this data collapsed only when it is already valid.
      *
+     * @param  bool  $registeredNit  the NIT is the company's own, which may be older than the numbers-only rule
      * @return array<string, array<int, mixed>>
      */
-    public static function deliveryRules(): array
+    public static function deliveryRules(bool $registeredNit = false): array
     {
         return [
             'contact_name' => ['required', 'string', 'max:120'],
             'contact_email' => ['required', 'string', 'email', 'max:120'],
             'phone' => ['required', 'string', 'max:40'],
             'company_name' => ['required', 'string', 'max:120'],
-            'company_nit' => ['required', 'string', 'max:40', 'regex:/^\d+$/'],
+            'company_nit' => ['required', 'string', 'max:40', ...($registeredNit ? [] : ['regex:/^\d+$/'])],
             'company_address' => ['required', 'string', 'max:180'],
             'city' => ['required', 'string', 'max:120'],
             'department' => ['required', 'string', 'max:120', Rule::in(config('locations.colombia_departments', []))],
@@ -49,7 +59,7 @@ class StoreOrderRequest extends FormRequest
         $intent = (string) $this->input('checkout_intent', 'quote');
 
         $rules = [
-            ...self::deliveryRules(),
+            ...self::deliveryRules(filled($this->user()?->distributor?->nit)),
             'notes' => ['nullable', 'string', 'max:1000'],
             // Nullable: checkout pages rendered by the previous release do not send them.
             'idempotency_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],

@@ -1,7 +1,7 @@
 {{--
 View contract:
 - Source: App\Modules\Orders\Http\Controllers\CheckoutController::__invoke.
-- Expects: $items, $total, $pricing, $unavailable, $shortLines, $delivery (CheckoutDelivery), $reservationMinutes, $branches, and $departments.
+- Expects: $items, $total, $pricing, $unavailable, $shortLines, $delivery (CheckoutDelivery), $reservationMinutes, $distributor, $branches, and $departments.
 - Owns: final order form, collapsed delivery data, quote/pay choice, and order summary; behaviour in resources/js/orders/checkout.js.
 - Notes: empty-cart redirects and role permissions are enforced before rendering.
 --}}
@@ -24,6 +24,8 @@ View contract:
             : $grossTotal;
 
         $values = $delivery->values;
+        $registeredName = $distributor?->name;
+        $registeredNit = $distributor?->nit;
         $canSubmit = $checkoutAllowed && $shortLines->isEmpty();
         $intent = old('checkout_intent') === 'pay' ? 'pay' : 'quote';
         $selectedMethod = old('payment_method');
@@ -146,11 +148,15 @@ View contract:
                             <x-ui.input id="contact_email" type="email" name="contact_email" :value="$values['contact_email']" maxlength="120" required />
                             <x-input-error :messages="$errors->get('contact_email')" />
                         </div>
+                        {{-- Registered legal name and NIT only change with an admin's permission. --}}
+                        @if(blank($registeredName))
                         <div>
                             <label class="form-label" for="company_name">Razón social *</label>
                             <x-ui.input id="company_name" name="company_name" :value="$values['company_name']" maxlength="120" required />
                             <x-input-error :messages="$errors->get('company_name')" />
                         </div>
+                        @endif
+                        @if(blank($registeredNit))
                         <div>
                             <label class="form-label" for="company_nit">NIT / Cédula *</label>
                             <x-ui.input
@@ -167,6 +173,13 @@ View contract:
                             <p class="form-help">Solo números, sin puntos ni guiones.</p>
                             <x-input-error :messages="$errors->get('company_nit')" />
                         </div>
+                        @endif
+                        @if(filled($registeredName) && filled($registeredNit))
+                            <p class="text-sm text-slate-600 sm:col-span-2">
+                                A nombre de <strong class="text-slate-900">{{ $registeredName }}</strong>, NIT {{ $registeredNit }}. ¿Cambiaron estos datos?
+                                <a href="{{ route('empresa.profile.edit') }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Pídele el cambio al administrador</a>.
+                            </p>
+                        @endif
                     </div>
                 </details>
 

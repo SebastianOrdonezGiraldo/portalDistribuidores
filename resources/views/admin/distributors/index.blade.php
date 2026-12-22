@@ -79,6 +79,20 @@
         </x-ui.kpi-card>
     </section>
 
+    @if($identityRequests->isNotEmpty())
+        <section class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <h2 class="font-semibold text-slate-900">Piden cambiar su Razón Social o NIT</h2>
+            <ul class="mt-2 space-y-2 text-sm">
+                @foreach($identityRequests as $identityRequest)
+                    <li class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-slate-700">{{ $identityRequest->previous_name }} · {{ $identityRequest->created_at->diffForHumans() }}</span>
+                        <a href="{{ route('admin.distributors.edit', $identityRequest->distributor_id) }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Revisar</a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     <x-ui.card class="mt-4 p-4">
         <div class="flex flex-wrap items-center gap-2">
             @foreach($quickFilters as $chip)

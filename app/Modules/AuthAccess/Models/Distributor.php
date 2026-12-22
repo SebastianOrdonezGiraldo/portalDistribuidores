@@ -4,6 +4,7 @@ namespace App\Modules\AuthAccess\Models;
 
 use App\Models\User;
 use App\Modules\Company\Models\CompanyBranch;
+use App\Modules\Company\Models\CompanyIdentityRequest;
 use App\Modules\Company\Models\CompanyList;
 use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
@@ -20,6 +21,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $nit
  * @property DistributorStatus $status
  * @property DistributorTier $tier
  * @property Carbon|null $tier_changed_at
@@ -107,6 +109,12 @@ class Distributor extends Model
     public function latestOrder(): HasOne
     {
         return $this->hasOne(Order::class)->latestOfMany();
+    }
+
+    /** @return HasMany<CompanyIdentityRequest, $this> */
+    public function identityRequests(): HasMany
+    {
+        return $this->hasMany(CompanyIdentityRequest::class);
     }
 
     /** @return HasMany<CompanyBranch, $this> */

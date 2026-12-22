@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Company\Models\CompanyBranch;
 use App\Modules\Orders\Http\Requests\StoreOrderRequest;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -13,7 +14,8 @@ use Illuminate\Support\Str;
 /**
  * Delivery data the checkout starts with.
  *
- * What the buyer already typed (old input) wins, then the default branch, then the
+ * Legal name and NIT are always the company's own. For the rest, what the buyer
+ * already typed (old input) wins, then the default branch, then the
  * company profile. When the department is missing it comes from the profile or the
  * latest order to the same city; another city never lends its department.
  */
@@ -54,6 +56,11 @@ final class CheckoutDelivery
             'department' => $default?->department ?: $departmentFor($city),
         ];
 
+        $oldInput = Arr::except($oldInput, array_keys(array_filter([
+            'company_name' => $distributor?->name,
+            'company_nit' => $distributor?->nit,
+        ], filled(...))));
+
         foreach (array_keys($values) as $field) {
             $value = array_key_exists($field, $oldInput) ? $oldInput[$field] : $values[$field];
             $values[$field] = is_scalar($value) ? (string) $value : '';
@@ -70,7 +77,7 @@ final class CheckoutDelivery
                 (int) $branch->id => $branch->department ?: $departmentFor($branch->city),
             ])->all(),
             selectedBranchId: $selected?->id,
-            complete: Validator::make($values, StoreOrderRequest::deliveryRules())->passes(),
+            complete: Validator::make($values, StoreOrderRequest::deliveryRules(filled($distributor?->nit)))->passes(),
         );
     }
 

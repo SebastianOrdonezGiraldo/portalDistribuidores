@@ -1,7 +1,7 @@
 {{--
 View contract:
 - Source: admin/orders/edit and empresa/orders/edit.
-- Expects: $order with items, $departments, $catalogOptions, $updateUrl, $cancelUrl and $showStatus.
+- Expects: $order with items, $departments, $catalogOptions, $updateUrl, $cancelUrl, $showStatus and $lockIdentity (legal name and NIT read-only).
 - Owns: shared order edit form and dynamic line-item UI for admin and company.
 - Notes: editable-state checks stay in the controllers and OrderEditor; validation in UpdateOrderRequest.
 --}}
@@ -15,7 +15,7 @@ View contract:
     $nextNewItemIndex = is_int($nextNewItemIndex) ? $nextNewItemIndex + 1 : 0;
 @endphp
 
-<form action="{{ $updateUrl }}" method="POST" class="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+<form action="{{ $updateUrl }}" method="POST" class="grid grid-cols-1 gap-4 lg:grid-cols-[1.7fr_1fr]">
     @csrf
     @method('PUT')
 
@@ -33,6 +33,18 @@ View contract:
         @endif
 
         <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            @if($lockIdentity)
+                <dl class="grid gap-3 text-sm sm:col-span-2 sm:grid-cols-2">
+                    <div>
+                        <dt class="text-slate-500">Razón social</dt>
+                        <dd class="break-words font-semibold text-slate-900">{{ $order->company_name }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">NIT / Cédula</dt>
+                        <dd class="font-semibold text-slate-900">{{ $order->company_nit }}</dd>
+                    </div>
+                </dl>
+            @else
             <div>
                 <label class="form-label" for="company_name">Razón social *</label>
                 <x-ui.input id="company_name" name="company_name" :value="old('company_name', $order->company_name)" required />
@@ -50,6 +62,7 @@ View contract:
                 />
                 <x-input-error :messages="$errors->get('company_nit')" />
             </div>
+            @endif
             <div>
                 <label class="form-label" for="contact_name">Nombre de contacto *</label>
                 <x-ui.input id="contact_name" name="contact_name" :value="old('contact_name', $order->contact_name)" required />

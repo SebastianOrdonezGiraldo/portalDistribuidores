@@ -17,7 +17,12 @@ export function initCheckout() {
 
     const refreshDeliveryText = () => {
         delivery.querySelectorAll('[data-delivery-text]').forEach((node) => {
-            node.textContent = field(node.dataset.deliveryText)?.value ?? '';
+            const input = field(node.dataset.deliveryText);
+
+            // The registered legal name and NIT are text only, without an input.
+            if (input) {
+                node.textContent = input.value;
+            }
         });
     };
 
