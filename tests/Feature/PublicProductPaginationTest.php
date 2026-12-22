@@ -139,13 +139,15 @@ class PublicProductPaginationTest extends TestCase
     public function test_product_detail_sections_paginate_independently(): void
     {
         $mainCategory = $this->createCategory('Main Category');
-        $otherCategory = $this->createCategory('Other Category');
 
-        $product = $this->createProduct($mainCategory, 'Producto Principal', 'MAIN-01');
+        $product = $this->createProduct($mainCategory, 'Camilla Principal', 'MAIN-01');
+
+        foreach (range(1, 25) as $number) {
+            $this->createProduct($mainCategory, sprintf('Camilla Modelo %02d', $number), sprintf('ALT-%02d', $number));
+        }
 
         foreach (range(1, 25) as $number) {
             $this->createProduct($mainCategory, sprintf('Related Product %02d', $number), sprintf('REL-%02d', $number));
-            $this->createProduct($otherCategory, sprintf('Alternative Product %02d', $number), sprintf('ALT-%02d', $number));
         }
 
         $baseResponse = $this->get(route('products.show', $product));
@@ -158,9 +160,9 @@ class PublicProductPaginationTest extends TestCase
         $baseResponse->assertSee('Related Product 25');
         $baseResponse->assertSee('Related Product 06');
         $baseResponse->assertDontSee('Related Product 05');
-        $baseResponse->assertSee('Alternative Product 25');
-        $baseResponse->assertSee('Alternative Product 06');
-        $baseResponse->assertDontSee('Alternative Product 05');
+        $baseResponse->assertSee('Camilla Modelo 01');
+        $baseResponse->assertSee('Camilla Modelo 20');
+        $baseResponse->assertDontSee('Camilla Modelo 21');
 
         $relatedPageTwo = $this->get(route('products.show', [
             'product' => $product,
@@ -171,8 +173,7 @@ class PublicProductPaginationTest extends TestCase
         $relatedPageTwo->assertSee('Related Product 05');
         $relatedPageTwo->assertSee('Related Product 01');
         $relatedPageTwo->assertDontSee('Related Product 06');
-        $relatedPageTwo->assertSee('Alternative Product 25');
-        $relatedPageTwo->assertDontSee('Alternative Product 05');
+        $this->assertSame(1, $relatedPageTwo->viewData('alternativeProducts')->currentPage());
         $relatedPageTwo->assertSee('<link rel="canonical" href="'.route('products.show', $product).'">', false);
 
         $alternativesPageTwo = $this->get(route('products.show', [
@@ -181,11 +182,38 @@ class PublicProductPaginationTest extends TestCase
         ]));
 
         $alternativesPageTwo->assertOk();
-        $alternativesPageTwo->assertSee('Alternative Product 05');
-        $alternativesPageTwo->assertSee('Alternative Product 01');
-        $alternativesPageTwo->assertDontSee('Alternative Product 06');
+        $alternativesPageTwo->assertSee('Camilla Modelo 21');
+        $alternativesPageTwo->assertSee('Camilla Modelo 25');
+        $alternativesPageTwo->assertDontSee('Camilla Modelo 20');
         $alternativesPageTwo->assertSee('Related Product 25');
         $alternativesPageTwo->assertDontSee('Related Product 05');
+    }
+
+    public function test_alternatives_are_similar_products_in_stock_from_the_same_category(): void
+    {
+        $category = $this->createCategory('Terapia de mano');
+        $other = $this->createCategory('Otra');
+        $product = $this->createProduct($category, 'PELOTA DE PUYAS AZUL 10 CM', 'P-1');
+        $product->update(['stock' => 0]);
+
+        $this->createProduct($category, 'PELOTA DE GEL', 'P-2');
+        $this->createProduct($category, 'Pelotas de puyas rojas', 'P-3');
+        $this->createProduct($category, 'DIGIFLEX AZUL 10 CM', 'P-4');
+        $this->createProduct($other, 'PELOTA DE PUYAS NEGRA', 'P-5');
+        $this->createProduct($category, 'PELOTA DE PUYAS VERDE', 'P-6')->update(['stock' => 2, 'reserved_stock' => 2]);
+
+        $alternatives = $this->get(route('products.show', $product))
+            ->assertOk()
+            ->assertSee('data-tab-panel="alternativas"', false)
+            ->assertSee('Ver alternativas con stock (2)')
+            ->viewData('alternativeProducts');
+
+        $this->assertSame(['P-3', 'P-2'], $alternatives->pluck('sku')->all());
+
+        $this->get(route('products.show', Product::where('sku', 'P-4')->firstOrFail()))
+            ->assertOk()
+            ->assertDontSee('data-tab-panel="alternativas"', false)
+            ->assertDontSee('data-tab-target="alternativas"', false);
     }
 
     public function test_product_detail_uses_local_stock_without_calling_contapyme(): void

@@ -5,6 +5,7 @@ namespace App\Modules\Catalog\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductDocument;
+use App\Modules\Catalog\Queries\AlternativeProductsQuery;
 use App\Modules\Catalog\Support\PriceVisibility;
 use App\Modules\Catalog\Support\ProductDescription;
 use App\Modules\Catalog\Support\StockLevel;
@@ -124,6 +125,10 @@ class ProductController extends Controller
             'remainingDownloads' => $remainingDownloads,
             'relatedProducts' => $relatedProducts,
             'alternativeProducts' => $alternativeProducts,
+            'sections' => [
+                ['id' => 'descripcion', 'label' => 'Descripción'],
+                ...($alternativeProducts->total() > 0 ? [['id' => 'alternativas', 'label' => 'Alternativas']] : []),
+            ],
             'canonicalUrl' => route('products.show', $product),
             'distributorTier' => $tier,
             'showTierPricing' => $isDistributor,
@@ -274,10 +279,6 @@ class ProductController extends Controller
             'calibration_document' => 'Documento de calibracion',
         ];
 
-        $sections = [
-            ['id' => 'descripcion', 'label' => 'Descripción'],
-            ['id' => 'alternativas', 'label' => 'Alternativas'],
-        ];
         $descriptionSections = ProductDescription::sections($product->description, (string) $product->name);
         [$documentLinks, $documentsOnRequest] = $this->documentLinks(
             $techSheet, $manual, $invima, $quickGuide, $productVideo, $secondaryDocuments, $documentTypeLabels,
@@ -292,7 +293,7 @@ class ProductController extends Controller
             'price', 'isRangePrice', 'formattedPrice', 'vatLabel', 'stock', 'canBuy',
             'availability', 'stockLabel', 'stockLevel', 'unitsLabel',
             'stockSyncedAt', 'stockFreshnessLabel',
-            'documentLinks', 'documentsOnRequest', 'descriptionSections', 'sections',
+            'documentLinks', 'documentsOnRequest', 'descriptionSections',
         ), $pricing);
     }
 
@@ -626,26 +627,22 @@ class ProductController extends Controller
      */
     private function alternativeProducts(Product $product, array $queryState): LengthAwarePaginator
     {
-        $query = Product::query()
-            ->where('is_active', true)
-            ->whereKeyNot($product->id)
+        $ids = app(AlternativeProductsQuery::class)->ids($product);
+        $page = (int) ($queryState['alternatives_page'] ?? 1);
+        $pageIds = array_slice($ids, ($page - 1) * 20, 20);
+
+        $products = Product::query()
+            ->whereKey($pageIds)
             ->with(['category', 'primaryPhoto', 'photos', 'variantAttribute', 'variants.attributeValue'])
-            ->latest('id');
+            ->get()
+            ->sortBy(static fn (Product $item): int|false => array_search($item->id, $pageIds, true))
+            ->values();
 
-        if ($product->category_id) {
-            $query->where(function ($builder) use ($product) {
-                $builder
-                    ->whereNull('category_id')
-                    ->orWhere('category_id', '!=', $product->category_id);
-            });
-        }
-
-        $paginator = $query
-            ->paginate(20, ['*'], 'alternatives_page', (int) ($queryState['alternatives_page'] ?? 1));
-
-        $paginator->appends($this->basePaginationQuery($queryState));
-
-        return $paginator;
+        return new \Illuminate\Pagination\LengthAwarePaginator($products, count($ids), 20, $page, [
+            'path' => route('products.show', $product),
+            'pageName' => 'alternatives_page',
+            'query' => $this->basePaginationQuery($queryState),
+        ]);
     }
 
     /**

@@ -508,14 +508,19 @@ View contract:
                                 </p>
                             @endif
 
-                            @if(! $canBuy)
-                                <p class="mt-3 text-sm text-slate-600">
-                                    Sin inventario inmediato.
-                                    <button type="button" data-tab-target="alternativas" class="focus-ring font-semibold text-brand-dark underline">Ver otros productos</button>
-                                </p>
-                            @endif
                         </div>
                     </form>
+                    @endif
+
+                    @if(! $canBuy)
+                        <p class="mt-3 text-sm text-slate-600">
+                            Sin inventario inmediato.
+                            @if($alternativeProducts->total() > 0)
+                                <button type="button" data-tab-target="alternativas" class="focus-ring font-semibold text-brand-dark underline">Ver alternativas con stock ({{ $alternativeProducts->total() }})</button>
+                            @elseif($relatedProducts->total() > 0)
+                                <a href="#relacionados" class="focus-ring font-semibold text-brand-dark underline">Ver productos relacionados</a>
+                            @endif
+                        </p>
                     @endif
 
                     {{-- Entrega: solo si el producto tiene un dato real --}}
@@ -532,6 +537,7 @@ View contract:
         {{-- ──────────────────────────────────────────────────────────────
              Pestañas de contenido: solo se muestra un panel a la vez
         ────────────────────────────────────────────────────────────────── --}}
+        @if(count($sections) > 1)
         <nav
             class="-mx-3 overflow-x-auto border-y border-slate-200 bg-white/95 backdrop-blur sm:-mx-6 lg:-mx-8"
             aria-label="Información del producto"
@@ -554,6 +560,7 @@ View contract:
                 @endforeach
             </div>
         </nav>
+        @endif
 
         {{-- ──────────────────────────────────────────────────────────────
              Sección: Descripción
@@ -581,11 +588,12 @@ View contract:
             </div>
         </section>
 
+        @if($alternativeProducts->total() > 0)
         <div id="product-panel-alternativas" role="tabpanel" aria-labelledby="product-tab-alternativas" data-tab-panel="alternativas" hidden>
             <x-catalog.product-grid-section
                 id="alternativas"
-                title="Alternativas similares"
-                subtitle="Opciones de sustitución y continuidad operativa"
+                title="Alternativas con stock"
+                subtitle="Productos parecidos de la misma categoría, disponibles ahora"
                 :products="$alternativeProducts"
                 empty-message="No hay alternativas registradas para este producto."
                 list-key="alternatives"
@@ -593,6 +601,7 @@ View contract:
                 :tier="$distributorTier"
             />
         </div>
+        @endif
         </div>
 
         {{-- Productos relacionados siempre visibles debajo de las pestañas --}}
