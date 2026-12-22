@@ -7,14 +7,18 @@ use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Orders\Jobs\SendOrderNotificationEmailJob;
 use App\Modules\Orders\Mail\OrderCreatedCustomerPaymentMail;
 use App\Modules\Orders\Mail\OrderCreatedCustomerQuotationMail;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
 use App\Modules\Orders\Support\PaymentDeadline;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentMethod;
 use App\Modules\Shared\Enums\PaymentStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -124,6 +128,66 @@ class OrderPaymentStepsTest extends TestCase
         $this->actingAs($this->user)->get(route('empresa.orders.index'))
             ->assertOk()
             ->assertDontSee('Falta tu comprobante de pago.');
+    }
+
+    public function test_after_the_receipt_the_client_knows_what_follows_and_can_tell_the_advisor(): void
+    {
+        $order = $this->payOrder(['payment_status' => PaymentStatus::Confirming, 'contact_name' => 'Ana', 'company_name' => 'Fisio SAS', 'advisor_name_snapshot' => 'Anterior', 'advisor_whatsapp_snapshot' => '573000000000']);
+        $this->assignAdvisor('Stefania', '573111111111');
+
+        foreach ([route('orders.submitted', $order), route('empresa.orders.show', $order)] as $url) {
+            $this->actingAs($this->user)->get($url)
+                ->assertOk()
+                ->assertSee('Tu asesor Stefania revisa el comprobante')
+                ->assertSee('Avisarle a Stefania por WhatsApp')
+                ->assertSee('https://wa.me/573111111111?text='.rawurlencode('Hola Stefania, soy Ana de Fisio SAS. Ya pagué el pedido '.$order->oc_number.' por $1.234.567 con Bancolombia'), false)
+                ->assertDontSee('data-payment-receipt-sent hidden', false);
+        }
+    }
+
+    public function test_without_an_advisor_the_receipt_message_goes_to_support(): void
+    {
+        config(['commerce.support.whatsapp_number' => '573222222222']);
+        $order = $this->payOrder(['payment_status' => PaymentStatus::Confirming]);
+        $order->distributor->update(['commercial_advisor_id' => null]);
+
+        $this->actingAs($this->user)->get(route('orders.submitted', $order))
+            ->assertSee('Nuestro equipo revisa el comprobante')
+            ->assertSee('https://wa.me/573222222222?text=Hola%2C%20soy', false);
+    }
+
+    public function test_the_advisor_message_waits_for_the_receipt_and_leaves_with_the_review(): void
+    {
+        $this->assignAdvisor('Stefania', '573111111111');
+
+        $this->actingAs($this->user)->get(route('orders.submitted', $this->payOrder()))
+            ->assertSee('data-payment-receipt-sent  hidden', false);
+
+        foreach ([['payment_status' => PaymentStatus::Validated], ['payment_status' => PaymentStatus::Confirming, 'status' => OrderStatus::Cancelled]] as $state) {
+            $this->get(route('orders.submitted', $this->payOrder($state)))->assertDontSee('data-receipt-advisor', false);
+        }
+    }
+
+    public function test_the_phone_upload_page_also_offers_the_advisor(): void
+    {
+        Queue::fake();
+        Storage::fake('private');
+        config(['filesystems.order_pdfs_disk' => 'private']);
+        $this->assignAdvisor('Stefania', '573111111111');
+        $order = $this->payOrder();
+        $token = app(PaymentUploadTokenService::class)->regenerate($order);
+
+        $this->followingRedirects()
+            ->post(route('orders.payment-receipt.store', $order), ['token' => $token, 'receipt' => UploadedFile::fake()->image('pago.jpg')])
+            ->assertOk()
+            ->assertSee('Avisarle a Stefania por WhatsApp');
+    }
+
+    private function assignAdvisor(string $name, string $whatsapp): void
+    {
+        $this->user->distributor->update([
+            'commercial_advisor_id' => CommercialAdvisor::factory()->create(['name' => $name, 'whatsapp' => $whatsapp])->id,
+        ]);
     }
 
     public function test_another_company_cannot_open_the_payment_steps(): void

@@ -9,6 +9,8 @@ View contract:
     @php
         $isPayOrder = $order->requiresManualPayment();
         $needsReceipt = $isPayOrder && $order->acceptsPaymentReceipt();
+        // The payment panel already offers the advisor, with the message about this payment.
+        $receiptInReview = $isPayOrder && ! $order->isClosed() && $order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Confirming;
         $money = fn ($value) => '$'.number_format((float) $value, 0, ',', '.');
         $itemsCount = $order->items->count();
         $visibleItems = 6;
@@ -24,13 +26,14 @@ View contract:
 
         $title = match (true) {
             $needsReceipt => 'Pedido registrado: falta tu pago',
+            $receiptInReview => 'Comprobante recibido',
             $isPayOrder => 'Pedido registrado',
             default => 'Cotización enviada',
         };
     @endphp
 
     <x-slot name="header">
-        <x-ui.page-header :title="$title" :subtitle="($isPayOrder ? 'Pedido ' : 'Cotización ').$order->oc_number" />
+        <x-ui.page-header :title="$title" :subtitle="($isPayOrder ? 'Pedido ' : 'Cotización ').$order->oc_number" :data-payment-page-title="$needsReceipt ? 'Comprobante recibido' : null" />
     </x-slot>
 
     <section class="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,1fr)] lg:items-start">
@@ -81,7 +84,7 @@ View contract:
                 </div>
             </x-ui.card>
 
-            @if($whatsappUrl || $advisorName)
+            @if(! $receiptInReview && ($whatsappUrl || $advisorName))
                 <div class="cart-advisor">
                     <p>
                         ¿Necesitas ayuda?

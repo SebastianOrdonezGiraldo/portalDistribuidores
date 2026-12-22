@@ -56,13 +56,18 @@ View contract:
             <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-4">
                 <p class="text-sm leading-relaxed text-slate-700">
                     @if($order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Confirming)
-                        Ya recibimos un comprobante. Estamos confirmando el pago.
+                        Recibimos tu comprobante. Estamos confirmando el pago.
                     @elseif($order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Validated)
                         El pago de este pedido ya fue validado.
                     @else
                         Este enlace ya no admite subidas. Estado actual: {{ $order->payment_status->label() }}.
                     @endif
                 </p>
+                @if($order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Confirming && ! $order->isClosed())
+                    <div class="border-t border-slate-200 pt-3">
+                        @include('orders.partials.receipt-sent')
+                    </div>
+                @endif
             </div>
         @else
             <form

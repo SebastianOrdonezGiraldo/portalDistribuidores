@@ -2,7 +2,7 @@
 Partial: payment steps for a pay order (transfer, then receipt upload).
 Expects: $order, optional $paymentUploadUrl (magic link to upload from another device).
 Used by: orders.submitted, orders.show and empresa.orders.show.
-Notes: status-poll.js updates the badge/message and hides the upload zone; payment-panel.js owns copy buttons and time left.
+Notes: status-poll.js updates the badge/message and swaps the upload zone for what happens next; payment-panel.js owns copy buttons and time left.
 --}}
 @php
     $paymentUploadUrl = $paymentUploadUrl ?? null;
@@ -25,7 +25,7 @@ Notes: status-poll.js updates the badge/message and hides the upload zone; payme
         data-payment-expires-at="{{ $order->payment_reservation_expires_at?->toIso8601String() }}"
     >
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="card-title">{{ $allowsUpload ? 'Completa tu pago' : 'Pago del pedido' }}</h2>
+            <h2 class="card-title" data-payment-heading>{{ $allowsUpload ? 'Completa tu pago' : 'Pago del pedido' }}</h2>
             <span class="badge {{ $order->payment_status->badgeClass() }}" data-payment-status-badge>{{ $order->payment_status->label() }}</span>
         </div>
 
@@ -53,6 +53,13 @@ Notes: status-poll.js updates the badge/message and hides the upload zone; payme
             @endswitch
             @endif
         </p>
+
+        {{-- Also rendered while the receipt is missing: status-poll.js shows it when it arrives from the phone. --}}
+        @if($allowsUpload || ($order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Confirming && ! $order->isClosed()))
+            <div class="mt-4 border-t border-slate-200 pt-4" data-payment-receipt-sent @if($allowsUpload) hidden @endif>
+                @include('orders.partials.receipt-sent')
+            </div>
+        @endif
 
         @if($allowsUpload)
             <div data-payment-upload-zone>
