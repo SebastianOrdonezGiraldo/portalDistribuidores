@@ -43,4 +43,14 @@ class PortalIconsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         Icon::paths('../secret');
     }
+
+    /** A local "icon" variable hides the imported function and only fails when someone clicks. */
+    public function test_scripts_do_not_hide_the_icon_function(): void
+    {
+        foreach (File::allFiles(resource_path('js')) as $file) {
+            if (str_contains($file->getContents(), 'import { icon }')) {
+                $this->assertDoesNotMatchRegularExpression('/\b(const|let|var|function)\s+icon\b/', $file->getContents(), $file->getRelativePathname());
+            }
+        }
+    }
 }

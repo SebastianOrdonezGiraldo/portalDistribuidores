@@ -102,6 +102,8 @@ export function initCartForms({
             }
 
             setLoading();
+            let added = false;
+            let serverMessage = '';
 
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -126,8 +128,11 @@ export function initCartForms({
                 }
 
                 if (!response.ok) {
-                    throw new Error(payload.message || 'No se pudo agregar al carrito.');
+                    serverMessage = payload.message || '';
+                    throw new Error(`Cart responded ${response.status}`);
                 }
+
+                added = true;
 
                 // Update badge count and color
                 const count = Number(payload.cart_count || 0);
@@ -163,9 +168,18 @@ export function initCartForms({
                 window.setTimeout(resetButton, 1300);
 
             } catch (error) {
+                console.error(error);
+
+                // The product is in the cart: a broken animation must not look like a failure.
+                if (added) {
+                    resetButton();
+                    showInlineToast('Producto agregado al carrito.', 'success');
+                    return;
+                }
+
                 setError();
                 window.setTimeout(resetButton, 1200);
-                showInlineToast(error.message || 'No se pudo agregar al carrito.', 'error');
+                showInlineToast(serverMessage || 'No se pudo agregar al carrito. Revisa tu conexión e inténtalo de nuevo.', 'error');
             }
         });
     });

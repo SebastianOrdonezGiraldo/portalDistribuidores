@@ -275,7 +275,7 @@ export function initCartFeedback() {
         const detailMessage = message.replace(/\s+agregado al carrito\.?$/i, '').trim();
         const displayMessage = detailMessage && detailMessage.toLowerCase() !== 'producto'
             ? detailMessage
-            : 'Tu pedido se actualizo correctamente.';
+            : 'Tu pedido se actualizó correctamente.';
 
         if (!target) {
             showInlineToast(message, 'success');
@@ -321,10 +321,10 @@ export function initCartFeedback() {
             boxShadow: '-4px -4px 10px rgba(15, 23, 42, 0.035)',
         });
 
-        const icon = document.createElement('span');
-        icon.className = 'cart-tooltip-icon';
-        icon.innerHTML = makeCheckSvg();
-        Object.assign(icon.style, {
+        const iconBox = document.createElement('span');
+        iconBox.className = 'cart-tooltip-icon';
+        iconBox.innerHTML = makeCheckSvg();
+        Object.assign(iconBox.style, {
             position: 'relative',
             zIndex: '1',
             display: 'inline-flex',
@@ -396,14 +396,15 @@ export function initCartFeedback() {
         });
 
         content.append(title, text);
-        tooltip.append(arrow, icon, content, closeButton);
+        tooltip.append(arrow, iconBox, content, closeButton);
         document.body.append(tooltip);
 
         const position = () => {
             const rect = target.getBoundingClientRect();
-            const tooltipRect = tooltip.getBoundingClientRect();
+            // Not getBoundingClientRect: the entry animation scales it.
+            const tooltipRect = { width: tooltip.offsetWidth, height: tooltip.offsetHeight };
             const viewportPadding = 12;
-            const availableWidth = Math.max(0, window.innerWidth - tooltipRect.width - viewportPadding);
+            const availableWidth = Math.max(0, document.documentElement.clientWidth - tooltipRect.width - viewportPadding);
             const availableHeight = Math.max(0, window.innerHeight - tooltipRect.height - viewportPadding);
             const targetCenterX = rect.left + rect.width / 2;
             const targetBottom = Math.max(viewportPadding, Math.min(rect.bottom, window.innerHeight - viewportPadding));
