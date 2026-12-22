@@ -30,7 +30,10 @@ class CompanyProfileController extends Controller
 
         $distributor = $user->distributor;
 
-        return view('empresa.profile.edit', compact('distributor'));
+        return view('empresa.profile.edit', [
+            'distributor' => $distributor,
+            'departments' => config('locations.colombia_departments', []),
+        ]);
     }
 
     /**
@@ -44,6 +47,7 @@ class CompanyProfileController extends Controller
      * @bodyParam nit string required NIT solo numerico. Example: 900123456
      * @bodyParam address string required Direccion. Example: Calle 100 # 10-20
      * @bodyParam city string required Ciudad. Example: Bogota
+     * @bodyParam department string required Departamento configurado. Example: Cundinamarca
      * @bodyParam phone string required Telefono. Example: 3001234567
      * @bodyParam contact_email string required Correo de contacto. Example: compras@example.com
      * @bodyParam contact_name string required Nombre de contacto. Example: Ana Perez

@@ -223,7 +223,7 @@ View contract:
                     @if($distributor->city)
                     <div class="flex items-center justify-between gap-3 py-2">
                         <dt class="text-slate-500">Ciudad</dt>
-                        <dd class="font-medium text-slate-900">{{ $distributor->city }}</dd>
+                        <dd class="font-medium text-slate-900">{{ $distributor->city }}{{ $distributor->department ? ', '.$distributor->department : '' }}</dd>
                     </div>
                     @endif
                     @if($distributor->contact_email)

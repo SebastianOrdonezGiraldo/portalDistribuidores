@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * Delivery data the checkout starts with.
  *
  * What the buyer already typed (old input) wins, then the default branch, then the
- * company profile. A profile, or a branch saved without department, takes it from the
+ * company profile. When the department is missing it comes from the profile or the
  * latest order to the same city; another city never lends its department.
  */
 final class CheckoutDelivery
@@ -83,6 +83,11 @@ final class CheckoutDelivery
 
         $known = config('locations.colombia_departments', []);
         $departments = [];
+        $profileCity = self::cityKey($distributor->city);
+
+        if ($profileCity !== '' && filled($distributor->department)) {
+            $departments[$profileCity] = (string) $distributor->department;
+        }
 
         $orders = $distributor->orders()
             ->whereNotNull('department')

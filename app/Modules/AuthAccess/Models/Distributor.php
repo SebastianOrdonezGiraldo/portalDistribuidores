@@ -47,6 +47,7 @@ class Distributor extends Model
         'nit',
         'address',
         'city',
+        'department',
         'phone',
         'contact_email',
         'contact_name',

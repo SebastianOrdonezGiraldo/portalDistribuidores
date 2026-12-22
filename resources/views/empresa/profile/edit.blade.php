@@ -46,14 +46,24 @@
                         <x-input-error :messages="$errors->get('nit')" />
                     </div>
                     <div>
+                        <label class="form-label" for="company-address">Dirección Principal *</label>
+                        <x-ui.input id="company-address" name="address" :value="old('address', $distributor->address)" placeholder="Calle 80 # 30-15" required />
+                        <x-input-error :messages="$errors->get('address')" />
+                    </div>
+                    <div>
                         <label class="form-label" for="company-city">Ciudad *</label>
                         <x-ui.input id="company-city" name="city" :value="old('city', $distributor->city)" placeholder="Bogotá" required />
                         <x-input-error :messages="$errors->get('city')" />
                     </div>
-                    <div class="sm:col-span-2">
-                        <label class="form-label" for="company-address">Dirección Principal *</label>
-                        <x-ui.input id="company-address" name="address" :value="old('address', $distributor->address)" placeholder="Calle 80 # 30-15" required />
-                        <x-input-error :messages="$errors->get('address')" />
+                    <div>
+                        <label class="form-label" for="company-department">Departamento *</label>
+                        <x-ui.select id="company-department" name="department" required>
+                            <option value="">Selecciona un departamento</option>
+                            @foreach($departments as $department)
+                                <option value="{{ $department }}" @selected(old('department', $distributor->department) === $department)>{{ $department }}</option>
+                            @endforeach
+                        </x-ui.select>
+                        <x-input-error :messages="$errors->get('department')" />
                     </div>
                 </div>
             </x-ui.card>

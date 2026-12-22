@@ -107,6 +107,25 @@ class CheckoutReviewTest extends TestCase
         $this->assertSame('Antioquia', $delivery->values['department']);
     }
 
+    public function test_complete_profile_leaves_nothing_to_fill_without_branches(): void
+    {
+        $this->pastOrder('Bogotá', 'Boyacá');
+        $this->put(route('empresa.profile.update'), [
+            'name' => 'Fisio SAS', 'nit' => '900123456', 'address' => 'Calle 1', 'city' => 'Bogotá', 'department' => 'Cundinamarca',
+            'phone' => '3001112233', 'contact_email' => 'ana@example.test', 'contact_name' => 'Ana',
+        ])->assertSessionHasNoErrors();
+        $this->get(route('empresa.profile.edit'))->assertSee('<option value="Cundinamarca" selected>', false);
+
+        auth()->user()->refresh();
+        $delivery = $this->checkout()->viewData('delivery');
+        $this->assertTrue($delivery->complete);
+        $this->assertSame('Cundinamarca', $delivery->values['department']);
+
+        // A default branch in another city does not borrow the profile's department.
+        $this->branch('Norte', 'Carrera 9', 'Medellín');
+        $this->assertSame('', $this->checkout()->viewData('delivery')->values['department']);
+    }
+
     public function test_older_branch_without_department_asks_to_be_completed(): void
     {
         $branch = $this->branch('Norte', 'Carrera 9', 'Medellín');

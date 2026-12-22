@@ -134,7 +134,7 @@
                     </span>
                     <div class="min-w-0">
                         <p class="distributor-context-label">Ubicación</p>
-                        <p class="distributor-context-value truncate">{{ $distributor->city ?: 'Sin ciudad' }}</p>
+                        <p class="distributor-context-value truncate">{{ $distributor->city ? $distributor->city.($distributor->department ? ', '.$distributor->department : '') : 'Sin ciudad' }}</p>
                         <p class="distributor-context-meta truncate">{{ $distributor->address ?: 'Sin dirección registrada' }}</p>
                     </div>
                 </div>
