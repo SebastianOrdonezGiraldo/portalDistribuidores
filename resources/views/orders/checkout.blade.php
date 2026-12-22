@@ -83,6 +83,8 @@ View contract:
                                     data-address="{{ $branch->address }}"
                                     data-city="{{ $branch->city }}"
                                     data-department="{{ $delivery->branchDepartments[$branch->id] ?? '' }}"
+                                    data-contact="{{ $delivery->receivers[$branch->id]['name'] }}"
+                                    data-phone="{{ $delivery->receivers[$branch->id]['phone'] }}"
                                     @selected($delivery->selectedBranchId === $branch->id)
                                 >{{ $branch->name }}{{ $branch->city ? ' · '.$branch->city : '' }}</option>
                             @endforeach
@@ -173,6 +175,22 @@ View contract:
                             <p class="form-help">Solo números, sin puntos ni guiones.</p>
                             <x-input-error :messages="$errors->get('company_nit')" />
                         </div>
+                        @endif
+                        @if($distributor && auth()->user()?->can('manageBranches'))
+                            <fieldset
+                                class="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2"
+                                data-checkout-save-address
+                                data-company-address="{{ $distributor->address }}"
+                                data-company-city="{{ $distributor->city }}"
+                                @unless(old('save_address')) hidden disabled @endunless
+                            >
+                                <x-ui.checkbox name="save_address" value="1" :checked="(bool) old('save_address')" label="Guardar esta dirección para próximos pedidos" />
+                                <div class="mt-3" data-save-address-name @unless(old('save_address')) hidden @endunless>
+                                    <label class="form-label" for="address_name">Nombre de la sucursal *</label>
+                                    <x-ui.input id="address_name" name="address_name" :value="old('address_name')" maxlength="120" placeholder="Ej: Bodega norte" />
+                                    <x-input-error :messages="$errors->get('address_name')" />
+                                </div>
+                            </fieldset>
                         @endif
                         @if(filled($registeredName) && filled($registeredNit))
                             <p class="text-sm text-slate-600 sm:col-span-2">

@@ -148,10 +148,13 @@ class SanitizeStagingData extends Command
             return;
         }
 
+        // A production copy may be older than these columns.
+        $receiver = Schema::hasColumn('company_branches', 'phone') ? ['contact_name' => null, 'phone' => null] : [];
+
         DB::table('company_branches')
             ->select(['id'])
             ->orderBy('id')
-            ->chunkById(100, function ($branches): void {
+            ->chunkById(100, function ($branches) use ($receiver): void {
                 foreach ($branches as $branch) {
                     DB::table('company_branches')
                         ->where('id', $branch->id)
@@ -159,6 +162,7 @@ class SanitizeStagingData extends Command
                             'name' => "Sucursal Staging {$branch->id}",
                             'address' => "Direccion Staging {$branch->id}",
                             'city' => 'Ciudad Staging',
+                            ...$receiver,
                         ]);
                 }
             });

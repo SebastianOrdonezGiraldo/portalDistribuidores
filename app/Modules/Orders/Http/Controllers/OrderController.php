@@ -4,6 +4,7 @@ namespace App\Modules\Orders\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Company\Services\CompanyBranchService;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
 use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
@@ -28,6 +29,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class OrderController extends Controller
 {
@@ -155,6 +157,7 @@ class OrderController extends Controller
         }
 
         $this->rememberGuestOrder($order);
+        $this->saveDeliveryAddress($request);
 
         if (! $cartService->isPersistent()) {
             $cartService->clear();
@@ -176,6 +179,26 @@ class OrderController extends Controller
         return redirect()
             ->route('orders.submitted', ['order' => $order])
             ->with('status', $statusMessage);
+    }
+
+    /** The order already exists: failing to save the address must not look like a failed order. */
+    private function saveDeliveryAddress(StoreOrderRequest $request): void
+    {
+        $user = $request->user();
+
+        if (! $request->boolean('save_address') || $user?->distributor === null || $user->cannot('manageBranches')) {
+            return;
+        }
+
+        try {
+            app(CompanyBranchService::class)->saveFromCheckout(
+                $user->distributor,
+                (string) $request->validated('address_name'),
+                $request->validated(),
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

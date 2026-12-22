@@ -3,6 +3,7 @@
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProfileEmailController;
 use App\Modules\Catalog\Http\Controllers\CatalogController;
 use App\Modules\Catalog\Http\Controllers\ProductController;
 use App\Modules\Documents\Http\Controllers\TechSheetDownloadController;
@@ -46,6 +47,10 @@ Route::get('/dashboard', function () {
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/email', [ProfileEmailController::class, 'store'])->middleware('throttle:6,1')->name('profile.email.store');
+    Route::post('/profile/email/confirm', [ProfileEmailController::class, 'confirm'])->middleware('throttle:10,1')->name('profile.email.confirm');
+    Route::post('/profile/email/resend', [ProfileEmailController::class, 'resend'])->middleware('throttle:6,1')->name('profile.email.resend');
+    Route::delete('/profile/email', [ProfileEmailController::class, 'destroy'])->name('profile.email.destroy');
 });
 Route::get('/products/{product}', [ProductController::class, 'show'])
     ->middleware(['throttle:catalog-scraping', 'suspicious_automation'])

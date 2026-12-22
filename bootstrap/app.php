@@ -92,6 +92,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json($payload, 429, $headers);
             }
 
+            if ($request->is('profile/email*')) {
+                return redirect()->route('profile.edit')->withErrors(['email' => $message, 'code' => $message], 'email');
+            }
+
             if ($request->is('register/verify-email*')) {
                 return redirect()->route('register.verify-email')->withErrors(['code' => $message]);
             }

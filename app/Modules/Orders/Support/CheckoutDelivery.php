@@ -25,12 +25,14 @@ final class CheckoutDelivery
 
     /**
      * @param  array<string, string>  $values  form field => value
+     * @param  array<int, array{name: string, phone: string}>  $receivers  branch id => who receives there
      * @param  array<int, string>  $branchDepartments  branch id => department ('' when unknown)
      */
     private function __construct(
         public readonly array $values,
         public readonly array $branchDepartments,
         public readonly ?int $selectedBranchId,
+        public readonly array $receivers,
         public readonly bool $complete,
     ) {}
 
@@ -45,12 +47,13 @@ final class CheckoutDelivery
         $default = $branches->firstWhere('is_default', true);
 
         $city = $default?->city ?: $distributor?->city;
+        $companyContact = $distributor?->contact_name ?: $user?->name;
         $values = [
             'company_name' => $distributor?->name,
             'company_nit' => $distributor?->nit,
-            'contact_name' => $distributor?->contact_name ?: $user?->name,
+            'contact_name' => $default?->contact_name ?: $companyContact,
             'contact_email' => $distributor?->contact_email ?: $user?->email,
-            'phone' => $distributor?->phone,
+            'phone' => $default?->phone ?: $distributor?->phone,
             'company_address' => $default?->address ?: $distributor?->address,
             'city' => $city,
             'department' => $default?->department ?: $departmentFor($city),
@@ -77,6 +80,12 @@ final class CheckoutDelivery
                 (int) $branch->id => $branch->department ?: $departmentFor($branch->city),
             ])->all(),
             selectedBranchId: $selected?->id,
+            receivers: $branches->mapWithKeys(fn (CompanyBranch $branch): array => [
+                (int) $branch->id => [
+                    'name' => (string) ($branch->contact_name ?: $companyContact),
+                    'phone' => (string) ($branch->phone ?: $distributor?->phone),
+                ],
+            ])->all(),
             complete: Validator::make($values, StoreOrderRequest::deliveryRules(filled($distributor?->nit)))->passes(),
         );
     }

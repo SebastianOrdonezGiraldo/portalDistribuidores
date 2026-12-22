@@ -16,6 +16,8 @@ class CompanyBranch extends Model
         'address',
         'city',
         'department',
+        'contact_name',
+        'phone',
         'is_default',
     ];
 

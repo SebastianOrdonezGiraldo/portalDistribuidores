@@ -24,6 +24,12 @@
             {{-- Dirección --}}
             <x-ui.card class="p-5">
                 <h2 class="card-title">Dirección</h2>
+                @if($orderBranch)
+                    <p class="mt-1 text-sm text-slate-600">
+                        Tus pedidos no usan esta dirección, sino la sucursal <strong class="font-semibold text-slate-900">{{ $orderBranch->name }}</strong>.
+                        <a href="{{ route('empresa.branches.index') }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Ver sucursales</a>
+                    </p>
+                @endif
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <div class="sm:col-span-2">
                         <label class="form-label" for="company-address">Dirección Principal *</label>

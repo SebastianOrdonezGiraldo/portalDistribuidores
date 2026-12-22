@@ -26,6 +26,31 @@ export function initCheckout() {
         });
     };
 
+    // Saving is only offered for an address the company does not have yet.
+    const saveAddress = form.querySelector('[data-checkout-save-address]');
+    const syncSaveAddress = () => {
+        if (!saveAddress) {
+            return;
+        }
+
+        const plain = (value) => (value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const place = (address, city) => `${plain(address)}|${plain(city)}`;
+        const typed = place(field('company_address').value, field('city').value);
+        const known = [place(saveAddress.dataset.companyAddress, saveAddress.dataset.companyCity)];
+        [...(branchSelect?.options ?? [])].filter((option) => option.value).forEach((option) => {
+            known.push(place(option.dataset.address, option.dataset.city));
+        });
+
+        const unknown = !!field('company_address').value.trim() && !!field('city').value.trim() && !known.includes(typed);
+        const checked = saveAddress.querySelector('[name="save_address"]').checked;
+
+        saveAddress.hidden = !unknown;
+        saveAddress.disabled = !unknown;
+        saveAddress.querySelector('[data-save-address-name]').hidden = !checked;
+        saveAddress.querySelector('[name="address_name"]').required = checked;
+    };
+    saveAddress?.addEventListener('change', syncSaveAddress);
+
     const openDelivery = () => {
         delivery.open = true;
     };
@@ -50,13 +75,16 @@ export function initCheckout() {
             return;
         }
 
-        // All three together, so the address never keeps the previous branch's department.
+        // All together, so the address never keeps the previous branch's department or receiver.
         field('company_address').value = option.dataset.address || '';
         field('city').value = option.dataset.city || '';
         field('department').value = option.dataset.department || '';
+        field('contact_name').value = option.dataset.contact || '';
+        field('phone').value = option.dataset.phone || '';
         refreshDeliveryText();
+        syncSaveAddress();
 
-        const missing = ['company_address', 'city', 'department'].find((name) => !field(name).value);
+        const missing = ['company_address', 'city', 'department', 'contact_name', 'phone'].find((name) => !field(name).value);
 
         if (missing) {
             openDelivery();
@@ -69,6 +97,7 @@ export function initCheckout() {
             if (branchSelect) {
                 branchSelect.value = '';
             }
+            syncSaveAddress();
         });
     });
 
@@ -103,6 +132,7 @@ export function initCheckout() {
     // The browser may restore a different choice when coming back to the page.
     window.addEventListener('pageshow', () => {
         syncChoice();
+        syncSaveAddress();
         refreshDeliveryText();
     });
 

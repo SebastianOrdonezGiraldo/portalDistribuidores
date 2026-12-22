@@ -36,6 +36,7 @@ class CompanyProfileController extends Controller
         return view('empresa.profile.edit', [
             'distributor' => $distributor,
             'identityRequest' => $distributor->identityRequests()->latest('id')->first(),
+            'orderBranch' => $distributor->branches()->where('is_default', true)->first(),
             'departments' => config('locations.colombia_departments', []),
         ]);
     }

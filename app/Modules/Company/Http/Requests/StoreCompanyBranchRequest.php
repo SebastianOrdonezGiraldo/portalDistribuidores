@@ -20,7 +20,10 @@ class StoreCompanyBranchRequest extends FormRequest
             'address' => ['required', 'string', 'max:180'],
             'city' => ['required', 'string', 'max:120'],
             'department' => ['required', 'string', Rule::in(config('locations.colombia_departments', []))],
-            'is_default' => ['nullable', 'boolean'],
+            // Empty: the company's own contact receives there.
+            'contact_name' => ['nullable', 'string', 'max:120'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'is_default' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -50,6 +53,14 @@ class StoreCompanyBranchRequest extends FormRequest
             'department' => [
                 'description' => 'Departamento colombiano configurado en el sistema.',
                 'example' => 'Cundinamarca',
+            ],
+            'contact_name' => [
+                'description' => 'Quien recibe en la sucursal, si no es el contacto de la empresa.',
+                'example' => 'Pedro Ruiz',
+            ],
+            'phone' => [
+                'description' => 'Telefono de quien recibe.',
+                'example' => '3001234567',
             ],
             'is_default' => [
                 'description' => 'Marca la sucursal como predeterminada para la empresa.',
