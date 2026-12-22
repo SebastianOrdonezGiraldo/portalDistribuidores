@@ -25,12 +25,14 @@ class StoreOrderRequest extends FormRequest
         }
     }
 
-    public function rules(): array
+    /**
+     * Shared with the checkout, which shows this data collapsed only when it is already valid.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    public static function deliveryRules(): array
     {
-        $departments = config('locations.colombia_departments', []);
-        $intent = (string) $this->input('checkout_intent', 'quote');
-
-        $rules = [
+        return [
             'contact_name' => ['required', 'string', 'max:120'],
             'contact_email' => ['required', 'string', 'email', 'max:120'],
             'phone' => ['required', 'string', 'max:40'],
@@ -38,7 +40,16 @@ class StoreOrderRequest extends FormRequest
             'company_nit' => ['required', 'string', 'max:40', 'regex:/^\d+$/'],
             'company_address' => ['required', 'string', 'max:180'],
             'city' => ['required', 'string', 'max:120'],
-            'department' => ['required', 'string', 'max:120', Rule::in($departments)],
+            'department' => ['required', 'string', 'max:120', Rule::in(config('locations.colombia_departments', []))],
+        ];
+    }
+
+    public function rules(): array
+    {
+        $intent = (string) $this->input('checkout_intent', 'quote');
+
+        $rules = [
+            ...self::deliveryRules(),
             'notes' => ['nullable', 'string', 'max:1000'],
             // Nullable: checkout pages rendered by the previous release do not send them.
             'idempotency_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],

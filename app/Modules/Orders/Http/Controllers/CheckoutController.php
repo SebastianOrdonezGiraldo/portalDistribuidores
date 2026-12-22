@@ -5,6 +5,8 @@ namespace App\Modules\Orders\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Orders\Services\Cart\CartService;
+use App\Modules\Orders\Services\Payment\OrderPaymentService;
+use App\Modules\Orders\Support\CheckoutDelivery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -22,7 +24,7 @@ class CheckoutController extends Controller
      * @response 200 {"content":"Vista HTML de checkout"}
      * @response 302 {"redirect":"catalog.index|empresa.dashboard"}
      */
-    public function __invoke(CartService $cartService): View|RedirectResponse
+    public function __invoke(CartService $cartService, OrderPaymentService $paymentService): View|RedirectResponse
     {
         /** @var User|null $user */
         $user = auth()->user();
@@ -50,6 +52,12 @@ class CheckoutController extends Controller
             'total' => $cartService->total(),
             'pricing' => $pricing,
             'unavailable' => $cartService->unavailableLines(),
+            // Lines the order would reject for lack of stock.
+            'shortLines' => $items->filter(
+                fn (array $item): bool => $item['available_qty'] !== null && $item['qty'] > $item['available_qty']
+            ),
+            'reservationMinutes' => $paymentService->reservationTtlMinutes(),
+            'delivery' => CheckoutDelivery::resolve($user, $distributor, $branches, old() ?? []),
             'distributor' => $distributor,
             'branches' => $branches,
             'departments' => config('locations.colombia_departments', []),

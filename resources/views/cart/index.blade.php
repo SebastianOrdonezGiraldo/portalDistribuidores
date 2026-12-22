@@ -24,9 +24,6 @@ View contract:
         $productsSubtotal = $hasGoldSavings
             ? (float) $pricing->silverCandidateTotalDecimal()
             : $grossTotal;
-
-        $advisorUrl = ($currentAdvisor ?? null)?->whatsappUrl('Hola, tengo dudas con mi pedido en el portal ICMTHERAPY.')
-            ?? ($supportWhatsappUrl ?? null);
     @endphp
 
     <x-slot name="header">
@@ -236,17 +233,7 @@ View contract:
                         <input type="hidden" name="redirect_checkout" value="0" data-redirect-checkout-input>
                     </x-ui.card>
 
-                    @if($advisorUrl)
-                        <div class="cart-advisor">
-                            <p>
-                                ¿Dudas con tu pedido?
-                                @if($currentAdvisor ?? null)
-                                    <span class="block text-xs text-slate-500">Tu asesor: {{ $currentAdvisor->name }}</span>
-                                @endif
-                            </p>
-                            <a href="{{ $advisorUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary shrink-0">Contactar asesor</a>
-                        </div>
-                    @endif
+                    <x-cart.advisor-contact :advisor="$currentAdvisor ?? null" :fallback-url="$supportWhatsappUrl ?? null" />
                 </aside>
             </form>
 

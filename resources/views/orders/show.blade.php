@@ -135,7 +135,7 @@ View contract:
                                             </p>
                                         @endif
                                     </td>
-                                    <td data-label="Cantidad">{{ (int) $item->qty }} {{ $item->unit_label }}</td>
+                                    <td data-label="Cantidad">{{ \App\Modules\Orders\Support\UnitLabel::format((int) $item->qty, $item->unit_label) }}</td>
                                     <td data-label="Precio">
                                         ${{ number_format((float) $item->price_each, 0, ',', '.') }}
                                         <span class="mt-1 block text-xs text-slate-500">

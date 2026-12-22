@@ -11,6 +11,7 @@ import { initPortalTour } from './features/portal-tour';
 import { initStockAlerts } from './features/stock-alerts';
 import { initCookieBanner } from './layout/cookie-banner';
 import { initSidebar } from './layout/sidebar';
+import { initCheckout } from './orders/checkout';
 import { initReceiptQrCodes } from './payments/receipt-qr';
 import { initPaymentStatusPolling } from './payments/status-poll';
 import { initActionMenus } from './ui/action-menus';
@@ -36,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cartFeedback = initCartFeedback();
     initActionMenus();
     initCartPage(cartFeedback);
+    initCheckout();
     initConfirmAndLoadingForms();
     initCartForms({ ...cartFeedback, showLoginRequiredModal });
     initCartQtyControlsOnPage();
