@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Models;
 
+use App\Modules\Shared\Support\PublicMediaUrl;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,6 +16,8 @@ class ProductPhoto extends Model
     protected $fillable = [
         'product_id',
         'path',
+        'small_path',
+        'large_path',
         'photo_width',
         'photo_height',
         'is_primary',
@@ -34,6 +37,32 @@ class ProductPhoto extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * Light version for cards ("small") or the product page ("large"); the original when there is none.
+     *
+     * @param  'small'|'large'|'original'  $size
+     */
+    public function url(string $size = 'original'): string
+    {
+        $light = match ($size) {
+            'small' => $this->small_path,
+            'large' => $this->large_path,
+            default => null,
+        };
+
+        $useLight = filled($light) && (bool) config('filesystems.product_photo_sizes', true);
+
+        return PublicMediaUrl::fromPublicDisk($useLight ? $light : $this->path);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function storedPaths(): array
+    {
+        return array_values(array_filter([$this->path, $this->small_path, $this->large_path]));
     }
 
     /**

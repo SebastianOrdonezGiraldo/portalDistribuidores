@@ -610,6 +610,18 @@ En producción, los archivos del disco público (fotos de productos, PDFs de cot
 
 > Con `PUBLIC_DISK_DRIVER=s3`, el enlace simbólico `storage:link` no es necesario para el disco público. Todas las URLs apuntan directamente a R2.
 
+#### Versiones ligeras de las fotos de producto
+
+Al subir una foto, la cola crea dos copias WebP (600 px para tarjetas y 1200 px para la ficha). La original nunca se modifica y se muestra mientras no exista la copia.
+
+```bash
+php artisan photos:generate-sizes --dry-run   # cuenta las pendientes
+php artisan photos:generate-sizes --limit=5   # genera unas pocas
+php artisan photos:generate-sizes             # genera el resto
+```
+
+Para volver a las originales: `PRODUCT_PHOTO_SIZES=false` y `php artisan config:cache`.
+
 ### 10. Validaciones finales
 
 ```bash

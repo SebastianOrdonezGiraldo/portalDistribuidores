@@ -209,6 +209,9 @@ sucursales y datos de contacto/notas de pedidos por valores controlados de
 staging. El refresco copia la base de datos, no los objetos de los buckets de
 media; los archivos de R2/S3 se gestionan por separado.
 
+Si las fotos originales existen en el bucket de staging pero sus versiones
+ligeras no, regeneralas con `php artisan photos:generate-sizes --force`.
+
 ## Credenciales de acceso de staging
 
 Despues de sanitizar, el comando deja estas cuentas controladas:

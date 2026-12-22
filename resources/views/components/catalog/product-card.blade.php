@@ -24,16 +24,12 @@ Component contract:
     $detailUrl = route('products.show', $product);
     $coverPhoto = $product->primaryPhoto
         ?? ($product->relationLoaded('photos') ? $product->photos->first() : null);
-    $coverPhotoUrl = $coverPhoto
-        ? \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($coverPhoto->path)
-        : null;
+    $coverPhotoUrl = $coverPhoto?->url('small');
     $coverPhotoWidth = (int) ($coverPhoto?->photo_width ?? 0);
     $coverPhotoHeight = (int) ($coverPhoto?->photo_height ?? 0);
     $coverPhotoDimensions = ($coverPhotoWidth > 0 && $coverPhotoHeight > 0)
         ? ['width' => $coverPhotoWidth, 'height' => $coverPhotoHeight]
         : ['width' => 1200, 'height' => 1200];
-    $coverPhotoSrcset = null;
-    $coverPhotoSizes = '(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw';
     $isLcpImage = (bool) $isLcpCandidate;
     $hasStock = is_numeric($product->available_stock) && (float) $product->available_stock > 0;
     // Same ceiling as the product page: whole units in stock, within what the cart accepts per request.
@@ -145,10 +141,6 @@ Component contract:
                 decoding="{{ $isLcpImage ? 'sync' : 'async' }}"
                 @if($isLcpImage)
                     fetchpriority="high"
-                @endif
-                @if($coverPhotoSrcset)
-                    srcset="{{ $coverPhotoSrcset }}"
-                    sizes="{{ $coverPhotoSizes }}"
                 @endif
                 data-image-fallback
                 class="h-full w-full object-contain object-center transition duration-300 group-hover:scale-[1.03]"

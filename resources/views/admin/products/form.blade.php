@@ -530,7 +530,7 @@ View contract:
                                             confirm="¿Eliminar esta foto del producto?"
                                         />
                                     </div>
-                                    <img src="{{ \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($photo->path) }}" alt="Foto {{ $loop->iteration }}" class="mt-2 h-28 w-full rounded-xl border border-slate-200 object-cover">
+                                    <img src="{{ $photo->url('small') }}" alt="Foto {{ $loop->iteration }}" class="mt-2 h-28 w-full rounded-xl border border-slate-200 object-cover">
                                 </div>
                             @endforeach
                         </div>

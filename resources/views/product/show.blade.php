@@ -17,7 +17,7 @@ View contract:
     @php
         $defaultQty = $stepValue;
         $defaultStockLimit = is_numeric($stock ?? null) ? max(0, (int) floor((float) $stock)) : null;
-        $mainPhotoUrl = $mainPhoto ? \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($mainPhoto->path) : null;
+        $mainPhotoUrl = $mainPhoto?->url('large');
         $mainPhotoDimensions = $mainPhoto?->resolvedDimensions() ?? ['width' => 1200, 'height' => 1200];
         $showTierPricing = (bool) ($showTierPricing ?? false);
         $showDualPricing = (bool) ($showDualPricing ?? false);
@@ -127,13 +127,12 @@ View contract:
                         <div class="flex gap-2 overflow-x-auto py-1" style="scrollbar-width: thin;">
                             @foreach($galleryPhotos as $photo)
                                 @php
-                                    $thumbUrl = \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($photo->path);
                                     $thumbDimensions = $photo->resolvedDimensions();
                                 @endphp
                                 <button
                                     type="button"
                                     data-product-thumb
-                                    data-src="{{ $thumbUrl }}"
+                                    data-src="{{ $photo->url('large') }}"
                                     data-alt="{{ $product->name }}"
                                     data-width="{{ $thumbDimensions['width'] }}"
                                     data-height="{{ $thumbDimensions['height'] }}"
@@ -141,7 +140,7 @@ View contract:
                                     aria-label="Ver imagen {{ $loop->iteration }}"
                                 >
                                     <img
-                                        src="{{ $thumbUrl }}"
+                                        src="{{ $photo->url('small') }}"
                                         alt="{{ $product->name }}"
                                         width="{{ $thumbDimensions['width'] }}"
                                         height="{{ $thumbDimensions['height'] }}"
