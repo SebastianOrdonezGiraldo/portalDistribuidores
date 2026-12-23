@@ -112,6 +112,7 @@ class SanitizeStagingData extends Command
             'document_downloads',
             'stock_movements',
             'stock_alerts',
+            'company_identity_requests',
             'contapyme_sync_runs',
         ] as $table) {
             if (Schema::hasTable($table)) {
@@ -122,10 +123,13 @@ class SanitizeStagingData extends Command
 
     private function anonymizeDistributors(): void
     {
+        // A production copy may be older than this column.
+        $rejection = Schema::hasColumn('distributors', 'rejection_reason') ? ['rejection_reason' => null] : [];
+
         Distributor::query()
             ->select(['id'])
             ->orderBy('id')
-            ->chunkById(100, function ($distributors): void {
+            ->chunkById(100, function ($distributors) use ($rejection): void {
                 foreach ($distributors as $distributor) {
                     DB::table('distributors')
                         ->where('id', $distributor->id)
@@ -137,6 +141,7 @@ class SanitizeStagingData extends Command
                             'phone' => '0000000000',
                             'contact_email' => "staging+distributor-{$distributor->id}@example.test",
                             'contact_name' => "Contacto Staging {$distributor->id}",
+                            ...$rejection,
                         ]);
                 }
             });
@@ -196,6 +201,10 @@ class SanitizeStagingData extends Command
 
     private function anonymizeOrderStatusHistories(): void
     {
+        if (Schema::hasTable('order_payment_reviews')) {
+            DB::table('order_payment_reviews')->update(['note' => null]);
+        }
+
         if (! Schema::hasTable('order_status_histories')) {
             return;
         }
