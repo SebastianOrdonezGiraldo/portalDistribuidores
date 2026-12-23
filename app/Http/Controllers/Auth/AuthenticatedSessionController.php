@@ -10,9 +10,11 @@ use App\Modules\Orders\Http\Controllers\CartController;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Shared\Exceptions\DomainException;
+use App\Modules\StockAlerts\Http\Controllers\StockAlertController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
@@ -68,8 +70,12 @@ class AuthenticatedSessionController extends Controller
             return $pendingCartRedirect;
         }
 
+        $alertReturnUrl = $request->session()->pull(StockAlertController::RETURN_URL_SESSION_KEY);
+
         if ($request->user()?->isDistributor()) {
-            return redirect()->route('catalog.index');
+            return is_string($alertReturnUrl)
+                ? redirect($alertReturnUrl)
+                : redirect()->to($this->distributorDestination($request));
         }
 
         return redirect()->intended(route('dashboard', absolute: false));
@@ -94,6 +100,17 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    /** Back to the page that asked for the login, such as an order opened from an email. */
+    private function distributorDestination(Request $request): string
+    {
+        $intended = (string) $request->session()->pull('url.intended', '');
+        $path = (string) parse_url($intended, PHP_URL_PATH);
+
+        return $path === '' || Str::is(['/', '/admin', '/admin/*', '/login', '/dashboard'], $path)
+            ? route('catalog.index')
+            : $intended;
     }
 
     private function consumePendingCart(Request $request, CartService $cartService): ?RedirectResponse

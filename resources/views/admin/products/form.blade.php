@@ -419,11 +419,7 @@ View contract:
                     tabindex="-1"
                 >
                     <div class="flex items-start gap-3">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="12" y1="8" x2="12" y2="12" />
-                            <line x1="12" y1="16" x2="12.01" y2="16" />
-                        </svg>
+                        <x-ui.icon name="error" class="mt-0.5 h-5 w-5 flex-shrink-0 text-red-600" />
                         <div>
                             <p class="text-sm font-semibold">No pudimos cargar los archivos seleccionados.</p>
                             <p class="mt-1 text-sm" data-upload-feedback-message>{{ $mediaUploadError }}</p>
@@ -530,7 +526,7 @@ View contract:
                                             confirm="¿Eliminar esta foto del producto?"
                                         />
                                     </div>
-                                    <img src="{{ \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($photo->path) }}" alt="Foto {{ $loop->iteration }}" class="mt-2 h-28 w-full rounded-xl border border-slate-200 object-cover">
+                                    <img src="{{ $photo->url('small') }}" alt="Foto {{ $loop->iteration }}" class="mt-2 h-28 w-full rounded-xl border border-slate-200 object-cover">
                                 </div>
                             @endforeach
                         </div>

@@ -47,11 +47,11 @@
     }
 
     .commerce-progress__bar {
-        @apply h-full rounded-full bg-[#309EA7] transition-[width] duration-300;
+        @apply h-full rounded-full bg-brand-primary transition-[width] duration-300;
     }
 
     .commerce-progress__meta {
-        @apply mt-1.5 flex items-center justify-between text-[0.7rem] font-medium text-slate-500;
+        @apply mt-1.5 flex items-center justify-between text-xs font-medium text-slate-500;
     }
 
     .commerce-history-card {
@@ -59,8 +59,8 @@
     }
 
     .btn-commerce-save {
-        background-color: #309EA7;
-        border-color: #309EA7;
+        background-color: #36B1BB;
+        border-color: #36B1BB;
     }
 
     .btn-commerce-save:hover {

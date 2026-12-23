@@ -21,7 +21,7 @@
                     <p style="margin: 4px 0; color: #475569;">• {{ $item->product?->name ?? 'Producto del catálogo' }} × {{ $item->qty }}</p>
                 @endforeach
                 @if($cart->items->count() > 3)
-                    <p style="margin: 6px 0 0; color: #64748b;">Y {{ $cart->items->count() - 3 }} producto(s) más.</p>
+                    <p style="margin: 6px 0 0; color: #64748b;">Y {{ $cart->items->count() - 3 }} {{ $cart->items->count() === 4 ? 'producto' : 'productos' }} más.</p>
                 @endif
             </td>
         </tr>

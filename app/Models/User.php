@@ -15,6 +15,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /**
  * Authenticated actor for admin and distributor workflows.
@@ -226,5 +227,19 @@ class User extends Authenticatable
     public function orderRequiresApproval(): bool
     {
         return false;
+    }
+
+    /**
+     * The email as it was saved, whatever capitals the person typed today.
+     */
+    public static function registeredEmail(string $typed): string
+    {
+        $typed = trim($typed);
+
+        if (self::query()->where('email', $typed)->exists()) {
+            return $typed;
+        }
+
+        return self::query()->whereRaw('LOWER(email) = ?', [Str::lower($typed)])->value('email') ?? $typed;
     }
 }

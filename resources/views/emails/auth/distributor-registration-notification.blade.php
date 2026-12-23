@@ -25,7 +25,7 @@
     </p>
 
     <p style="margin: 0 0 10px 0;">
-        Puedes revisar y gestionar distribuidores en el panel de administración:<br>
+        Aprueba o rechaza la solicitud aquí:<br>
         <a href="{{ $adminDistributorsUrl }}" target="_blank" rel="noopener noreferrer">{{ $adminDistributorsUrl }}</a>
     </p>
 

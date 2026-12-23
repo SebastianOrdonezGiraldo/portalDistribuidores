@@ -8,6 +8,7 @@
         $quickFilters = [
             ['label' => 'Todos', 'params' => $baseQuickFilters, 'active' => empty($filters['status']) && empty($filters['status_group']) && empty($filters['relation']) && empty($filters['tier']), 'count' => $metrics['total_distributors']],
             ['label' => 'Activos', 'params' => array_merge($baseQuickFilters, ['status' => 'active']), 'active' => $filters['status'] === 'active', 'count' => $metrics['active_distributors']],
+            ...($metrics['pending_distributors'] > 0 || $filters['status'] === 'pending_review' ? [['label' => 'Por aprobar', 'params' => array_merge($baseQuickFilters, ['status' => 'pending_review']), 'active' => $filters['status'] === 'pending_review', 'count' => $metrics['pending_distributors']]] : []),
             ['label' => 'Con usuarios', 'params' => array_merge($baseQuickFilters, ['relation' => 'with_users']), 'active' => $filters['relation'] === 'with_users', 'count' => $metrics['with_users']],
             ['label' => 'Con pedidos', 'params' => array_merge($baseQuickFilters, ['relation' => 'with_orders']), 'active' => $filters['relation'] === 'with_orders', 'count' => $metrics['with_orders']],
             ['label' => 'ICM Plata', 'params' => array_merge($baseQuickFilters, ['tier' => 'plata']), 'active' => $filters['tier'] === 'plata', 'count' => $metrics['silver_distributors']],
@@ -22,7 +23,7 @@
         >
             <x-slot name="actions">
                 <a href="{{ route('admin.distributors.create') }}" class="btn btn-primary w-full justify-center gap-2 sm:w-auto">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    <x-ui.icon name="plus" class="h-4 w-4" />
                     Nueva empresa distribuidora
                 </a>
             </x-slot>
@@ -38,7 +39,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg>
+                <x-ui.icon name="company" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
@@ -50,7 +51,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <x-ui.icon name="star" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
@@ -62,7 +63,7 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12l4 7-10 13L2 10z"/><path d="M11 3 8 10l4 13 4-13-3-7"/><path d="M2 10h20"/></svg>
+                <x-ui.icon name="gold" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
@@ -74,10 +75,24 @@
             compact
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+                <x-ui.icon name="cart" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
     </section>
+
+    @if($identityRequests->isNotEmpty())
+        <section class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            <h2 class="font-semibold text-slate-900">Piden cambiar su Razón Social o NIT</h2>
+            <ul class="mt-2 space-y-2 text-sm">
+                @foreach($identityRequests as $identityRequest)
+                    <li class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-slate-700">{{ $identityRequest->previous_name }} · {{ $identityRequest->created_at->diffForHumans() }}</span>
+                        <a href="{{ route('admin.distributors.edit', $identityRequest->distributor_id) }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Revisar</a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
 
     <x-ui.card class="mt-4 p-4">
         <div class="flex flex-wrap items-center gap-2">
@@ -113,6 +128,17 @@
                 <option value="">Todos</option>
                 @foreach($tierOptions as $tierKey => $tierLabel)
                     <option value="{{ $tierKey }}" @selected($filters['tier'] === $tierKey)>{{ $tierLabel }}</option>
+                @endforeach
+            </x-ui.select>
+        </div>
+
+        <div>
+            <label class="form-label" for="distributors-advisor">Asesor</label>
+            <x-ui.select id="distributors-advisor" name="advisor">
+                <option value="">Todos</option>
+                <option value="none" @selected($filters['advisor'] === 'none')>Sin asesor</option>
+                @foreach($advisors as $advisor)
+                    <option value="{{ $advisor->id }}" @selected($filters['advisor'] === (string) $advisor->id)>{{ $advisor->name }}</option>
                 @endforeach
             </x-ui.select>
         </div>
@@ -171,7 +197,7 @@
         </div>
     </x-ui.filter-bar>
 
-    <section class="mt-4">
+    <section class="mt-4" x-data="{ selected: [], ids: @js($distributors->pluck('id')->map(fn ($id) => (string) $id)->all()) }">
         @if($distributors->isEmpty())
             <x-ui.empty-state title="No se encontraron empresas distribuidoras" description="Ajusta filtros o crea una nueva empresa para continuar.">
                 <x-slot name="action">
@@ -179,6 +205,33 @@
                 </x-slot>
             </x-ui.empty-state>
         @else
+            <form id="assign-advisor-form"
+                  action="{{ route('admin.distributors.advisor.assign') }}"
+                  method="POST"
+                  data-loading-form
+                  class="card mb-3 flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+                @csrf
+                @method('PATCH')
+                <label class="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox"
+                           class="form-checkbox"
+                           :checked="selected.length === ids.length"
+                           @change="selected = $event.target.checked ? [...ids] : []">
+                    <span x-text="selected.length ? `${selected.length} ${selected.length === 1 ? 'seleccionada' : 'seleccionadas'}` : 'Seleccionar todas en esta página'">Seleccionar todas en esta página</span>
+                </label>
+                <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:justify-end">
+                    <label class="sr-only" for="assign-advisor-id">Asesor para las empresas seleccionadas</label>
+                    <x-ui.select id="assign-advisor-id" name="assign_advisor_id" class="sm:!w-56" required>
+                        <option value="">Elige un asesor</option>
+                        @foreach($advisors->where('is_active', true) as $advisor)
+                            <option value="{{ $advisor->id }}">{{ $advisor->name }}</option>
+                        @endforeach
+                    </x-ui.select>
+                    <button type="submit" class="btn btn-primary justify-center" :disabled="selected.length === 0" data-loading-label="Asignando...">Asignar asesor</button>
+                </div>
+            </form>
+            <x-input-error :messages="array_merge($errors->get('distributor_ids'), $errors->get('assign_advisor_id'))" class="mb-3" />
+
             <div class="table-wrap distributor-index-table">
                 <table class="table-base">
                     <thead>
@@ -186,6 +239,7 @@
                             <th>Empresa</th>
                             <th>Estado</th>
                             <th>Nivel</th>
+                            <th>Asesor</th>
                             <th>Cuenta de acceso</th>
                             <th>Pedidos</th>
                             <th>Creación / Actualización</th>
@@ -203,11 +257,28 @@
                         <tbody x-data="{ expanded: false }" class="align-top" x-bind:class="expanded ? 'is-expanded' : ''">
                             <tr>
                                 <td data-label="Empresa" data-full="true">
-                                    <p class="font-semibold text-slate-900">{{ $distributor->name }}</p>
-                                    <p class="text-xs text-slate-500">ID #{{ $distributor->id }}</p>
+                                    <label class="flex items-start gap-3">
+                                        <input type="checkbox"
+                                               name="distributor_ids[]"
+                                               value="{{ $distributor->id }}"
+                                               form="assign-advisor-form"
+                                               x-model="selected"
+                                               class="form-checkbox mt-1">
+                                        <span>
+                                            <span class="block font-semibold text-slate-900">{{ $distributor->name }}</span>
+                                            <span class="block text-xs text-slate-500">ID #{{ $distributor->id }}</span>
+                                        </span>
+                                    </label>
                                 </td>
                                 <td data-label="Estado"><x-ui.status-badge :status="$statusValue" /></td>
                                 <td data-label="Nivel"><x-ui.tier-badge :tier="$distributor->tier" size="sm" /></td>
+                                <td data-label="Asesor">
+                                    @if($distributor->commercialAdvisor)
+                                        <span class="text-sm text-slate-900">{{ $distributor->commercialAdvisor->name }}</span>
+                                    @else
+                                        <span class="text-sm font-medium text-red-700">Sin asesor</span>
+                                    @endif
+                                </td>
                                 <td data-label="Cuenta de acceso">
                                     @if($distributor->user)
                                         <div class="space-y-0.5">
@@ -241,9 +312,10 @@
                                             <span x-text="expanded ? 'Ocultar detalle' : 'Ver pedidos'"></span>
                                         </button>
                                         <x-ui.action-menu>
-                                            <a href="{{ route('admin.distributors.edit', $distributor) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Editar empresa</a>
+                                            <a href="{{ route('admin.distributors.edit', $distributor) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">{{ $statusValue === 'pending_review' ? 'Revisar solicitud' : 'Editar empresa' }}</a>
                                             <a href="{{ route('admin.orders.index', ['distributor_id' => $distributor->id]) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Ver pedidos</a>
                                             <x-admin.distributors.tier-change-form :distributor="$distributor" variant="menu" />
+                                            @unless($statusValue === 'pending_review')
                                             <form action="{{ route('admin.distributors.status', $distributor) }}" method="POST" data-confirm="{{ $statusValue === 'active' ? '¿Suspender '.$distributor->name.'?' : '¿Activar '.$distributor->name.'?' }}">
                                                 @csrf
                                                 @method('PATCH')
@@ -252,6 +324,7 @@
                                                     {{ $statusValue === 'active' ? 'Suspender' : 'Activar' }}
                                                 </button>
                                             </form>
+                                            @endunless
                                             <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" data-confirm="¿Eliminar {{ $distributor->name }}? Esta acción no se puede deshacer.">
                                                 @csrf
                                                 @method('DELETE')
@@ -262,7 +335,7 @@
                                 </td>
                             </tr>
                             <tr x-show="expanded" x-cloak>
-                                <td colspan="7" class="!p-0">
+                                <td colspan="8" class="!p-0">
                                     <x-admin.distributors.expanded-row
                                         :distributor="$distributor"
                                         :recent-orders="$recentOrders"

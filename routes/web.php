@@ -3,6 +3,7 @@
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProfileEmailController;
 use App\Modules\Catalog\Http\Controllers\CatalogController;
 use App\Modules\Catalog\Http\Controllers\ProductController;
 use App\Modules\Documents\Http\Controllers\TechSheetDownloadController;
@@ -11,6 +12,7 @@ use App\Modules\Orders\Http\Controllers\CheckoutController;
 use App\Modules\Orders\Http\Controllers\OrderController;
 use App\Modules\Orders\Http\Controllers\PaymentReceiptController;
 use App\Modules\Shared\Support\RouteKeyPattern;
+use App\Modules\StockAlerts\Http\Controllers\StockAlertController;
 use Illuminate\Support\Facades\Route;
 
 // Implicitly bound models use bigint primary keys. Constrain their parameters
@@ -45,6 +47,10 @@ Route::get('/dashboard', function () {
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/email', [ProfileEmailController::class, 'store'])->middleware('throttle:6,1')->name('profile.email.store');
+    Route::post('/profile/email/confirm', [ProfileEmailController::class, 'confirm'])->middleware('throttle:10,1')->name('profile.email.confirm');
+    Route::post('/profile/email/resend', [ProfileEmailController::class, 'resend'])->middleware('throttle:6,1')->name('profile.email.resend');
+    Route::delete('/profile/email', [ProfileEmailController::class, 'destroy'])->name('profile.email.destroy');
 });
 Route::get('/products/{product}', [ProductController::class, 'show'])
     ->middleware(['throttle:catalog-scraping', 'suspicious_automation'])
@@ -72,6 +78,14 @@ Route::post('/cart', [CartController::class, 'store'])
     ->block(lockSeconds: 30, waitSeconds: 30)
     ->name('cart.store');
 
+// Guests may ask too: the answer sends them to log in and back to the product.
+Route::post('/stock-alerts', [StockAlertController::class, 'store'])
+    ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+    ->name('stock-alerts.store');
+Route::delete('/stock-alerts', [StockAlertController::class, 'destroy'])
+    ->middleware(['auth', 'throttle:api-endpoints', 'suspicious_automation'])
+    ->name('stock-alerts.destroy');
+
 // Prices are only for signed-in users, so buying is too: cart, checkout and
 // order creation require a session. Existing guest orders keep their links below.
 Route::middleware('auth')->group(function () {
@@ -80,6 +94,10 @@ Route::middleware('auth')->group(function () {
         ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
         ->block(lockSeconds: 30, waitSeconds: 30)
         ->name('cart.update');
+    Route::post('/cart/sku-list', [CartController::class, 'storeSkuList'])
+        ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+        ->block(lockSeconds: 30, waitSeconds: 30)
+        ->name('cart.sku-list');
     Route::delete('/cart/{lineKey}', [CartController::class, 'destroy'])
         ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
         ->block(lockSeconds: 30, waitSeconds: 30)

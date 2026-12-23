@@ -24,6 +24,18 @@
 
     <div class="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
         <div class="space-y-4">
+            @if($isEdit && $distributor->status->value === 'pending_review')
+                @include('admin.distributors.partials.access-request')
+            @endif
+
+            @if($isEdit && $distributor->status->value === 'rejected' && $distributor->rejection_reason)
+                <x-ui.alert variant="warning" :dismissible="false"><strong>Motivo del rechazo:</strong> {{ $distributor->rejection_reason }}</x-ui.alert>
+            @endif
+
+            @if($isEdit && $identityRequest)
+                @include('admin.distributors.partials.identity-request')
+            @endif
+
             <form method="POST"
                   action="{{ $isEdit ? route('admin.distributors.update', $distributor) : route('admin.distributors.store') }}"
                   data-loading-form
@@ -37,10 +49,16 @@
                     <h2 class="card-title">Información general</h2>
                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div class="sm:col-span-2">
-                            <label class="form-label" for="distributor-name">Nombre *</label>
+                            <label class="form-label" for="distributor-name">Razón Social *</label>
                             <x-ui.input id="distributor-name" name="name" :value="old('name', $distributor->name)" required />
-                            <p class="form-help">Nombre comercial visible para usuarios y pedidos.</p>
                             <x-input-error :messages="$errors->get('name')" />
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="form-label" for="distributor-nit">NIT</label>
+                            <x-ui.input id="distributor-nit" name="nit" :value="old('nit', $distributor->nit)" inputmode="numeric" maxlength="40" />
+                            <p class="form-help">Solo números. El cliente no puede cambiar su Razón Social ni su NIT: debe pedirte permiso.</p>
+                            <x-input-error :messages="$errors->get('nit')" />
                         </div>
 
                         <div>
@@ -52,6 +70,18 @@
                             </x-ui.select>
                             <p class="form-help">Solo los distribuidores en estado activo pueden operar en el portal.</p>
                             <x-input-error :messages="$errors->get('status')" />
+                        </div>
+
+                        <div>
+                            <label class="form-label" for="distributor-advisor">Asesor comercial</label>
+                            <x-ui.select id="distributor-advisor" name="commercial_advisor_id">
+                                <option value="">Sin asesor</option>
+                                @foreach($advisors as $advisor)
+                                    <option value="{{ $advisor->id }}" @selected((int) old('commercial_advisor_id', $distributor->commercial_advisor_id) === $advisor->id)>{{ $advisor->name }}{{ $advisor->is_active ? '' : ' (inactivo)' }}</option>
+                                @endforeach
+                            </x-ui.select>
+                            <p class="form-help">Recibe los pedidos de esta empresa y la atiende por WhatsApp. No depende del nivel.</p>
+                            <x-input-error :messages="$errors->get('commercial_advisor_id')" />
                         </div>
                     </div>
                 </x-ui.card>
@@ -100,6 +130,10 @@
                     </div>
                     @if($isEdit)
                         <div class="flex items-center justify-between">
+                            <span class="text-slate-500">Asesor comercial</span>
+                            <span class="font-medium text-slate-900">{{ $distributor->commercialAdvisor?->name ?? 'Sin asesor' }}</span>
+                        </div>
+                        <div class="flex items-center justify-between">
                             <span class="text-slate-500">Cuenta vinculada</span>
                             <span class="font-medium text-slate-900">{{ $distributor->user ? 'Sí' : 'No' }}</span>
                         </div>
@@ -115,7 +149,7 @@
                 </div>
             </x-ui.card>
 
-            @if($isEdit)
+            @if($isEdit && $distributor->status->value !== 'pending_review')
                 <x-ui.card class="p-5">
                     <h2 class="card-title">Estado operativo</h2>
                     <p class="mt-2 text-sm text-slate-600">Activa o suspende el acceso comercial del distribuidor en el portal.</p>

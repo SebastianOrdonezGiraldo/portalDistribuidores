@@ -4,6 +4,7 @@ namespace App\Modules\Orders\Jobs;
 
 use App\Modules\Orders\Mail\PaymentStatusCustomerMail;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +20,7 @@ class SendPaymentStatusNotificationJob implements ShouldQueue
         public readonly string $kind,
     ) {}
 
-    public function handle(): void
+    public function handle(OrderPaymentService $payments): void
     {
         $order = Order::query()->find($this->orderId);
 
@@ -28,7 +29,11 @@ class SendPaymentStatusNotificationJob implements ShouldQueue
         }
 
         try {
-            Mail::to($order->contact_email)->send(new PaymentStatusCustomerMail($order, $this->kind));
+            Mail::to($order->contact_email)->send(new PaymentStatusCustomerMail(
+                $order,
+                $this->kind,
+                $payments->customerActionUrl($order),
+            ));
         } catch (Throwable $exception) {
             Log::warning('payment.notification_send_failed', [
                 'order_id' => $this->orderId,

@@ -36,11 +36,11 @@
                     'ring-4 ring-cyan-100' => $isCurrent,
                 ])>
                     @if($isComplete)
-                        <svg aria-hidden="true" class="h-2.5 w-2.5" viewBox="0 0 12 12" fill="none"><path d="m2.5 6 2 2 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <x-ui.icon name="check" class="h-2.5 w-2.5" />
                     @endif
                 </span>
                 <span @class([
-                    'mt-2 truncate text-[0.62rem] font-medium sm:text-[0.68rem]',
+                    'mt-2 truncate text-xs font-medium sm:text-xs',
                     'text-brand-dark' => $isCurrent,
                     'text-slate-600' => $isComplete,
                     'text-slate-400' => ! ($isComplete || $isCurrent),

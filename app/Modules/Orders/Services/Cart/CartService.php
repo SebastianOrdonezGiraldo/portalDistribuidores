@@ -523,6 +523,31 @@ class CartService
         return $this->resolvedItems;
     }
 
+    /**
+     * Saved lines items() leaves out because the product or variant left the catalog.
+     *
+     * @return Collection<int, array{line_key:string, name:string, sku:string, qty:int}>
+     */
+    public function unavailableLines(): Collection
+    {
+        $missing = collect($this->rawItems())->except($this->items()->pluck('line_key')->all());
+
+        if ($missing->isEmpty()) {
+            return collect();
+        }
+
+        $products = Product::query()->whereIn('id', $missing->pluck('product_id'))->get(['id', 'name', 'sku'])->keyBy('id');
+
+        return $missing
+            ->map(fn (array $item, string $lineKey): array => [
+                'line_key' => $lineKey,
+                'name' => (string) ($products->get($item['product_id'])->name ?? 'Producto retirado'),
+                'sku' => (string) ($products->get($item['product_id'])->sku ?? '—'),
+                'qty' => (int) $item['qty'],
+            ])
+            ->values();
+    }
+
     public function pricingResult(): ?OrderPricingResult
     {
         $this->items();
@@ -705,7 +730,9 @@ class CartService
      */
     private function rawItemsForCart(Cart $cart): array
     {
+        // PostgreSQL returns updated rows last: without an order, lines would jump around.
         return $cart->items()
+            ->orderBy('id')
             ->get(['line_key', 'product_id', 'product_variant_id', 'qty', 'unit_label'])
             ->mapWithKeys(fn (CartItem $item): array => [
                 $item->line_key => [

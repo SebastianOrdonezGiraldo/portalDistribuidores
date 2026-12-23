@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Actions;
 
+use App\Modules\Catalog\Jobs\GenerateProductPhotoSizesJob;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductPhoto;
 use App\Modules\Catalog\Security\SafeUploadValidator;
@@ -35,6 +36,8 @@ class UploadProductPhotoAction
             // Delegate to the canonical action to enforce the "single primary" rule.
             $this->setPrimaryPhotoAction->execute($product, $photo);
         }
+
+        GenerateProductPhotoSizesJob::queueFor($photo);
 
         return $photo->refresh();
     }

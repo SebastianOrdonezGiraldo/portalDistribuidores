@@ -13,6 +13,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Queries\OrderEditCatalogOptionsQuery;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Orders\Services\OrderPdfGenerator;
+use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Shared\Enums\OrderEditor;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -85,11 +86,15 @@ class CompanyOrderController extends Controller
         $scopeQuery = Order::query()
             ->where('distributor_id', $user->distributor_id)
             ->when(! empty($filters['q']), function ($query) use ($filters) {
-                $term = trim((string) $filters['q']);
+                $term = '%'.mb_strtolower(trim((string) $filters['q'])).'%';
                 $query->where(function ($sub) use ($term) {
-                    $sub->where('oc_number', 'like', "%{$term}%")
-                        ->orWhere('company_name', 'like', "%{$term}%")
-                        ->orWhere('contact_name', 'like', "%{$term}%");
+                    foreach (['oc_number', 'company_name', 'contact_name', 'city'] as $column) {
+                        $sub->orWhereRaw("LOWER({$column}) LIKE ?", [$term]);
+                    }
+
+                    $sub->orWhereHas('items', fn ($items) => $items
+                        ->whereRaw('LOWER(product_name_snapshot) LIKE ?', [$term])
+                        ->orWhereRaw('LOWER(sku_snapshot) LIKE ?', [$term]));
                 });
             })
             ->when(! empty($filters['date_from']), fn ($query) => $query->whereDate('created_at', '>=', $filters['date_from']))
@@ -110,7 +115,7 @@ class CompanyOrderController extends Controller
             );
 
         $orders = (clone $baseQuery)
-            ->with(['user', 'statusHistory.actor'])
+            ->with(['user', 'statusHistory.actor', 'paymentReviews'])
             ->latest()
             ->paginate(20)
             ->withQueryString();
@@ -156,11 +161,11 @@ class CompanyOrderController extends Controller
      * @response 403 {"message":"No autorizado"}
      * @response 404 {"message":"Pedido no encontrado"}
      */
-    public function show(Order $order): View
+    public function show(Order $order, OrderPaymentService $paymentService): View
     {
         $this->authorize('view', $order);
 
-        $order->load('items', 'distributor', 'user', 'statusHistory.actor');
+        $order->load('items', 'distributor', 'user', 'statusHistory.actor', 'paymentReviews');
 
         $items = $order->items;
         $totals = [
@@ -176,6 +181,7 @@ class CompanyOrderController extends Controller
             'order' => $order,
             'totals' => $totals,
             'hasFinancialGap' => $hasFinancialGap,
+            'paymentUploadUrl' => session('payment_upload_url') ?? $paymentService->uploadUrlFor($order),
         ]);
     }
 
@@ -371,22 +377,29 @@ class CompanyOrderController extends Controller
                 continue;
             }
 
-            $cartService->add(
-                product: $product,
-                qty: max(1, (int) $item->qty),
-                unitLabel: $item->unit_label ?? 'unidad',
-                variant: $variant,
-            );
+            try {
+                $cartService->add(
+                    product: $product,
+                    qty: max(1, (int) $item->qty),
+                    unitLabel: $item->unit_label ?? 'unidad',
+                    variant: $variant,
+                );
+            } catch (DomainException) {
+                // One line short of stock must not stop the rest of the order.
+                $skipped[] = $item->product_name_snapshot.' (no hay suficientes unidades)';
+
+                continue;
+            }
 
             $added++;
         }
 
         if ($added === 0) {
             return redirect()->route('catalog.index')
-                ->with('warning', 'No se pudo agregar ningún producto al carrito. Puede que todos estén inactivos o requieran selección de variante.');
+                ->with('warning', 'No se pudo agregar ningún producto al carrito: '.implode(', ', $skipped).'.');
         }
 
-        $statusMessage = "Se agregaron {$added} producto(s) al carrito desde {$order->oc_number}.";
+        $statusMessage = ($added === 1 ? 'Se agregó 1 producto' : "Se agregaron {$added} productos")." al carrito desde {$order->oc_number}.";
 
         if (! empty($skipped)) {
             $skippedList = implode(', ', $skipped);

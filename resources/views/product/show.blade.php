@@ -17,11 +17,8 @@ View contract:
     @php
         $defaultQty = $stepValue;
         $defaultStockLimit = is_numeric($stock ?? null) ? max(0, (int) floor((float) $stock)) : null;
-        $mainPhotoUrl = $mainPhoto ? \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($mainPhoto->path) : null;
+        $mainPhotoUrl = $mainPhoto?->url('large');
         $mainPhotoDimensions = $mainPhoto?->resolvedDimensions() ?? ['width' => 1200, 'height' => 1200];
-        $mainPhotoSrcset = $mainPhoto?->responsiveSrcsetFromKnownVariants();
-        $mainPhotoSizes = '(min-width: 1024px) 50vw, 100vw';
-        $thumbSizes = '64px';
         $showTierPricing = (bool) ($showTierPricing ?? false);
         $showDualPricing = (bool) ($showDualPricing ?? false);
         $isLockedDiscount = (bool) ($isLockedDiscount ?? false);
@@ -41,39 +38,11 @@ View contract:
 
     {{-- Mismo chrome de header que el catálogo (catalogToolbar), no el buscador global. --}}
     <x-slot name="catalogToolbar">
-        <form method="GET" action="{{ route('catalog.index') }}" class="catalog-toolbar">
-            <div class="catalog-toolbar-meta">
-                <nav aria-label="Breadcrumb" class="catalog-toolbar-breadcrumb">
-                    <ol class="flex flex-wrap items-center gap-1">
-                        <li>
-                            <a href="{{ auth()->check() ? route('dashboard') : route('catalog.index') }}" class="catalog-toolbar-breadcrumb-link">Inicio</a>
-                        </li>
-                        <li aria-hidden="true">/</li>
-                        <li>
-                            <a href="{{ route('catalog.index') }}" class="catalog-toolbar-breadcrumb-link">Catálogo</a>
-                        </li>
-                        @if($product->category_id)
-                            <li aria-hidden="true">/</li>
-                            <li>
-                                <a
-                                    href="{{ route('catalog.index', ['category_id' => $product->category_id]) }}"
-                                    class="catalog-toolbar-breadcrumb-link"
-                                >{{ $categoryName }}</a>
-                            </li>
-                        @endif
-                        <li aria-hidden="true">/</li>
-                        <li class="catalog-toolbar-breadcrumb-current max-w-[12rem] truncate sm:max-w-xs">{{ $product->name }}</li>
-                    </ol>
-                </nav>
-            </div>
-
+        <form method="GET" action="{{ route('catalog.index') }}" class="catalog-toolbar catalog-toolbar--search-only">
             <div class="catalog-toolbar-controls">
                 <div class="catalog-search-field">
                     <label class="sr-only" for="product-top-search">Buscar productos</label>
-                    <svg xmlns="http://www.w3.org/2000/svg" class="catalog-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="11" cy="11" r="8" />
-                        <path d="m21 21-4.35-4.35" />
-                    </svg>
+                    <x-ui.icon name="search" class="catalog-search-icon" />
                     <input
                         id="product-top-search"
                         type="text"
@@ -87,17 +56,38 @@ View contract:
         </form>
     </x-slot>
 
-    <div class="product-detail-page space-y-5 pb-32 sm:pb-24 lg:pb-8">
+    <div class="product-detail-page space-y-4 pb-24 lg:pb-8">
+        <nav aria-label="Breadcrumb" class="product-breadcrumb">
+            <ol class="flex min-w-0 items-center gap-1.5">
+                <li>
+                    <a href="{{ auth()->check() ? route('dashboard') : route('catalog.index') }}" class="focus-ring">Inicio</a>
+                </li>
+                <li aria-hidden="true">/</li>
+                <li>
+                    <a href="{{ route('catalog.index') }}" class="focus-ring">Catálogo</a>
+                </li>
+                @if($product->category_id)
+                    <li aria-hidden="true">/</li>
+                    <li>
+                        <a
+                            href="{{ route('catalog.index', ['category_id' => $product->category_id]) }}"
+                            class="focus-ring"
+                        >{{ $categoryName }}</a>
+                    </li>
+                @endif
+                <li aria-hidden="true">/</li>
+                <li aria-current="page" class="min-w-0 truncate text-slate-700">{{ $product->name }}</li>
+            </ol>
+        </nav>
 
         {{-- ──────────────────────────────────────────────────────────────
              HERO: imagen (izquierda) + info + compra (derecha)
         ────────────────────────────────────────────────────────────────── --}}
-        <section class="product-detail-hero overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft sm:rounded-2xl lg:grid lg:grid-cols-2">
+        <section class="product-detail-hero overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
 
-            {{-- Imagen principal: 50% en escritorio, miniaturas integradas abajo --}}
-            <div class="relative flex flex-col overflow-hidden border-b border-slate-200 bg-slate-50/80 lg:border-b-0 lg:border-r">
-                <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(54,177,187,0.12),transparent_45%),radial-gradient(circle_at_82%_88%,rgba(15,23,42,0.05),transparent_40%)]"></div>
-                <div class="group/img relative flex min-h-[14rem] flex-1 items-center justify-center px-5 py-6 sm:min-h-[24rem] sm:px-10 sm:py-10">
+            {{-- Imagen principal con miniaturas integradas abajo --}}
+            <div class="relative flex flex-col overflow-hidden border-b border-slate-200 bg-white lg:border-b-0 lg:border-r">
+                <div class="group/img relative flex h-52 items-center justify-center p-4 sm:h-72 lg:h-auto lg:min-h-[22rem] lg:flex-1 lg:p-8">
                     @if($mainPhoto)
                         <img
                             data-product-main-image
@@ -108,20 +98,17 @@ View contract:
                             loading="eager"
                             fetchpriority="high"
                             decoding="sync"
-                            @if($mainPhotoSrcset)
-                                srcset="{{ $mainPhotoSrcset }}"
-                                sizes="{{ $mainPhotoSizes }}"
-                            @endif
-                            class="h-full max-h-[28rem] w-full object-contain object-center drop-shadow-[0_20px_28px_rgba(15,23,42,0.18)] transition duration-500 ease-out will-change-transform group-hover/img:scale-[1.06]"
+                            data-image-fallback
+                            class="h-full w-full object-contain object-center lg:max-h-[24rem]"
                         >
+                        <div class="hidden text-center text-sm text-slate-500" data-main-image-placeholder>
+                            <x-ui.icon name="image" class="mx-auto mb-2 h-10 w-10 text-slate-300" />
+                            Imagen no disponible
+                        </div>
                     @else
                         <div class="flex flex-col items-center justify-center gap-3 text-center">
                             <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-soft">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
-                                    <rect x="3" y="5" width="18" height="14" rx="2"/>
-                                    <path d="m8 13 2.5-2.5 2.5 2.5 3-3 2 2"/>
-                                    <circle cx="9" cy="9" r="1.2"/>
-                                </svg>
+                                <x-ui.icon name="image" class="h-14 w-14 text-slate-300" />
                             </div>
                             <p class="text-xs font-medium text-slate-400">Sin imagen disponible</p>
                         </div>
@@ -129,39 +116,29 @@ View contract:
                 </div>
 
                 @if($galleryPhotos->count() > 1)
-                    <div class="relative px-5 pb-5 sm:px-8 sm:pb-6" data-product-gallery>
+                    <div class="relative px-4 pb-4" data-product-gallery>
                         <div class="flex gap-2 overflow-x-auto py-1" style="scrollbar-width: thin;">
                             @foreach($galleryPhotos as $photo)
                                 @php
-                                    $thumbUrl = \App\Modules\Shared\Support\PublicMediaUrl::fromPublicDisk($photo->path);
                                     $thumbDimensions = $photo->resolvedDimensions();
-                                    $thumbSrcset = $photo->responsiveSrcsetFromKnownVariants();
                                 @endphp
                                 <button
                                     type="button"
                                     data-product-thumb
-                                    data-src="{{ $thumbUrl }}"
+                                    data-src="{{ $photo->url('large') }}"
                                     data-alt="{{ $product->name }}"
                                     data-width="{{ $thumbDimensions['width'] }}"
                                     data-height="{{ $thumbDimensions['height'] }}"
-                                    @if($thumbSrcset)
-                                        data-srcset="{{ $thumbSrcset }}"
-                                        data-sizes="{{ $mainPhotoSizes }}"
-                                    @endif
                                     class="group/thumb h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 bg-white/90 transition focus-ring sm:h-16 sm:w-16 {{ $loop->first ? 'border-brand-primary shadow-sm' : 'border-white/70 hover:border-slate-300 hover:bg-white' }}"
                                     aria-label="Ver imagen {{ $loop->iteration }}"
                                 >
                                     <img
-                                        src="{{ $thumbUrl }}"
+                                        src="{{ $photo->url('small') }}"
                                         alt="{{ $product->name }}"
                                         width="{{ $thumbDimensions['width'] }}"
                                         height="{{ $thumbDimensions['height'] }}"
                                         loading="{{ $loop->first ? 'eager' : 'lazy' }}"
                                         decoding="async"
-                                        @if($thumbSrcset)
-                                            srcset="{{ $thumbSrcset }}"
-                                            sizes="{{ $thumbSizes }}"
-                                        @endif
                                         class="h-full w-full object-contain p-1 transition duration-200 group-hover/thumb:scale-105"
                                     >
                                 </button>
@@ -171,35 +148,25 @@ View contract:
                 @endif
             </div>
 
-            {{-- Información y compra: 50% en escritorio --}}
-            <div class="flex flex-col divide-y divide-slate-100">
+            {{-- Información y compra --}}
+            <div class="flex flex-col gap-4 p-4 sm:p-6 lg:p-7">
 
                 {{-- Bloque: información del producto --}}
-                <div class="p-5 sm:p-7 lg:p-7 xl:p-8">
+                <div>
 
                     {{-- Badges de estado --}}
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="mb-2 flex flex-wrap items-center gap-2 empty:hidden">
                         @if($product->isCurrentlyNew())
-                            <span class="inline-flex items-center rounded-full bg-[#309EA7] px-2.5 py-1 text-[0.65rem] font-bold uppercase tracking-[0.08em] text-white shadow-sm sm:text-[0.7rem]" data-product-new-badge>
+                            <span class="inline-flex items-center rounded-full bg-brand-primary px-2.5 py-1 text-xs font-bold text-white shadow-sm sm:text-xs" data-product-new-badge>
                                 NUEVO
                             </span>
                         @endif
 
                         {{-- Solo Oro muestra badge de precio activo; en Plata confundiría con el precio a pagar. --}}
                         @if($showDualPricing && ! $isLockedDiscount)
-                            <span class="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-[0.7rem] font-semibold text-amber-950">
+                            <span class="inline-flex items-center rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-950">
                                 {{ $priceBadge }}
                             </span>
-                        @endif
-
-                        <x-ui.badge :variant="$availability['badge']" class="!normal-case !tracking-normal">
-                            {{ $availability['label'] }}
-                        </x-ui.badge>
-
-                        @if($isLowStock)
-                            <x-ui.badge variant="warning" class="!normal-case !tracking-normal">
-                                Alta rotación
-                            </x-ui.badge>
                         @endif
 
                         @if($discountPercent)
@@ -209,36 +176,18 @@ View contract:
                         @endif
                     </div>
 
-                    {{-- Categoría como overline --}}
-                    <p class="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-brand-primary">
-                        {{ $categoryName }}
-                    </p>
-
                     {{-- Nombre del producto --}}
-                    <h1 class="mt-1.5 text-balance text-xl font-bold leading-snug text-slate-950 sm:text-[1.65rem]">
+                    <h1 class="text-balance text-lg font-bold leading-snug text-slate-950 sm:text-2xl">
                         {{ $product->name }}
                     </h1>
 
-                    {{-- Marca + SKU en línea --}}
-                    <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                    {{-- Marca + SKU --}}
+                    <div class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
+                        @if(filled($product->brand))
+                            <p>Marca <span class="font-semibold text-slate-900">{{ $brand }}</span></p>
+                        @endif
                         <div class="flex items-center gap-1.5">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
-                                <line x1="7" y1="7" x2="7.01" y2="7"/>
-                            </svg>
-                            <span class="text-slate-500">Marca</span>
-                            <span class="font-semibold text-slate-900">{{ $brand }}</span>
-                        </div>
-
-                        <div class="h-3.5 w-px bg-slate-200" aria-hidden="true"></div>
-
-                        <div class="flex items-center gap-1.5">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <rect x="9" y="9" width="13" height="13" rx="2"/>
-                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                            </svg>
-                            <span class="text-slate-500">SKU</span>
-                            <span class="font-mono font-semibold text-slate-900">{{ $product->sku }}</span>
+                            <p>SKU <span class="font-semibold text-slate-900">{{ $product->sku }}</span></p>
                             <button
                                 type="button"
                                 data-copy-sku
@@ -247,39 +196,20 @@ View contract:
                                 class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-400 transition hover:border-slate-300 hover:text-slate-600 focus-ring"
                                 aria-label="Copiar SKU"
                             >
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <rect x="9" y="9" width="13" height="13" rx="2"/>
-                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                                </svg>
+                                <x-ui.icon name="copy" class="h-3.5 w-3.5" />
                             </button>
                         </div>
                     </div>
 
-                    {{-- Descripción resumida --}}
-                    @if(! blank($product->description))
-                        <div class="mt-5 border-t border-slate-100 pt-5">
-                            <p class="line-clamp-3 text-sm leading-relaxed text-slate-600">{{ $product->description }}</p>
-                            <button type="button" data-tab-target="descripcion" class="mt-2 inline-flex items-center gap-1 rounded text-xs font-semibold text-brand-primary transition hover:underline focus-ring">
-                                Ver descripción completa
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                                    <path d="m9 18 6-6-6-6"/>
-                                </svg>
-                            </button>
-                        </div>
-                    @else
-                        <p class="mt-4 text-sm leading-relaxed text-slate-500">{{ $availability['helper'] }}</p>
-                    @endif
                 </div>
 
                 {{-- Bloque: precio y acción de compra --}}
-                <div class="border-t border-slate-100 bg-white p-5 sm:p-6 lg:p-7">
+                <div class="border-t border-slate-100 pt-4">
 
                     {{-- Promo --}}
                     @if($promoLabel)
                         <div class="mb-4 flex items-center gap-2 rounded-lg border border-brand-primary/20 bg-brand-primary/5 px-3 py-2">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-                            </svg>
+                            <x-ui.icon name="lightning" class="h-5 w-5 shrink-0 text-brand-primary" />
                             <p class="text-sm font-semibold text-brand-dark">{{ $promoLabel }}</p>
                         </div>
                     @endif
@@ -287,14 +217,17 @@ View contract:
                     {{-- Precio: solo con sesión; los visitantes reciben la invitación a ingresar --}}
                     @if(! $canViewPrices)
                         <x-catalog.login-for-prices class="mb-5" />
+                        @if(! $canBuy && $product->is_active)
+                            <x-catalog.stock-alert-button :product="$product" class="mb-5 !min-h-11" />
+                        @endif
                     @else
-                    <div class="mb-5">
+                    <div class="mb-3">
                         @if($showDualPricing)
                             @if($isLockedDiscount)
                                 {{-- Plata: tu precio es el héroe; Oro es una pista discreta --}}
                                 <div class="product-detail-price">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-400">Tu precio</p>
+                                        <p class="text-xs font-semibold text-slate-400">Tu precio</p>
                                         @if($distributorTier)
                                             <x-tier.badge :tier="$distributorTier" size="sm" :interactive="$distributorTier->hasBenefitsModal()" />
                                         @endif
@@ -317,9 +250,7 @@ View contract:
                                             @click="$dispatch('open-modal', 'tier-upgrade')"
                                         >
                                             <span class="product-detail-price__nudge-label">
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0 text-amber-700" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                    <path d="M12 2.5 14.6 8l6 .5-4.6 4 1.4 5.8L12 15.8 6.6 18.3 8 12.5 3.4 8.5l6-.5L12 2.5Z"/>
-                                                </svg>
+                                                <x-ui.icon name="star" class="h-4 w-4 shrink-0 text-amber-700" />
                                                 Con Oro
                                             </span>
                                             <span
@@ -341,7 +272,7 @@ View contract:
                                 {{-- Oro: precio activo grande; estándar tachado y ahorro compacto --}}
                                 <div class="product-detail-price">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <p class="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-amber-800/70">{{ $tierPriceLabel }}</p>
+                                        <p class="text-xs font-semibold text-amber-800/70">{{ $tierPriceLabel }}</p>
                                         @if($distributorTier)
                                             <x-tier.badge :tier="$distributorTier" size="sm" :interactive="$distributorTier->hasBenefitsModal()" />
                                         @endif
@@ -374,8 +305,8 @@ View contract:
                                 </div>
                             @endif
                         @else
-                            <p class="text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-slate-400">Precio</p>
-                            <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                <span class="sr-only">Precio</span>
                                 <span
                                     class="product-detail-price__hero tabular-nums text-slate-950"
                                     data-variant-price-target
@@ -391,32 +322,18 @@ View contract:
                     </div>
                     @endif
 
-                    {{-- Disponibilidad + stock (fila compacta) --}}
-                    <div class="mb-5 flex flex-wrap items-start gap-x-5 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3">
-                        <div class="min-w-0">
-                            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-400">Disponibilidad</p>
-                            <div class="mt-1">
-                                <x-ui.badge :variant="$availability['badge']" class="!normal-case !tracking-normal">
-                                    {{ $availability['label'] }}
-                                </x-ui.badge>
-                            </div>
-                        </div>
-                        <div class="hidden h-10 w-px bg-slate-200 sm:block" aria-hidden="true"></div>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-slate-400">Stock</p>
-                            <p
-                                class="mt-1 text-sm font-semibold text-slate-900"
-                                data-variant-stock-target
-                                data-default-value="{{ $stockLabel }}"
-                            >{{ $stockLabel }}</p>
-                            <p class="mt-0.5 text-xs {{ $stockIsStale ? 'text-amber-700' : 'text-slate-400' }}">
-                                {{ $stockFreshnessLabel }}
-                                @if($stockIsStale)
-                                    · Puede requerir actualización
-                                @endif
-                            </p>
-                        </div>
-                    </div>
+                    {{-- Disponibilidad en una línea; las variantes la actualizan al elegir --}}
+                    <p class="product-stock" data-variant-stock-level data-level="{{ $stockLevel }}" data-default-level="{{ $stockLevel }}">
+                        <span class="product-stock-dot" aria-hidden="true"></span>
+                        <span
+                            class="product-stock-label"
+                            data-variant-stock-target
+                            data-default-value="{{ $stockLabel }}"
+                        >{{ $stockLabel }}</span>
+                        @if($stockSyncedAt)
+                            <span class="text-xs text-slate-500">{{ $stockFreshnessLabel }}</span>
+                        @endif
+                    </p>
 
                     {{-- Formulario de compra (solo con sesión: las variantes llevan precios) --}}
                     @if($canViewPrices)
@@ -425,6 +342,7 @@ View contract:
                         action="{{ route('cart.store') }}"
                         method="POST"
                         data-loading-form
+                        data-product-name="{{ $product->name }}"
                         data-qty-control
                         data-min-multiple="{{ $stepValue }}"
                         data-default-stock="{{ $defaultStockLimit ?? '' }}"
@@ -459,7 +377,7 @@ View contract:
                                             $variantValue = $variant->attributeValue?->value ?? 'Valor';
                                             $variantStockLabel = is_null($variantStock)
                                                 ? 'Stock a confirmar'
-                                                : $formatQty($variantStock).' '.$unitLabelLower;
+                                                : $formatQty($variantStock).' '.((float) $variantStock === 1.0 ? $unitLabelLower : $unitsLabel);
                                         @endphp
                                         <option
                                             value="{{ $variant->id }}"
@@ -480,19 +398,23 @@ View contract:
 
                         {{-- Cantidad + CTA --}}
                         <div>
-                            <label for="purchase-qty" class="mb-2 block text-sm font-semibold text-slate-700">
-                                Cantidad a agregar
-                            </label>
+                            <label for="purchase-qty" class="sr-only">Cantidad a agregar</label>
 
-                            <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-3">
-                                {{-- Stepper de cantidad --}}
-                                <div class="inline-flex w-fit shrink-0 items-center rounded-xl border border-slate-300 bg-white shadow-sm">
+                            {{-- Un solo control de compra: bajo 1024 px queda fijo abajo. --}}
+                            <div class="product-buy-bar">
+                                @if($canBuy)
+                                    <p class="product-buy-bar-price">
+                                        <span data-variant-mobile-price-target data-default-value="{{ $formattedPrice }}">{{ $formattedPrice }}</span>
+                                        <small>{{ $vatLabel }}</small>
+                                    </p>
+                                @endif
+                                @if($canBuy)
+                                <div class="inline-flex w-fit shrink-0 items-center rounded-lg border border-slate-300 bg-white">
                                     <button
                                         type="button"
                                         data-qty-step="-1"
-                                        class="inline-flex h-11 w-10 items-center justify-center rounded-l-xl text-lg font-medium text-slate-700 transition hover:bg-slate-100 focus-ring disabled:cursor-not-allowed disabled:opacity-40"
+                                        class="inline-flex h-11 w-9 sm:w-10 items-center justify-center rounded-l-lg text-lg font-medium text-slate-700 transition hover:bg-slate-100 focus-ring disabled:cursor-not-allowed disabled:opacity-40"
                                         aria-label="Disminuir cantidad"
-                                        @disabled(! $canBuy)
                                     >−</button>
                                     <input
                                         id="purchase-qty"
@@ -506,87 +428,73 @@ View contract:
                                         data-qty-input
                                         data-primary-qty
                                         data-shared-qty
-                                        class="no-number-spinner w-14 border-0 bg-transparent text-center text-base font-bold text-slate-900 focus:ring-0 disabled:opacity-50"
-                                        @disabled(! $canBuy)
+                                        class="no-number-spinner w-11 border-0 px-0 sm:w-14 bg-transparent text-center text-base font-bold text-slate-900 focus:ring-0 disabled:opacity-50"
                                         aria-label="Cantidad"
                                     >
                                     <button
                                         type="button"
                                         data-qty-step="1"
-                                        class="inline-flex h-11 w-10 items-center justify-center rounded-r-xl text-lg font-medium text-slate-700 transition hover:bg-slate-100 focus-ring disabled:cursor-not-allowed disabled:opacity-40"
+                                        class="inline-flex h-11 w-9 sm:w-10 items-center justify-center rounded-r-lg text-lg font-medium text-slate-700 transition hover:bg-slate-100 focus-ring disabled:cursor-not-allowed disabled:opacity-40"
                                         aria-label="Aumentar cantidad"
-                                        @disabled(! $canBuy)
                                     >+</button>
                                 </div>
+                                @endif
 
                                 {{-- Botón principal CTA --}}
+                                @if(! auth()->user()?->isAdmin() && $product->is_active)
+                                    @if($hasVariants)
+                                        <x-catalog.stock-alert-button :product="$product" follows-variant class="hidden !min-h-11 !w-auto flex-1" />
+                                    @elseif(! $canBuy)
+                                        <x-catalog.stock-alert-button :product="$product" class="!min-h-11 !w-auto flex-1" />
+                                    @endif
+                                @endif
+                                @if($canBuy || auth()->user()?->isAdmin() || ! $product->is_active)
                                 <button
                                     type="submit"
-                                    class="btn btn-primary h-11 w-full justify-center gap-2 text-sm font-semibold sm:flex-1"
+                                    class="btn btn-primary h-11 flex-1 justify-center gap-2 whitespace-nowrap text-sm font-semibold max-lg:!px-3"
                                     data-loading-label="Agregando..."
                                     @disabled(! $canBuy)
                                 >
                                     @if($canBuy)
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <circle cx="10" cy="20.5" r="1.25"/><circle cx="17.5" cy="20.5" r="1.25"/>
-                                            <path d="M3 3h2l2.3 10.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 1.9-1.4L21 7H7.2"/>
-                                        </svg>
-                                        Agregar al pedido
+                                        <x-ui.icon name="cart" class="h-5 w-5 shrink-0 max-sm:hidden" />
+                                        <span>Agregar<span class="max-sm:hidden"> al pedido</span></span>
                                     @else
                                         No disponible
                                     @endif
                                 </button>
+                                @endif
                             </div>
 
                             {{-- Indicadores de múltiplo y no disponible --}}
                             @if($minMultiple > 1)
                                 <p class="mt-2 flex items-center gap-1 text-xs text-slate-400">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                                    </svg>
+                                    <x-ui.icon name="info" class="h-3.5 w-3.5" />
                                     Se vende en múltiplos de {{ $stepValue }} {{ $unitLabelLower }}.
                                 </p>
                             @endif
 
-                            @if(! $canBuy)
-                                <div class="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-4 w-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-                                        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-                                    </svg>
-                                    <p class="text-xs font-medium text-amber-800">
-                                        Sin inventario inmediato.
-                                        <button type="button" data-tab-target="alternativas" class="underline hover:no-underline">Consulta las alternativas</button>.
-                                    </p>
-                                </div>
-                            @endif
                         </div>
                     </form>
                     @endif
 
-                    {{-- Info comercial: entrega --}}
+                    @if(! $canBuy)
+                        <p class="mt-3 text-sm text-slate-600">
+                            Sin inventario inmediato.
+                            @if($alternativeProducts->total() > 0)
+                                <button type="button" data-tab-target="alternativas" class="focus-ring font-semibold text-brand-dark underline">Ver alternativas con stock ({{ $alternativeProducts->total() }})</button>
+                            @elseif($relatedProducts->total() > 0)
+                                <a href="#relacionados" class="focus-ring font-semibold text-brand-dark underline">Ver productos relacionados</a>
+                            @endif
+                        </p>
+                    @endif
+
+                    {{-- Entrega: solo si el producto tiene un dato real --}}
                     @if($leadTimeLabel || $etaLabel)
-                        <div class="mt-5 space-y-2 border-t border-slate-200 pt-4">
-                            @if($leadTimeLabel)
-                                <div class="flex items-center gap-2 text-xs text-slate-500">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                                    </svg>
-                                    <span>{{ $leadTimeLabel }}</span>
-                                </div>
-                            @endif
-                            @if($etaLabel)
-                                <div class="flex items-center gap-2 text-xs text-slate-500">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                        <polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/>
-                                    </svg>
-                                    <span>{{ $etaLabel }}</span>
-                                </div>
-                            @endif
-                        </div>
+                        <p class="mt-3 text-sm text-slate-600">{{ implode(' · ', array_filter([$leadTimeLabel, $etaLabel])) }}</p>
                     @endif
                 </div>
+
+                @include('product.partials.documents')
             </div>
         </section>
 
@@ -594,6 +502,7 @@ View contract:
         {{-- ──────────────────────────────────────────────────────────────
              Pestañas de contenido: solo se muestra un panel a la vez
         ────────────────────────────────────────────────────────────────── --}}
+        @if(count($sections) > 1)
         <nav
             class="-mx-3 overflow-x-auto border-y border-slate-200 bg-white/95 backdrop-blur sm:-mx-6 lg:-mx-8"
             aria-label="Información del producto"
@@ -616,20 +525,19 @@ View contract:
                 @endforeach
             </div>
         </nav>
+        @endif
 
         {{-- ──────────────────────────────────────────────────────────────
              Sección: Descripción
         ────────────────────────────────────────────────────────────────── --}}
         <section id="product-panel-descripcion" role="tabpanel" aria-labelledby="product-tab-descripcion" data-tab-panel="descripcion" class="card overflow-hidden">
-            <div class="border-b border-slate-100 px-6 py-4 sm:px-7">
-                <h2 class="text-lg font-bold text-slate-950">Descripción del producto</h2>
+            <div class="border-b border-slate-100 px-4 py-3 sm:px-6">
+                <h2 class="text-base font-bold text-slate-950">Descripción del producto</h2>
             </div>
-            <div class="px-6 py-5 sm:px-7 sm:py-6">
+            <div class="px-4 py-4 sm:px-6 sm:py-5">
                 @if(blank($product->description))
                     <div class="flex items-start gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-5 py-4">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                        </svg>
+                        <x-ui.icon name="info" class="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />
                         <div>
                             <p class="text-sm font-semibold text-slate-700">Sin descripción comercial</p>
                             <p class="mt-0.5 text-sm text-slate-500">
@@ -638,310 +546,17 @@ View contract:
                         </div>
                     </div>
                 @else
-                    <div class="prose prose-sm prose-slate max-w-none">
-                        <p class="whitespace-pre-line leading-relaxed text-slate-700">{{ $product->description }}</p>
-                    </div>
+                    @include('product.partials.description')
                 @endif
             </div>
         </section>
 
-        {{-- ──────────────────────────────────────────────────────────────
-             Sección: Documentos — ⚠️ Afecta descargas de PDF protegidas
-             Si se modifica la ruta route('documents.tech-sheet.download')
-             o route('documents.manual.download')
-             o route('documents.invima.download')
-             o route('documents.quick-guide.download')
-             también se debe actualizar el controlador de documentos.
-        ────────────────────────────────────────────────────────────────── --}}
-        <section id="product-panel-documentos" role="tabpanel" aria-labelledby="product-tab-documentos" data-tab-panel="documentos" class="card overflow-hidden" hidden>
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4 sm:px-7">
-                <div>
-                    <h2 class="text-lg font-bold text-slate-950">Documentos</h2>
-                    <p class="mt-0.5 text-xs text-slate-500">Fichas técnicas, manuales y documentos comerciales</p>
-                </div>
-                @if(! is_null($remainingDownloads))
-                    <div class="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                            <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-                        </svg>
-                        <span class="text-xs font-semibold text-slate-600">
-                            {{ $remainingDownloads }}/{{ $techSheetMonthlyLimit }} descargas restantes este mes
-                        </span>
-                    </div>
-                @endif
-            </div>
-
-            <div class="px-6 py-5 sm:px-7 sm:py-6">
-                @php
-                    $hasAnyDocument = $techSheet || $manual || $productVideo || $invima || $quickGuide || $secondaryDocuments->isNotEmpty();
-                @endphp
-
-                @if(! $hasAnyDocument)
-                    <div class="flex items-start gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-5 py-4">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                        </svg>
-                        <div>
-                            <p class="text-sm font-semibold text-slate-700">Sin documentos disponibles</p>
-                            <p class="mt-0.5 text-sm text-slate-500">Solicita la ficha técnica o documentos a tu asesor comercial.</p>
-                        </div>
-                    </div>
-                @else
-                    {{-- Grid principal: Ficha técnica + Manual de usuario + Video de apoyo + INVIMA + Guía rápida --}}
-                    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-
-                        {{-- Tarjeta izquierda: Ficha técnica --}}
-                        <div class="group relative overflow-hidden rounded-2xl border transition {{ $techSheet ? 'border-brand-primary/30 bg-brand-primary/5 hover:border-brand-primary/50' : 'border-slate-200 bg-slate-50' }}">
-                            <div class="flex items-start gap-4 p-5">
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl {{ $techSheet ? 'bg-brand-primary/15 text-brand-primary' : 'bg-slate-200 text-slate-400' }}">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                        <polyline points="14 2 14 8 20 8"/>
-                                        <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
-                                        <polyline points="10 9 9 9 8 9"/>
-                                    </svg>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <p class="font-semibold text-slate-900">Ficha técnica</p>
-                                        <span class="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-500">PDF</span>
-                                    </div>
-                                    <p class="mt-0.5 text-xs text-slate-500">Documento principal para validación técnica y comercial</p>
-
-                                    <div class="mt-3">
-                                        @if($techSheet)
-                                            <a
-                                                href="{{ route('documents.tech-sheet.download', $techSheet) }}"
-                                                class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-brand-primary/40 bg-white px-3.5 py-2 text-sm font-semibold text-brand-primary shadow-sm transition hover:bg-brand-primary/5 hover:border-brand-primary focus-ring sm:w-auto"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                                                    <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-                                                </svg>
-                                                Descargar ficha técnica
-                                            </a>
-                                        @else
-                                            <p class="text-xs text-slate-400">No disponible — solicítala a tu asesor</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Tarjeta central: Manual de usuario --}}
-                        <div class="group relative overflow-hidden rounded-2xl border transition {{ $manual ? 'border-amber-200 bg-amber-50/70 hover:border-amber-300' : 'border-slate-200 bg-slate-50' }}">
-                            <div class="flex items-start gap-4 p-5">
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl {{ $manual ? 'bg-amber-100 text-amber-600' : 'bg-slate-200 text-slate-400' }}">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                                        <path d="M6.5 2H20v18H6.5A2.5 2.5 0 0 0 4 22V4.5A2.5 2.5 0 0 1 6.5 2z"/>
-                                        <path d="M9 7h7"/>
-                                        <path d="M9 11h7"/>
-                                        <path d="M9 15h4"/>
-                                    </svg>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <p class="font-semibold text-slate-900">Manual de usuario</p>
-                                        <span class="rounded-md border border-amber-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-700">PDF</span>
-                                    </div>
-                                    <p class="mt-0.5 text-xs text-slate-500">Guía de uso, instalación y operación del producto</p>
-
-                                    <div class="mt-3">
-                                        @if($manual)
-                                            <a
-                                                href="{{ route('documents.manual.download', $manual) }}"
-                                                class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-amber-300 bg-white px-3.5 py-2 text-sm font-semibold text-amber-700 shadow-sm transition hover:border-amber-400 hover:bg-amber-50/70 focus-ring sm:w-auto"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <path d="M12 3v12"/>
-                                                    <path d="m7 10 5 5 5-5"/>
-                                                    <path d="M5 21h14"/>
-                                                </svg>
-                                                Descargar manual
-                                            </a>
-                                        @else
-                                            <p class="text-xs text-slate-400">No disponible por ahora</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Tarjeta derecha: Video de apoyo --}}
-                        <div class="group relative overflow-hidden rounded-2xl border transition {{ $productVideo ? 'border-slate-200 bg-white hover:border-slate-300' : 'border-slate-200 bg-slate-50' }}">
-                            <div class="flex items-start gap-4 p-5">
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl {{ $productVideo ? 'bg-rose-50 text-rose-500' : 'bg-slate-200 text-slate-400' }}">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <polygon points="23 7 16 12 23 17 23 7"/>
-                                        <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
-                                    </svg>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <p class="font-semibold text-slate-900">Video de apoyo</p>
-                                        <span class="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-400">Video</span>
-                                    </div>
-                                    <p class="mt-0.5 text-xs text-slate-500">Demostración y guía de uso del producto</p>
-
-                                    <div class="mt-3">
-                                        @if($productVideo)
-                                            <a
-                                                href="{{ $productVideo->url }}"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-400 hover:bg-slate-50 focus-ring sm:w-auto"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <polygon points="5 3 19 12 5 21 5 3"/>
-                                                </svg>
-                                                Ver video
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                                                    <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
-                                                </svg>
-                                            </a>
-                                        @else
-                                            <p class="text-xs text-slate-400">Sin video disponible para este producto</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Tarjeta: INVIMA --}}
-                        <div class="group relative overflow-hidden rounded-2xl border transition {{ $invima ? 'border-emerald-200 bg-emerald-50/70 hover:border-emerald-300' : 'border-slate-200 bg-slate-50' }}">
-                            <div class="flex items-start gap-4 p-5">
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl {{ $invima ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-400' }}">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                                        <path d="m9 12 2 2 4-5"/>
-                                    </svg>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <p class="font-semibold text-slate-900">INVIMA</p>
-                                        <span class="rounded-md border border-emerald-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-emerald-700">PDF</span>
-                                    </div>
-                                    <p class="mt-0.5 text-xs text-slate-500">Registro sanitario y soporte regulatorio del producto</p>
-
-                                    <div class="mt-3">
-                                        @if($invima)
-                                            <a
-                                                href="{{ route('documents.invima.download', $invima) }}"
-                                                class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-sm font-semibold text-emerald-700 shadow-sm transition hover:border-emerald-400 hover:bg-emerald-50/70 focus-ring sm:w-auto"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <path d="M12 3v12"/>
-                                                    <path d="m7 10 5 5 5-5"/>
-                                                    <path d="M5 21h14"/>
-                                                </svg>
-                                                Descargar INVIMA
-                                            </a>
-                                        @else
-                                            <p class="text-xs text-slate-400">No disponible por ahora</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Tarjeta: Guía rápida --}}
-                        <div class="group relative overflow-hidden rounded-2xl border transition {{ $quickGuide ? 'border-sky-200 bg-sky-50/70 hover:border-sky-300' : 'border-slate-200 bg-slate-50' }}">
-                            <div class="flex items-start gap-4 p-5">
-                                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl {{ $quickGuide ? 'bg-sky-100 text-sky-600' : 'bg-slate-200 text-slate-400' }}">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                        <path d="M8 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
-                                        <path d="M18 3h-6a2 2 0 0 0-2 2v6"/>
-                                        <path d="M14 3v4h4"/>
-                                        <path d="M8 15h8"/>
-                                        <path d="M8 18h5"/>
-                                    </svg>
-                                </div>
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-2">
-                                        <p class="font-semibold text-slate-900">Guía rápida</p>
-                                        <span class="rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-sky-700">PDF</span>
-                                    </div>
-                                    <p class="mt-0.5 text-xs text-slate-500">Resumen operativo para consulta rápida del producto</p>
-
-                                    <div class="mt-3">
-                                        @if($quickGuide)
-                                            <a
-                                                href="{{ route('documents.quick-guide.download', $quickGuide) }}"
-                                                class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-sky-300 bg-white px-3.5 py-2 text-sm font-semibold text-sky-700 shadow-sm transition hover:border-sky-400 hover:bg-sky-50/70 focus-ring sm:w-auto"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                    <path d="M12 3v12"/>
-                                                    <path d="m7 10 5 5 5-5"/>
-                                                    <path d="M5 21h14"/>
-                                                </svg>
-                                                Descargar guía rápida
-                                            </a>
-                                        @else
-                                            <p class="text-xs text-slate-400">No disponible por ahora</p>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    {{-- Documentos secundarios adicionales (catálogos, certificados, manuales) --}}
-                    @if($secondaryDocuments->isNotEmpty())
-                        <div class="mt-3">
-                            <x-ui.table>
-                                <thead>
-                                    <tr>
-                                        <th>Tipo</th>
-                                        <th>Archivo</th>
-                                        <th class="text-right">Acceso</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($secondaryDocuments as $document)
-                                        <tr>
-                                            <td data-label="Tipo" class="font-medium text-slate-700">
-                                                {{ $documentTypeLabels[$document->type] ?? ucfirst($document->type) }}
-                                            </td>
-                                            <td data-label="Archivo" data-full="true" class="text-slate-500" title="{{ $document->filename }}">
-                                                <span class="block truncate">{{ $document->filename }}</span>
-                                            </td>
-                                            <td data-label="Acceso" class="text-right text-xs text-slate-400">
-                                                @if($document->isManual())
-                                                    <a
-                                                        href="{{ route('documents.manual.download', $document) }}"
-                                                        class="inline-flex items-center gap-1 font-semibold text-brand-primary transition hover:underline focus-ring rounded"
-                                                    >
-                                                        Descargar PDF
-                                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                            <path d="M12 3v12"/>
-                                                            <path d="m7 10 5 5 5-5"/>
-                                                            <path d="M5 21h14"/>
-                                                        </svg>
-                                                    </a>
-                                                @else
-                                                    Solicitar a soporte comercial
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </x-ui.table>
-                        </div>
-                    @endif
-                @endif
-            </div>
-        </section>
-
+        @if($alternativeProducts->total() > 0)
         <div id="product-panel-alternativas" role="tabpanel" aria-labelledby="product-tab-alternativas" data-tab-panel="alternativas" hidden>
             <x-catalog.product-grid-section
                 id="alternativas"
-                title="Alternativas similares"
-                subtitle="Opciones de sustitución y continuidad operativa"
+                title="Alternativas con stock"
+                subtitle="Productos parecidos de la misma categoría, disponibles ahora"
                 :products="$alternativeProducts"
                 empty-message="No hay alternativas registradas para este producto."
                 list-key="alternatives"
@@ -949,6 +564,7 @@ View contract:
                 :tier="$distributorTier"
             />
         </div>
+        @endif
         </div>
 
         {{-- Productos relacionados siempre visibles debajo de las pestañas --}}
@@ -964,99 +580,9 @@ View contract:
         />
 
     @include('catalog._floating-support-cards')
-
-    {{-- ──────────────────────────────────────────────────────────────
-         Barra de compra fija en mobile (solo con sesión)
-    ────────────────────────────────────────────────────────────────── --}}
-    @if($canViewPrices)
-    <div class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">
-        <div class="mx-auto flex max-w-xl flex-wrap items-center gap-2 sm:gap-3">
-            <div class="w-full min-w-0 sm:flex-1">
-                @if($showDualPricing && $isLockedDiscount)
-                    <p class="truncate text-[0.65rem] font-semibold uppercase tracking-wide text-slate-400">Tu precio</p>
-                    <p
-                        class="truncate text-base font-bold tabular-nums text-slate-950"
-                        data-variant-mobile-price-target
-                        data-variant-mobile-silver-target
-                        data-default-value="{{ $formattedSilver }}"
-                    >{{ $formattedSilver }}</p>
-                    <p class="truncate text-xs text-amber-800/90">
-                        Oro
-                        <span class="font-semibold tabular-nums" data-variant-mobile-gold-target data-default-value="{{ $formattedGold }}">{{ $formattedGold }}</span>
-                        · {{ $vatLabel }}
-                    </p>
-                @elseif($showDualPricing)
-                    <div>
-                        <p class="truncate text-[0.65rem] font-semibold uppercase tracking-wide text-amber-800/80">{{ $tierPriceLabel }}</p>
-                        <p
-                            class="truncate text-base font-bold tabular-nums text-slate-950"
-                            data-variant-mobile-gold-target
-                            data-default-value="{{ $formattedGold }}"
-                        >{{ $formattedGold }}</p>
-                        <p class="truncate text-xs text-slate-500">
-                            <span class="line-through text-slate-400" data-variant-mobile-silver-target data-default-value="{{ $formattedSilver }}">{{ $formattedSilver }}</span>
-                            · {{ $vatLabel }}
-                        </p>
-                    </div>
-                @else
-                    <p
-                        class="truncate text-base font-bold tabular-nums text-slate-950"
-                        data-variant-mobile-price-target
-                        data-default-value="{{ $formattedPrice }}"
-                    >{{ $formattedPrice }}</p>
-                    <p class="truncate text-xs text-slate-500">por {{ $unitLabelLower }} · {{ $vatLabel }}</p>
-                @endif
-            </div>
-
-            @if($canBuy)
-                <div
-                    class="inline-flex shrink-0 items-center rounded-xl border border-slate-300 bg-white"
-                    data-qty-control
-                    data-min-multiple="{{ $stepValue }}"
-                    data-default-stock="{{ $defaultStockLimit ?? '' }}"
-                >
-                    <button
-                        type="button"
-                        data-qty-step="-1"
-                        class="inline-flex h-10 w-9 items-center justify-center rounded-l-xl text-base font-medium text-slate-700 transition hover:bg-slate-100 focus-ring"
-                        aria-label="Disminuir cantidad"
-                    >−</button>
-                    <input
-                        type="number"
-                        value="{{ $defaultQty }}"
-                        min="{{ $stepValue }}"
-                        step="{{ $stepValue }}"
-                        @if($defaultStockLimit !== null) max="{{ $defaultStockLimit }}" @endif
-                        inputmode="numeric"
-                        data-qty-input
-                        data-shared-qty
-                        class="no-number-spinner w-12 border-0 bg-transparent text-center text-sm font-bold text-slate-900 focus:ring-0"
-                        aria-label="Cantidad"
-                    >
-                    <button
-                        type="button"
-                        data-qty-step="1"
-                        class="inline-flex h-10 w-9 items-center justify-center rounded-r-xl text-base font-medium text-slate-700 transition hover:bg-slate-100 focus-ring"
-                        aria-label="Aumentar cantidad"
-                    >+</button>
-                </div>
-
-                <button
-                    type="submit"
-                    form="product-purchase-form"
-                    class="btn btn-primary h-10 w-full justify-center px-5 text-sm sm:w-auto"
-                >
-                    Agregar
-                </button>
-            @else
-                <button type="button" data-tab-target="alternativas" class="btn btn-secondary h-10 w-full justify-center px-5 text-sm sm:w-auto">
-                    Ver alternativas
-                </button>
-            @endif
-        </div>
     </div>
-    @endif
-    </div>
+
+    <x-catalog.stock-alert-modal />
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
@@ -1067,18 +593,12 @@ View contract:
             galleryThumbs.forEach((thumb) => {
                 thumb.addEventListener('click', () => {
                     if (mainImage) {
+                        mainImage.classList.remove('hidden');
+                        mainImage.nextElementSibling?.classList.add('hidden');
                         mainImage.src = thumb.dataset.src || mainImage.src;
                         mainImage.alt = thumb.dataset.alt || mainImage.alt;
                         mainImage.width = Number(thumb.dataset.width || mainImage.width || 0);
                         mainImage.height = Number(thumb.dataset.height || mainImage.height || 0);
-
-                        if (thumb.dataset.srcset) {
-                            mainImage.srcset = thumb.dataset.srcset;
-                            mainImage.sizes = thumb.dataset.sizes || '';
-                        } else {
-                            mainImage.removeAttribute('srcset');
-                            mainImage.removeAttribute('sizes');
-                        }
                     }
 
                     galleryThumbs.forEach((item) => {
@@ -1099,14 +619,18 @@ View contract:
             const silverTargets = Array.from(document.querySelectorAll('[data-variant-silver-target], [data-variant-mobile-silver-target]'));
             const savingsTarget = document.querySelector('[data-variant-savings-target]');
             const stockTarget = document.querySelector('[data-variant-stock-target]');
-            const unitLabel = @json($unitLabel);
+            const stockLevelTarget = document.querySelector('[data-variant-stock-level]');
+            const unitLabel = @json($unitLabelLower);
+            const unitsLabel = @json($unitsLabel);
             const savingsTemplate = savingsTarget?.dataset.savingsTemplate || 'Ahorras :amount';
 
             const formatMoney = (value) => `$${Number(value).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
             const formatStock = (value) => {
                 const parsed = Number(value);
-                if (!Number.isFinite(parsed)) return 'Stock a confirmar';
-                return `${parsed.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${unitLabel}`;
+                if (!Number.isFinite(parsed)) return 'Disponibilidad a confirmar';
+                if (parsed <= 0) return 'Sin stock';
+                const amount = parsed.toLocaleString('es-CO', { maximumFractionDigits: 2 });
+                return parsed === 1 ? `1 ${unitLabel} disponible` : `${amount} ${unitsLabel} disponibles`;
             };
 
             const setTargets = (targets, value) => {
@@ -1128,6 +652,7 @@ View contract:
                     silverTargets.forEach((el) => { el.textContent = el.dataset.defaultValue || ''; });
                     if (savingsTarget) savingsTarget.textContent = savingsTarget.dataset.defaultValue || '';
                     if (stockTarget) stockTarget.textContent = stockTarget?.dataset.defaultValue || '';
+                    if (stockLevelTarget) stockLevelTarget.dataset.level = stockLevelTarget.dataset.defaultLevel;
                     return;
                 }
 
@@ -1135,7 +660,8 @@ View contract:
                 const gold = Number(selected.dataset.priceGold || price);
                 const silver = Number(selected.dataset.priceSilver || price);
                 const stock = selected.dataset.stock;
-                const stockText = stock === '' || stock === undefined ? 'Stock a confirmar' : formatStock(stock);
+                const stockUnknown = stock === '' || stock === undefined;
+                const stockText = stockUnknown ? 'Disponibilidad a confirmar' : formatStock(stock);
                 const formattedPrice = formatMoney(price);
                 const formattedGold = formatMoney(gold);
                 const formattedSilver = formatMoney(silver);
@@ -1148,6 +674,7 @@ View contract:
                 setTargets(silverTargets, formattedSilver);
                 if (savingsTarget) savingsTarget.textContent = savingsText;
                 if (stockTarget) stockTarget.textContent = stockText;
+                if (stockLevelTarget) stockLevelTarget.dataset.level = stockUnknown ? 'check' : (Number(stock) > 10 ? 'ok' : 'low');
             };
 
             // ── Control de cantidad ──────────────────────────────────────
@@ -1315,8 +842,8 @@ View contract:
             // ── Copiar SKU al portapapeles ────────────────────────────────
             const copySkuBtn = document.querySelector('[data-copy-sku]');
             if (copySkuBtn) {
-                const iconCopy = `<svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
-                const iconCheck = `<svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+                const iconCopy = `<x-ui.icon name="copy" class="h-3.5 w-3.5" />`;
+                const iconCheck = `<x-ui.icon name="check" class="h-3 w-3 text-emerald-600" />`;
 
                 copySkuBtn.addEventListener('click', async () => {
                     const value = copySkuBtn.dataset.value || '';

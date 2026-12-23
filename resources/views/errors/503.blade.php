@@ -231,9 +231,7 @@
 
                     <div class="status" role="status">
                         <span class="status-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 8v4l2.5 1.5"/><circle cx="12" cy="12" r="8.5"/>
-                            </svg>
+                            <x-ui.icon name="clock" />
                         </span>
                         <span><strong>No necesitas hacer nada.</strong><br>Esta página se actualizará automáticamente cuando terminemos.</span>
                     </div>

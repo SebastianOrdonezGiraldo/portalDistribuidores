@@ -46,10 +46,10 @@ class AdminOrderShowTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Pedido '.$order->oc_number);
-        $response->assertSee('Resumen Comercial');
-        $response->assertSee('Ítems del Pedido');
+        $response->assertSee('Siguiente paso');
+        $response->assertSee('Productos');
         $response->assertSee('KIT-TEST-001');
-        $response->assertSee('Checklist Operativo');
+        $response->assertSee('Marcar como vendido');
         $response->assertDontSee('Gestión del envío');
         $response->assertDontSee('Número de guía');
         $response->assertDontSee('Transportadora');

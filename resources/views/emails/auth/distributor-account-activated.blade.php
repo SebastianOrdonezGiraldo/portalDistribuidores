@@ -2,7 +2,7 @@
 
 @section('title', 'Cuenta activada | Portal Distribuidores')
 @section('preheader', 'Tu cuenta fue activada y ya puedes ingresar al portal.')
-@section('heading', 'Tu cuenta ya esta activa')
+@section('heading', 'Tu cuenta ya está activa')
 
 @section('content')
     <p style="margin: 0 0 12px;">
@@ -23,12 +23,12 @@
     </table>
 
     <p style="margin: 0 0 12px;">
-        Desde este momento puedes ingresar para gestionar catalogo, pedidos y documentos.
+        Desde este momento puedes ingresar para gestionar catálogo, pedidos y documentos.
     </p>
 
     <p style="margin: 0;">
-        Si no recuerdas tu contrasena, puedes restablecerla desde este enlace:
-        <a href="{{ $resetPasswordUrl }}" target="_blank" rel="noopener noreferrer" style="color: #0f766e;">Restablecer contrasena</a>.
+        Si no recuerdas tu contraseña, puedes restablecerla desde este enlace:
+        <a href="{{ $resetPasswordUrl }}" target="_blank" rel="noopener noreferrer" style="color: #0f766e;">Restablecer contraseña</a>.
     </p>
 @endsection
 

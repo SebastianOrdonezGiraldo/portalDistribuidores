@@ -53,7 +53,7 @@ Component contract:
             data-has-more="{{ $products->hasMorePages() ? 'true' : 'false' }}"
             data-base-query="{{ http_build_query($baseQuery) }}"
         >
-            <div data-product-grid class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
+            <div data-product-grid class="catalog-product-grid">
                 @include('catalog._products-partial', [
                     'products' => $products,
                     'listKey' => $listKey,
@@ -71,9 +71,7 @@ Component contract:
         </div>
     @else
         <div class="flex items-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-white px-5 py-6">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0 text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
-            </svg>
+            <x-ui.icon name="search" class="h-5 w-5 shrink-0 text-slate-300" />
             <p class="text-sm text-slate-500">{{ $emptyMessage }}</p>
         </div>
     @endif

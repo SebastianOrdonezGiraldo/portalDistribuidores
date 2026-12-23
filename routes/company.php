@@ -35,6 +35,9 @@ Route::middleware(['auth', 'verified', 'role:distributor'])
         // Datos de la empresa
         Route::get('/perfil', [CompanyProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/perfil', [CompanyProfileController::class, 'update'])->name('profile.update');
+        Route::post('/perfil/solicitud', [CompanyProfileController::class, 'requestIdentityChange'])
+            ->middleware('throttle:6,1')
+            ->name('profile.identity-request');
 
         Route::post('/tutorial/completar', CompletePortalTourController::class)->name('portal-tour.complete');
 

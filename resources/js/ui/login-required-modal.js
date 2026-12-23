@@ -6,6 +6,9 @@ import { closeModal, openModal } from '../lib/modal';
 export function initLoginRequiredModal() {
     const loginRequiredModal = document.querySelector('[data-login-required-modal]');
     const loginRequiredLink = loginRequiredModal?.querySelector('[data-login-required-link]');
+    const eyebrow = loginRequiredModal?.querySelector('.login-required-eyebrow');
+    const copy = loginRequiredModal?.querySelector('.login-required-copy');
+    const defaults = { eyebrow: eyebrow?.textContent, copy: copy?.textContent };
     const showLoginRequiredModal = (payload = {}) => {
         if (!loginRequiredModal) {
             window.location.href = payload.login_url || '/login';
@@ -16,6 +19,8 @@ export function initLoginRequiredModal() {
             loginRequiredLink.setAttribute('href', payload.login_url);
         }
 
+        eyebrow.textContent = payload.eyebrow || defaults.eyebrow;
+        copy.textContent = payload.copy || defaults.copy;
         openModal(loginRequiredModal);
     };
 

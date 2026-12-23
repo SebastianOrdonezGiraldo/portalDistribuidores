@@ -23,7 +23,7 @@ class OrderCreatedCustomerQuotationMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Cotizacion recibida '.$this->order->oc_number.' | Import Corporal',
+            subject: 'Cotización recibida '.$this->order->oc_number.' | Import Corporal',
         );
     }
 

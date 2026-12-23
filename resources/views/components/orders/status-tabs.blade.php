@@ -31,7 +31,7 @@
             >
                 <span>{{ $label }}</span>
                 <span @class([
-                    'inline-flex min-w-6 justify-center rounded-full px-1.5 py-0.5 text-[0.7rem] tabular-nums',
+                    'inline-flex min-w-6 justify-center rounded-full px-1.5 py-0.5 text-xs tabular-nums',
                     'bg-brand-primary text-white' => $isActive,
                     'bg-slate-100 text-slate-600' => ! $isActive,
                 ])>{{ number_format((int) ($groupSummary[$value] ?? 0)) }}</span>

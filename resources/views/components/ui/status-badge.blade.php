@@ -52,16 +52,16 @@ Component contract:
 <span {{ $attributes->merge(['class' => 'badge gap-1.5 '.$meta['class'], 'aria-label' => 'Estado: '.$displayLabel]) }}>
     @switch($meta['tone'])
         @case('warning')
-            <svg aria-hidden="true" class="h-3 w-3" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5v3.75l2.25 1.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <x-ui.icon name="clock" class="h-3.5 w-3.5" />
             @break
         @case('info')
-            <svg aria-hidden="true" class="h-3 w-3" viewBox="0 0 16 16" fill="none"><path d="M3 8h9M9 5l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <x-ui.icon name="arrow-right" class="h-3.5 w-3.5" />
             @break
         @case('success')
-            <svg aria-hidden="true" class="h-3 w-3" viewBox="0 0 16 16" fill="none"><path d="m3.5 8.25 2.75 2.75 6.25-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <x-ui.icon name="check" class="h-3 w-3" />
             @break
         @case('danger')
-            <svg aria-hidden="true" class="h-3 w-3" viewBox="0 0 16 16" fill="none"><path d="m5 5 6 6m0-6-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <x-ui.icon name="close" class="h-3 w-3" />
             @break
         @default
             <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full bg-current"></span>

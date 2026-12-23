@@ -107,6 +107,7 @@ return [
     ],
 
     'public_media_signed_url_ttl' => (int) env('PUBLIC_MEDIA_SIGNED_URL_TTL', 20),
+    'product_photo_sizes' => (bool) env('PRODUCT_PHOTO_SIZES', true),
     'order_pdfs_disk' => env('ORDER_PDFS_DISK', 'private'),
     'tech_sheets_disk' => env('TECH_SHEETS_DISK', 'private'),
 

@@ -23,5 +23,6 @@ View contract:
         'updateUrl' => route('empresa.orders.update', $order),
         'cancelUrl' => route('empresa.orders.show', $order),
         'showStatus' => false,
+        'lockIdentity' => filled($order->company_name) && filled($order->company_nit),
     ])
 </x-app-layout>

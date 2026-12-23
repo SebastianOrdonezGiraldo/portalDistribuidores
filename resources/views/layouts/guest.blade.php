@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <title>{{ config('app.name', 'Portal de Distribuidores') }}</title>
+    <title>{{ \App\View\Support\PageTitle::from($slot) }}</title>
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +35,7 @@ View contract:
                 <span class="truncate text-sm font-semibold text-slate-900">Portal Distribuidores</span>
             </a>
             <a href="{{ route('catalog.index') }}" class="btn btn-secondary ml-auto !min-h-10 !px-3 sm:!px-4" title="Volver al catálogo">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/></svg>
+                <x-ui.icon name="arrow-left" class="h-5 w-5" />
                 <span class="hidden sm:inline">Volver al catálogo</span>
                 <span class="sr-only sm:hidden">Volver al catálogo</span>
             </a>
@@ -50,7 +50,7 @@ View contract:
         @unless($isCompact)
         <section class="hidden min-w-0 flex-col justify-center lg:flex">
             <div class="max-w-3xl">
-                <p class="text-xs font-bold uppercase tracking-[0.18em] text-brand-primary">Import Corporal Medical</p>
+                <p class="text-xs font-bold text-brand-primary">Import Corporal Medical</p>
                 @if($isRegistration)
                     <h1 class="mt-3 max-w-xl text-4xl font-bold leading-[1.08] tracking-tight text-slate-950 xl:text-5xl">
                         Haz crecer tu operación<br>
@@ -81,22 +81,22 @@ View contract:
 
                     <div class="mt-8 grid grid-cols-2 gap-3 xl:grid-cols-4">
                     <div class="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-soft">
-                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><x-ui.icon name="search" class="h-5 w-5" /></div>
                         <p class="text-sm font-semibold text-slate-900">Catálogo y búsqueda</p>
                         <p class="mt-1 text-xs leading-relaxed text-slate-500">Encuentra productos fácilmente.</p>
                     </div>
                     <div class="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-soft">
-                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="20.5" r="1.25"/><circle cx="17.5" cy="20.5" r="1.25"/><path d="M3 3h2l2.3 10.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 1.9-1.4L21 7H7.2"/></svg></div>
+                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><x-ui.icon name="order" class="h-5 w-5" /></div>
                         <p class="text-sm font-semibold text-slate-900">Pedidos y cotizaciones</p>
                         <p class="mt-1 text-xs leading-relaxed text-slate-500">Gestiona solicitudes en minutos.</p>
                     </div>
                     <div class="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-soft">
-                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 14h8M8 18h5"/></svg></div>
+                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><x-ui.icon name="file" class="h-5 w-5" /></div>
                         <p class="text-sm font-semibold text-slate-900">Fichas técnicas</p>
                         <p class="mt-1 text-xs leading-relaxed text-slate-500">Documentación siempre disponible.</p>
                     </div>
                     <div class="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-soft">
-                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg></div>
+                        <div class="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary"><x-ui.icon name="chat" class="h-5 w-5" /></div>
                         <p class="text-sm font-semibold text-slate-900">Atención comercial</p>
                         <p class="mt-1 text-xs leading-relaxed text-slate-500">Acompañamiento especializado.</p>
                     </div>
@@ -149,29 +149,25 @@ View contract:
                 </div>
 
                 @unless($isCompact)
-                <div class="mt-2 grid grid-cols-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+                <div class="mt-2 grid {{ $supportWhatsappUrl ? 'grid-cols-2' : '' }} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
                     @if($supportWhatsappUrl)
                     <a href="{{ $supportWhatsappUrl }}" target="_blank" rel="noopener noreferrer" class="flex gap-3 p-4 transition hover:bg-emerald-50/60 focus-ring">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-6 w-6 shrink-0 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 11.7a8.5 8.5 0 0 1-12.56 7.5L3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 20.5 11.7Z"/><path d="M8.1 7.8c.2-.5.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.7c.1.2.1.4 0 .6l-.5.7c-.1.2-.1.3 0 .5.6 1.1 1.5 2 2.6 2.6.2.1.3.1.5 0l.7-.5c.2-.1.4-.1.6 0l1.7.7c.3.1.4.3.4.5v.5c0 .3 0 .6-.5.8-.5.2-1.6.5-3-.1-1-.4-2.2-1.1-3.4-2.3-1-1-1.8-2.1-2.2-3.1-.6-1.4-.3-2.5-.1-3Z"/></svg>
+                        <x-ui.icon name="whatsapp" class="mt-0.5 h-6 w-6 shrink-0 text-emerald-500" />
                         <span><span class="block text-xs font-semibold text-slate-900">WhatsApp</span><span class="mt-0.5 block text-xs text-slate-500">Atención comercial inmediata</span></span>
                     </a>
-                    @else
-                    <span class="flex gap-3 p-4 text-slate-400">WhatsApp no configurado</span>
                     @endif
-                    <a href="mailto:comercial@importcorporal.com" class="flex gap-3 border-l border-slate-200 p-4 transition hover:bg-brand-primary/5 focus-ring">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-6 w-6 shrink-0 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                    <a href="mailto:comercial@importcorporalmedical.com" class="flex gap-3 border-l border-slate-200 p-4 transition hover:bg-brand-primary/5 focus-ring">
+                        <x-ui.icon name="mail" class="mt-0.5 h-6 w-6 shrink-0 text-brand-primary" />
                         <span><span class="block text-xs font-semibold text-slate-900">Correo comercial</span><span class="mt-0.5 block text-xs text-slate-500">Resolvemos tus consultas</span></span>
                     </a>
                 </div>
                 @else
+                @if($supportWhatsappUrl)
                 <p class="mt-4 text-center text-xs text-slate-500">
                     ¿Necesitas ayuda?
-                    @if($supportWhatsappUrl)
                         <a href="{{ $supportWhatsappUrl }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-primary hover:underline">WhatsApp</a>
-                    @else
-                        WhatsApp no configurado
-                    @endif
                 </p>
+                @endif
                 @endunless
             </div>
         </section>

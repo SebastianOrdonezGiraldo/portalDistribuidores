@@ -30,22 +30,23 @@ export function initSidebar() {
         link.dataset.sidebarLabel = (labelSource.textContent || '').replace(/\s+/g, ' ').trim();
     });
 
+    // Catalog pages always load collapsed; toggling there does not change the saved preference.
+    const startsCollapsed = sidebar?.dataset.sidebarStartsCollapsed === 'true';
+
     const readDesktopSidebarPreference = () => {
         if (!sidebarCollapseButton || !sidebar) {
             return false;
         }
 
-        try {
-            const storedState = window.localStorage.getItem(distributorSidebarStorageKey);
-
-            if (storedState !== null) {
-                return storedState === '1';
-            }
-        } catch {
-            // Fall back to the route-specific initial state below.
+        if (startsCollapsed) {
+            return true;
         }
 
-        return sidebar.dataset.sidebarDefaultCollapsed === 'true';
+        try {
+            return window.localStorage.getItem(distributorSidebarStorageKey) === '1';
+        } catch {
+            return false;
+        }
     };
 
     let desktopSidebarCollapsed = readDesktopSidebarPreference();
@@ -72,7 +73,7 @@ export function initSidebar() {
             }
         });
 
-        if (persist) {
+        if (persist && !startsCollapsed) {
             try {
                 window.localStorage.setItem(distributorSidebarStorageKey, desktopSidebarCollapsed ? '1' : '0');
             } catch {

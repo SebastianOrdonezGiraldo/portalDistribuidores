@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\AuthAccess\Mail\EmailVerificationCodeMail;
 use App\Modules\AuthAccess\Models\Distributor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -37,44 +40,87 @@ class ProfileTest extends TestCase
             ->assertSee(route('empresa.profile.edit'), false);
     }
 
-    public function test_profile_information_can_be_updated(): void
+    public function test_name_is_saved_and_the_email_only_changes_with_a_code(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['email' => 'antes@example.com']);
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'email' => 'test@example.com',
-            ]);
-
-        $response
+        $this->actingAs($user)->patch('/profile', ['name' => 'Test User', 'email' => 'otro@example.com'])
             ->assertSessionHasNoErrors()
             ->assertRedirect('/profile');
 
-        $user->refresh();
-
-        $this->assertSame('Test User', $user->name);
-        $this->assertSame('test@example.com', $user->email);
-        $this->assertNull($user->email_verified_at);
+        $this->assertSame(['Test User', 'antes@example.com'], [$user->fresh()->name, $user->fresh()->email]);
+        $this->assertNotNull($user->fresh()->email_verified_at);
     }
 
-    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
+    public function test_new_email_replaces_the_old_one_after_its_code(): void
     {
-        $user = User::factory()->create();
+        Mail::fake();
+        $user = User::factory()->create(['email' => 'antes@example.com']);
+        $this->actingAs($user);
 
-        $response = $this
-            ->actingAs($user)
-            ->patch('/profile', [
-                'name' => 'Test User',
-                'email' => $user->email,
-            ]);
+        $this->post(route('profile.email.store'), ['email' => 'Nuevo@example.com', 'current_password' => 'password'])->assertSessionHasNoErrors();
+        $this->assertSame('antes@example.com', $user->fresh()->email);
+        $this->get('/profile')->assertSee('data-email-code', false)->assertSee('nuevo@example.com');
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+        $this->post(route('profile.email.confirm'), ['code' => '0000'])->assertSessionHasErrorsIn('email', 'code');
+        $this->confirmEmail('nuevo@example.com')->assertSessionHasNoErrors();
 
-        $this->assertNotNull($user->refresh()->email_verified_at);
+        $this->assertSame('nuevo@example.com', $user->fresh()->email);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        $this->get('/profile')->assertDontSee('data-email-code', false);
+    }
+
+    public function test_email_change_needs_the_password_and_a_free_email(): void
+    {
+        Mail::fake();
+        User::factory()->create(['email' => 'Ocupado@example.com']);
+        $this->actingAs(User::factory()->create());
+
+        $this->post(route('profile.email.store'), ['email' => 'libre@example.com', 'current_password' => 'no'])->assertSessionHasErrorsIn('email', 'current_password');
+        $this->post(route('profile.email.store'), ['email' => 'ocupado@example.com', 'current_password' => 'password'])->assertSessionHasErrorsIn('email', 'email');
+        Mail::assertNothingSent();
+    }
+
+    public function test_an_email_taken_while_waiting_is_not_duplicated(): void
+    {
+        Mail::fake();
+        $user = User::factory()->create(['email' => 'antes@example.com']);
+        $this->actingAs($user)->post(route('profile.email.store'), ['email' => 'nuevo@example.com', 'current_password' => 'password']);
+        User::factory()->create(['email' => 'nuevo@example.com']);
+
+        $this->confirmEmail('nuevo@example.com')->assertSessionHasErrorsIn('email', 'email');
+        $this->assertSame('antes@example.com', $user->fresh()->email);
+    }
+
+    public function test_an_account_left_unconfirmed_can_confirm_its_email(): void
+    {
+        Mail::fake();
+        $user = User::factory()->unverified()->create(['email' => 'mio@example.com']);
+        $this->actingAs($user)->get('/profile')->assertSee('data-email-unverified', false);
+
+        $this->post(route('profile.email.store'), ['email' => 'mio@example.com'])->assertSessionHasNoErrors();
+        $this->confirmEmail('mio@example.com');
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        $this->get('/profile')->assertDontSee('data-email-unverified', false);
+    }
+
+    public function test_the_code_belongs_to_whoever_asked_for_it(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->create())->post(route('profile.email.store'), ['email' => 'nuevo@example.com', 'current_password' => 'password']);
+        $other = User::factory()->create(['email' => 'otro@example.com']);
+        $this->actingAs($other);
+
+        $this->confirmEmail('nuevo@example.com');
+        $this->assertSame('otro@example.com', $other->fresh()->email);
+    }
+
+    private function confirmEmail(string $email): TestResponse
+    {
+        $code = Mail::sent(EmailVerificationCodeMail::class, fn ($mail) => $mail->hasTo($email))->last()->code;
+
+        return $this->post(route('profile.email.confirm'), ['code' => $code]);
     }
 
     public function test_delete_profile_route_is_not_available(): void

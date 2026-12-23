@@ -23,5 +23,6 @@ View contract:
         'updateUrl' => route('admin.orders.update', $order),
         'cancelUrl' => route('admin.orders.show', $order),
         'showStatus' => true,
+        'lockIdentity' => false,
     ])
 </x-app-layout>

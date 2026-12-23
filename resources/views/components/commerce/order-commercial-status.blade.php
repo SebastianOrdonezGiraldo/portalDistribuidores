@@ -77,9 +77,6 @@ Component contract:
             <p class="mt-2 text-sm font-bold text-amber-900">
                 Te faltan {{ $moneyFromCents($min->missingAmountCents) }} para completar el pedido mínimo.
             </p>
-            <a href="{{ route('cart.index') }}" class="btn btn-secondary mt-4 inline-flex justify-center">
-                Volver al carrito
-            </a>
         </div>
     @elseif($context === 'checkout' && $mode === 'checkout-gold-pays-silver')
         <div {{ $attributes->class('commerce-status-panel commerce-status-panel--notice') }}>

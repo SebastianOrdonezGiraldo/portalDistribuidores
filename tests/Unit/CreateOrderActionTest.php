@@ -16,7 +16,7 @@ use App\Modules\Orders\Pricing\CommercePricingRulesService;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
+use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
@@ -56,7 +56,7 @@ class CreateOrderActionTest extends TestCase
                         && str_starts_with($order->oc_number, Order::OC_PREFIX);
                 }),
                 $user,
-                'Estado inicial registrado al crear la cotización.'
+                'Estado inicial registrado al crear el pedido.'
             );
 
         $inventoryService = $this->createMock(OrderInventoryService::class);
@@ -144,7 +144,7 @@ class CreateOrderActionTest extends TestCase
             ->with(
                 $this->callback(fn (Order $order) => $order->status === OrderStatus::PendingApproval),
                 $user,
-                'Estado inicial registrado al crear la cotización.'
+                'Estado inicial registrado al crear el pedido.'
             );
 
         $inventoryService = $this->createMock(OrderInventoryService::class);
@@ -508,7 +508,7 @@ class CreateOrderActionTest extends TestCase
             app(OrderPricingCalculator::class),
             app(OrderPaymentService::class),
             app(OrderPricingSnapshotMapper::class),
-            app(CommerceTierAdvisorProvider::class),
+            app(AdvisorProvider::class),
             app(OrderAdvisorResolver::class),
         );
     }

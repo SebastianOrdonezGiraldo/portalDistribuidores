@@ -24,9 +24,7 @@ Component contract:
             data-payment-success-dismiss
             aria-label="Cerrar mensaje"
         >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
+            <x-ui.icon name="close" />
         </button>
 
         <div class="payment-success-circle" aria-hidden="true">
@@ -51,11 +49,11 @@ Component contract:
         ></p>
 
         <p id="payment-success-modal-description" class="payment-success-description">
-            Tu comprobante quedó en revisión. Puedes cerrar este mensaje y continuar.
+            Tu comprobante quedó en revisión. Cierra este mensaje para ver qué sigue y avisarle a tu asesor.
         </p>
 
         <button type="button" class="payment-success-continue" data-payment-success-dismiss>
-            Continuar
+            Ver qué sigue
         </button>
     </div>
 </div>

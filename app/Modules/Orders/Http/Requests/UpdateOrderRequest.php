@@ -2,6 +2,7 @@
 
 namespace App\Modules\Orders\Http\Requests;
 
+use App\Modules\Orders\Models\Order;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,6 +11,24 @@ class UpdateOrderRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /** Only an admin changes the legal name and NIT of an order; a company keeps them. */
+    protected function prepareForValidation(): void
+    {
+        $this->merge($this->lockedIdentity());
+    }
+
+    /** @return array<string, string> */
+    private function lockedIdentity(): array
+    {
+        $order = $this->route('order');
+
+        if (! $order instanceof Order || ! $this->user()?->isDistributor()) {
+            return [];
+        }
+
+        return array_filter($order->only(['company_name', 'company_nit']), filled(...));
     }
 
     public function rules(): array
@@ -21,7 +40,7 @@ class UpdateOrderRequest extends FormRequest
             'contact_email' => ['required', 'string', 'email', 'max:120'],
             'phone' => ['required', 'string', 'max:40'],
             'company_name' => ['required', 'string', 'max:120'],
-            'company_nit' => ['required', 'string', 'max:40', 'regex:/^\d+$/'],
+            'company_nit' => ['required', 'string', 'max:40', ...(isset($this->lockedIdentity()['company_nit']) ? [] : ['regex:/^\d+$/'])],
             'company_address' => ['required', 'string', 'max:180'],
             'city' => ['required', 'string', 'max:120'],
             'department' => ['required', 'string', 'max:120', Rule::in($departments)],
