@@ -418,6 +418,28 @@ export function initCartPage({ showInlineToast }) {
         }
     }, { capture: true });
 
+    // Adding a SKU list reloads the page: save first the quantities still being edited.
+    document.querySelector('[data-sku-entry]')?.addEventListener('submit', async (event) => {
+        if (!dirty && !requestInFlight) {
+            return;
+        }
+
+        const form = event.currentTarget;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        clearTimeout(debounceTimer);
+        syncQueued = false;
+
+        while (requestInFlight) {
+            await new Promise((resolve) => { setTimeout(resolve, 50); });
+        }
+        if (dirty) {
+            await runSync();
+        }
+
+        form.submit();
+    }, { capture: true });
+
     undoButton?.addEventListener('click', () => void undoRemoval());
     undoBar?.querySelector('[data-cart-undo-close]')?.addEventListener('click', () => {
         const emptied = liveRoot?.hasAttribute('data-cart-emptied');

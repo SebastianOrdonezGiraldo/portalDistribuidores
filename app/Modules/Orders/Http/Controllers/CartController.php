@@ -5,6 +5,8 @@ namespace App\Modules\Orders\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Orders\Actions\AddSkuListToCartAction;
+use App\Modules\Orders\Http\Requests\AddSkuListRequest;
 use App\Modules\Orders\Http\Requests\AddToCartRequest;
 use App\Modules\Orders\Http\Requests\UpdateCartRequest;
 use App\Modules\Orders\Services\Cart\CartService;
@@ -147,6 +149,28 @@ class CartController extends Controller
         }
 
         return back()->with('status', 'Producto agregado al carrito.');
+    }
+
+    /**
+     * Agregar una lista de SKU al carrito.
+     *
+     * Agrega las líneas válidas y devuelve las demás con su motivo.
+     *
+     * @group Carrito y pedidos
+     *
+     * @response 302 {"redirect":"cart.index"}
+     * @response 429 {"message":"Has realizado demasiados intentos."}
+     */
+    public function storeSkuList(AddSkuListRequest $request, AddSkuListToCartAction $addSkuList): RedirectResponse
+    {
+        $result = $addSkuList->execute($request->string('sku_list')->toString());
+        $redirect = redirect()->route('cart.index')->with('sku_rejected', $result['rejected']);
+
+        return match ($result['added']) {
+            0 => $redirect,
+            1 => $redirect->with('status', 'Se agregó 1 producto al carrito.'),
+            default => $redirect->with('status', "Se agregaron {$result['added']} productos al carrito."),
+        };
     }
 
     /**

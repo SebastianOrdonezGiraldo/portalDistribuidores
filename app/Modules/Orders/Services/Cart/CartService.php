@@ -730,7 +730,9 @@ class CartService
      */
     private function rawItemsForCart(Cart $cart): array
     {
+        // PostgreSQL returns updated rows last: without an order, lines would jump around.
         return $cart->items()
+            ->orderBy('id')
             ->get(['line_key', 'product_id', 'product_variant_id', 'qty', 'unit_label'])
             ->mapWithKeys(fn (CartItem $item): array => [
                 $item->line_key => [

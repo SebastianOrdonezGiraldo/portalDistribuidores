@@ -94,6 +94,10 @@ Route::middleware('auth')->group(function () {
         ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
         ->block(lockSeconds: 30, waitSeconds: 30)
         ->name('cart.update');
+    Route::post('/cart/sku-list', [CartController::class, 'storeSkuList'])
+        ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
+        ->block(lockSeconds: 30, waitSeconds: 30)
+        ->name('cart.sku-list');
     Route::delete('/cart/{lineKey}', [CartController::class, 'destroy'])
         ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
         ->block(lockSeconds: 30, waitSeconds: 30)

@@ -51,6 +51,7 @@ View contract:
                 <a href="{{ route('catalog.index') }}" class="btn btn-primary">Ir al catálogo</a>
             </x-slot>
         </x-ui.empty-state-panel>
+        <x-cart.sku-entry class="mt-4" open />
     @else
         <div class="cart-page space-y-4" data-cart-live-root>
             <div class="cart-emptied">
@@ -61,6 +62,8 @@ View contract:
             <div data-commerce-status-root>
                 <x-commerce.order-commercial-status :pricing="$pricing" :tier="$tier" context="cart" />
             </div>
+
+            <x-cart.sku-entry />
 
             <div
                 data-cart-sync-alert
