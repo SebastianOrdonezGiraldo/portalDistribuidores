@@ -564,11 +564,12 @@ mkdir -p /var/log/laravel && chown www-data:www-data /var/log/laravel
 
 # Copiar el unit file incluido en el repositorio
 cp /var/www/portal-distribuidores/deploy/laravel-queue.service \
-   /etc/systemd/system/laravel-queue.service
+   /var/www/portal-distribuidores/deploy/laravel-queue-contapyme.service \
+   /etc/systemd/system/
 
 # Habilitar e iniciar el servicio
 systemctl daemon-reload
-systemctl enable --now laravel-queue
+systemctl enable --now laravel-queue laravel-queue-contapyme
 
 # Verificar estado
 systemctl status laravel-queue
@@ -590,7 +591,7 @@ supervisorctl start laravel-queue:*
 supervisorctl status
 ```
 
-El worker se configura con: `--tries=3 --max-time=3600 --sleep=3 --queue=default`.
+El worker se configura con: `--tries=3 --max-time=3600 --sleep=3 --queue=default`. La sincronización ContaPyme corre aparte, en la cola `contapyme` (`laravel-queue-contapyme.service`).
 
 ### 9. Almacenamiento: Cloudflare R2
 

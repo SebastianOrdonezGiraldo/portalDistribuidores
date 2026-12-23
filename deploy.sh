@@ -51,6 +51,7 @@ case "$ENVIRONMENT" in
         EXPECTED_DB="$EXPECTED_PRODUCTION_DB"
         QUEUE_SERVICE="laravel-queue"
         QUEUE_UNIT_NAME="laravel-queue.service"
+        SYNC_QUEUE_SERVICE="laravel-queue-contapyme"
         NGINX_TEMPLATE_NAME="nginx.production.conf"
         NGINX_SITE_NAME="portal-distribuidores"
         ;;
@@ -59,6 +60,7 @@ case "$ENVIRONMENT" in
         EXPECTED_DB="$EXPECTED_STAGING_DB"
         QUEUE_SERVICE="laravel-queue-staging"
         QUEUE_UNIT_NAME="laravel-queue-staging.service"
+        SYNC_QUEUE_SERVICE="laravel-queue-contapyme-staging"
         NGINX_TEMPLATE_NAME="nginx.staging.conf"
         NGINX_SITE_NAME="portal-distribuidores-staging"
         ;;
@@ -252,9 +254,10 @@ install_nginx_configuration() {
 
 restart_runtime() {
     systemctl daemon-reload
-    systemctl enable "$QUEUE_SERVICE.service" >/dev/null
-    systemctl restart "$QUEUE_SERVICE.service"
+    systemctl enable "$QUEUE_SERVICE.service" "$SYNC_QUEUE_SERVICE.service" >/dev/null
+    systemctl restart "$QUEUE_SERVICE.service" "$SYNC_QUEUE_SERVICE.service"
     systemctl is-active --quiet "$QUEUE_SERVICE.service"
+    systemctl is-active --quiet "$SYNC_QUEUE_SERVICE.service"
     systemctl is-active --quiet php8.3-fpm.service
     systemctl reload php8.3-fpm.service
     systemctl enable --now cron.service >/dev/null
@@ -488,6 +491,7 @@ if [[ "$SIMULATE_FAILURE" == true && "$PREVIOUS_TARGET" == "$RELEASE_DIR" && -f 
 fi
 
 install -o root -g root -m 0644 "$RELEASE_DIR/deploy/$QUEUE_UNIT_NAME" "/etc/systemd/system/$QUEUE_UNIT_NAME"
+install -o root -g root -m 0644 "$RELEASE_DIR/deploy/$SYNC_QUEUE_SERVICE.service" "/etc/systemd/system/$SYNC_QUEUE_SERVICE.service"
 
 SCHEDULER_LOG="/var/log/laravel/scheduler-${ENVIRONMENT}.log"
 install -d -m 0755 -o "$APP_USER" -g "$APP_USER" /var/log/laravel

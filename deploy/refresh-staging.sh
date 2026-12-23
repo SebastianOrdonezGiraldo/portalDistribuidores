@@ -153,6 +153,7 @@ cleanup() {
             systemctl stop laravel-queue-staging >/dev/null 2>&1 || true
             STAGING_QUEUE_STOPPED=true
         fi
+        systemctl stop laravel-queue-contapyme-staging >/dev/null 2>&1 || true
 
         run_in_staging_app "$(shell_escape "$PHP_BIN") artisan down --render=\"errors::503\" --retry=60" >/dev/null 2>&1 || true
         STAGING_DOWN=true
@@ -167,6 +168,7 @@ cleanup() {
     if [[ "$STAGING_QUEUE_STOPPED" == "true" ]]; then
         log_warn "Levantando el worker de staging tras la operacion..."
         systemctl start laravel-queue-staging >/dev/null 2>&1 || true
+        systemctl start laravel-queue-contapyme-staging >/dev/null 2>&1 || true
         STAGING_QUEUE_STOPPED=false
     fi
 
@@ -196,6 +198,10 @@ if systemctl cat laravel-queue-staging >/dev/null 2>&1; then
     log_ok "Worker laravel-queue-staging detenido"
 else
     log_warn "No se encontro el servicio laravel-queue-staging. Continuando sin detenerlo."
+fi
+if systemctl cat laravel-queue-contapyme-staging >/dev/null 2>&1; then
+    systemctl stop laravel-queue-contapyme-staging
+    log_ok "Worker laravel-queue-contapyme-staging detenido"
 fi
 
 log_step "Creando backup de rollback de la base actual de staging..."
@@ -284,6 +290,10 @@ if systemctl cat laravel-queue-staging >/dev/null 2>&1; then
     log_ok "Servicio laravel-queue-staging reiniciado"
 else
     log_warn "No se encontro el servicio laravel-queue-staging. Reinicialo manualmente si aplica."
+fi
+if systemctl cat laravel-queue-contapyme-staging >/dev/null 2>&1; then
+    systemctl restart laravel-queue-contapyme-staging
+    log_ok "Servicio laravel-queue-contapyme-staging reiniciado"
 fi
 
 if [[ "$MAINTENANCE_WAS_ACTIVE_BEFORE" == "false" ]]; then

@@ -1,0 +1,42 @@
+# =============================================================================
+# laravel-queue-contapyme.service
+# Worker de produccion solo para la sincronizacion ContaPyme.
+#
+# La sincronizacion puede durar minutos. En su propia cola no retrasa correos,
+# PDF ni fotos, que atiende laravel-queue.service. deploy.sh instala las dos unidades.
+# =============================================================================
+
+[Unit]
+Description=Laravel ContaPyme Sync Worker - Portal Distribuidores (production)
+Documentation=https://laravel.com/docs/queues
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/portalDistribuidores/current
+
+ExecStart=/usr/bin/php artisan queue:work \
+    --sleep=3 \
+    --tries=1 \
+    --timeout=600 \
+    --max-time=3600 \
+    --queue=contapyme
+
+ExecReload=/bin/kill -s HUP $MAINPID
+
+Restart=always
+RestartSec=5
+
+TimeoutStopSec=3700
+KillMode=mixed
+KillSignal=SIGTERM
+
+StandardOutput=append:/var/log/laravel/queue-contapyme-prod.log
+StandardError=append:/var/log/laravel/queue-contapyme-prod-error.log
+
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

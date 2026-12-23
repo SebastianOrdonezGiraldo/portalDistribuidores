@@ -365,11 +365,12 @@ chown www-data:www-data /var/log/laravel
 
 # Producción: copiar el unit file incluido en el repositorio
 cp /var/www/portal-distribuidores/deploy/laravel-queue.service \
-   /etc/systemd/system/laravel-queue.service
+   /var/www/portal-distribuidores/deploy/laravel-queue-contapyme.service \
+   /etc/systemd/system/
 
 # Recargar systemd y activar el servicio
 systemctl daemon-reload
-systemctl enable --now laravel-queue
+systemctl enable --now laravel-queue laravel-queue-contapyme
 
 # Verificar que está corriendo
 systemctl status laravel-queue
@@ -379,6 +380,17 @@ journalctl -u laravel-queue -f  # Ver logs en tiempo real
 En staging se usa la unidad separada `laravel-queue-staging.service`. El
 `deploy.sh` instala o actualiza automáticamente la unidad correcta, valida
 `--queue=default` y `--timeout=600`, la habilita y comprueba que quede activa.
+
+La sincronización ContaPyme usa su propia cola, `contapyme`, y su propio worker:
+`laravel-queue-contapyme.service` en producción y
+`laravel-queue-contapyme-staging.service` en staging. Puede durar minutos y así no
+retrasa correos, PDF ni fotos. `deploy.sh` también lo instala y comprueba. Si está
+detenido, el stock deja de actualizarse:
+
+```bash
+systemctl status laravel-queue-contapyme
+tail -f /var/log/laravel/queue-contapyme-prod.log
+```
 
 ### Opción B: Supervisor (alternativa)
 

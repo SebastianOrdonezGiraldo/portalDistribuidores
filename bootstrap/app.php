@@ -11,9 +11,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\PostTooLargeException;
-use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Log;
 use Scoutapm\ScoutApmAgent;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
@@ -156,14 +156,37 @@ return Application::configure(basePath: dirname(__DIR__))
                 ]);
         });
 
-        // Cuando el token CSRF expira (sesion vencida), redirigir al login en lugar de mostrar 419.
-        $exceptions->render(function (TokenMismatchException $e, $request) {
+        // Laravel convierte TokenMismatchException en un HttpException 419 antes de llegar aqui,
+        // por eso se reconoce por el codigo y no por la clase original.
+        $exceptions->render(function (HttpException $e, $request) {
+            if ($e->getStatusCode() !== 419) {
+                return null;
+            }
+
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Tu sesión ha expirado. Por favor inicia sesión nuevamente.'], 419);
             }
 
+            $referer = (string) $request->headers->get('referer', '');
+            $sameSite = $referer !== '' && parse_url($referer, PHP_URL_HOST) === $request->getHost();
+
+            // Con la sesion activa solo caduco el formulario: basta con volver a enviarlo.
+            if ($request->user() !== null) {
+                return redirect()
+                    ->to($sameSite ? $referer : route('dashboard'))
+                    ->with('error', 'La página llevaba mucho tiempo abierta. Vuelve a intentarlo.');
+            }
+
+            // Un registro a medias no se pierde: vuelve al formulario con lo que ya habia escrito.
+            if ($sameSite && $request->is('register', 'register/*', 'forgot-password', 'reset-password')) {
+                return redirect()
+                    ->to($referer)
+                    ->withInput($request->except(['password', 'password_confirmation', 'token', '_token', 'cf-turnstile-response']))
+                    ->withErrors(['email' => 'La página llevaba mucho tiempo abierta. Revisa los datos y vuelve a enviarlos.']);
+            }
+
             return redirect()->route('login')->withErrors([
-                'email' => 'Tu sesión ha expirado. Por favor inicia sesión nuevamente.',
+                'email' => 'La página llevaba mucho tiempo abierta. Vuelve a iniciar sesión.',
             ]);
         });
     })->create();
