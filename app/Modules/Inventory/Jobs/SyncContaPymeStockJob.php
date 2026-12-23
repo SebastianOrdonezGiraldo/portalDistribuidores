@@ -22,6 +22,12 @@ class SyncContaPymeStockJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
+    /**
+     * Own queue and worker (deploy/laravel-queue-contapyme*.service): a run can take
+     * minutes and must not hold back customer emails, PDFs or photos.
+     */
+    public const QUEUE = 'contapyme';
+
     public int $timeout = 600;
 
     public int $tries = 1;
@@ -30,7 +36,9 @@ class SyncContaPymeStockJob implements ShouldQueue
         public string $origin = 'manual',
         public ?string $runId = null,
         public ?string $lockOwner = null,
-    ) {}
+    ) {
+        $this->onQueue(self::QUEUE);
+    }
 
     public function handle(
         ContaPymeSyncState $syncState,

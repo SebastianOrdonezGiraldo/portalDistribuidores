@@ -8,12 +8,12 @@ Guia operativa para mantener `staging` y `production` en el mismo VPS sin poner 
   - URL: `https://pedidos.importcorporalmedical.com`
   - Carpeta: `/var/www/portalDistribuidores`
   - Rama: `master`
-  - Worker: `laravel-queue`
+  - Workers: `laravel-queue` y `laravel-queue-contapyme`
 - Staging:
   - URL: `https://staging-pedidos.importcorporalmedical.com`
   - Carpeta: `/var/www/portalDistribuidores-staging`
   - Rama: `develop`
-  - Worker: `laravel-queue-staging`
+  - Workers: `laravel-queue-staging` y `laravel-queue-contapyme-staging`
 - Bucket R2 de staging: `portal-distribuidores-staging`
 
 ## Regla critica
@@ -163,6 +163,7 @@ Usar estas plantillas:
 - Staging Nginx: `deploy/nginx.staging.conf`
 - Worker prod: `deploy/laravel-queue.service`
 - Worker staging: `deploy/laravel-queue-staging.service`
+- Workers ContaPyme: `deploy/laravel-queue-contapyme.service` y `deploy/laravel-queue-contapyme-staging.service`
 
 Las plantillas Nginx se renderizan con `deploy/bootstrap-release-layout.sh`,
 que preserva las directivas TLS del sitio HTTPS existente. No se deben copiar

@@ -173,6 +173,6 @@ View contract:
         </section>
     </main>
 </div>
-@include('layouts.partials.cookie-banner')
+@include('layouts.partials.cookie-banner', ['inline' => true])
 </body>
 </html>
