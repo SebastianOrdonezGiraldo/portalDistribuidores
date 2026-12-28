@@ -52,6 +52,12 @@ class ContaPymeSyncState
         return $this->lockIsHeld() && in_array($state, ['queued', 'running'], true);
     }
 
+    /** The one that starts by itself every few minutes: nobody is waiting for it. */
+    public function isRunningAutomatically(): bool
+    {
+        return ($this->status()['origin'] ?? null) === 'scheduled' && $this->isRunning();
+    }
+
     /**
      * @return array{can_run:bool, reason:string, available_at:string|null, retry_after:int}
      */
