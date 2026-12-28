@@ -51,6 +51,18 @@ class AdminOrderShippingTest extends TestCase
         Queue::assertPushed(SendOrderStatusNoticeJob::class, fn ($job): bool => $job->orderId === $order->id && $job->notice === OrderStatusNotice::Dispatched);
     }
 
+    public function test_every_action_of_a_dispatched_order_says_what_it_does(): void
+    {
+        $response = $this->actingAs($this->admin)->get(route('admin.orders.show', $this->order(OrderStatus::Dispatched)))
+            ->assertOk()
+            ->assertSee('Marcar como entregado')
+            ->assertSee('Marcar como enviado')
+            ->assertDontSee('Actualizar estado');
+
+        // "Cancelar" next to "¿Cancelar pedido?" did not say which one was cancelled.
+        $this->assertMatchesRegularExpression('/data-confirm-cancel[^>]*>\s*Volver\s*</', (string) $response->getContent());
+    }
+
     public function test_dispatching_needs_a_tracking_number_or_a_note(): void
     {
         $order = $this->order(OrderStatus::Sold);
