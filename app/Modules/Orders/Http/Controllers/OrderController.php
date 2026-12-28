@@ -4,6 +4,7 @@ namespace App\Modules\Orders\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Company\Services\CompanyBranchService;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
 use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
@@ -16,6 +17,7 @@ use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
 use App\Modules\Orders\Support\GuestOrderAccess;
+use App\Modules\Orders\Support\OrderLinks;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -27,6 +29,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class OrderController extends Controller
 {
@@ -154,21 +157,10 @@ class OrderController extends Controller
         }
 
         $this->rememberGuestOrder($order);
+        $this->saveDeliveryAddress($request);
 
         if (! $cartService->isPersistent()) {
             $cartService->clear();
-        }
-
-        $paymentUploadUrl = null;
-
-        if ($order->requiresManualPayment()) {
-            $plainToken = app(OrderPaymentService::class)->issueUploadTokenBestEffort($order);
-
-            if ($plainToken) {
-                $paymentUploadUrl = app(PaymentUploadTokenService::class)->uploadUrl($order, $plainToken);
-                session()->flash('payment_upload_url', $paymentUploadUrl);
-                session()->flash('payment_upload_token', $plainToken);
-            }
         }
 
         if ($requiresApproval) {
@@ -181,12 +173,32 @@ class OrderController extends Controller
         // que dispara CreateOrderAction. Ver GenerateOrderPdfListener.
 
         $statusMessage = $order->requiresManualPayment()
-            ? 'Pedido creado. Sube tu comprobante de pago para continuar.'
-            : 'Orden creada correctamente. Estamos procesando la cotización.';
+            ? 'Pedido registrado. Falta tu pago.'
+            : 'Cotización enviada.';
 
         return redirect()
             ->route('orders.submitted', ['order' => $order])
             ->with('status', $statusMessage);
+    }
+
+    /** The order already exists: failing to save the address must not look like a failed order. */
+    private function saveDeliveryAddress(StoreOrderRequest $request): void
+    {
+        $user = $request->user();
+
+        if (! $request->boolean('save_address') || $user?->distributor === null || $user->cannot('manageBranches')) {
+            return;
+        }
+
+        try {
+            app(CompanyBranchService::class)->saveFromCheckout(
+                $user->distributor,
+                (string) $request->validated('address_name'),
+                $request->validated(),
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
@@ -202,7 +214,7 @@ class OrderController extends Controller
      * @response 302 {"redirect":"login"}
      * @response 403 {"message":"No autorizado"}
      */
-    public function submitted(Order $order, OrderAdvisorResolver $advisorResolver): View|RedirectResponse
+    public function submitted(Order $order, OrderAdvisorResolver $advisorResolver, OrderPaymentService $paymentService): View|RedirectResponse
     {
         if (! $this->canAccessOrder($order)) {
             return $this->unauthorizedOrderAccessResponse();
@@ -212,6 +224,8 @@ class OrderController extends Controller
 
         return view('orders.submitted', [
             'order' => $order,
+            'detailUrl' => OrderLinks::detail($order, Auth::user()),
+            'paymentUploadUrl' => session('payment_upload_url') ?? $paymentService->uploadUrlFor($order),
             'advisorSnapshot' => $advisorResolver->snapshotFor($order),
             'currentOrderAdvisor' => $advisorResolver->currentForOrder($order),
         ]);
@@ -230,7 +244,7 @@ class OrderController extends Controller
      * @response 302 {"redirect":"login"}
      * @response 403 {"message":"No autorizado"}
      */
-    public function show(Order $order, OrderAdvisorResolver $advisorResolver): View|RedirectResponse
+    public function show(Order $order, OrderAdvisorResolver $advisorResolver, OrderPaymentService $paymentService): View|RedirectResponse
     {
         if (! $this->canAccessOrder($order)) {
             return $this->unauthorizedOrderAccessResponse();
@@ -238,25 +252,9 @@ class OrderController extends Controller
 
         $order->loadMissing('items', 'distributor', 'user', 'statusHistory.actor');
 
-        $paymentUploadUrl = session('payment_upload_url');
-        $paymentUploadToken = session('payment_upload_token');
-
-        if ($order->requiresManualPayment()
-            && $order->payment_status->allowsReceiptUpload()
-            && ! $paymentUploadUrl) {
-            $plainToken = app(OrderPaymentService::class)->issueUploadTokenBestEffort($order);
-
-            if ($plainToken) {
-                $paymentUploadToken = $plainToken;
-                $paymentUploadUrl = app(PaymentUploadTokenService::class)->uploadUrl($order, $plainToken);
-            }
-        }
-
         return view('orders.show', [
             'order' => $order,
-            'paymentUploadUrl' => $paymentUploadUrl,
-            'paymentUploadToken' => $paymentUploadToken,
-            'receiptMaxSizeLabel' => PaymentReceiptUploadLimits::maxSizeLabel(),
+            'paymentUploadUrl' => session('payment_upload_url') ?? $paymentService->uploadUrlFor($order),
             'advisorSnapshot' => $advisorResolver->snapshotFor($order),
             'currentOrderAdvisor' => $advisorResolver->currentForOrder($order),
         ]);
@@ -275,7 +273,7 @@ class OrderController extends Controller
             'payment_status' => $order->payment_status->value,
             'payment_status_label' => $order->payment_status->label(),
             'order_status' => $order->status->value,
-            'allows_upload' => $order->payment_status->allowsReceiptUpload(),
+            'allows_upload' => $order->acceptsPaymentReceipt(),
             'expires_at' => $order->payment_reservation_expires_at?->toIso8601String(),
             'receipt_uploaded_at' => $order->payment_receipt_uploaded_at?->toIso8601String(),
         ]);
@@ -321,7 +319,7 @@ class OrderController extends Controller
             return $this->unauthorizedOrderAccessResponse();
         }
 
-        if (! $order->payment_status->allowsReceiptUpload()) {
+        if (! $order->acceptsPaymentReceipt()) {
             return back()->withErrors('Este pedido ya no acepta comprobantes de pago.');
         }
 
@@ -337,8 +335,7 @@ class OrderController extends Controller
 
         return back()
             ->with('status', 'Nuevo enlace generado para subir el comprobante desde tu celular.')
-            ->with('payment_upload_url', $url)
-            ->with('payment_upload_token', $plain);
+            ->with('payment_upload_url', $url);
     }
 
     /**

@@ -21,7 +21,7 @@ use Normalizer;
  *
  * PostgreSQL receives the broad candidate filter, using unaccent(lower(...))
  * when available. The business ranking stays in PHP so weights for product
- * name, brand, category, synonyms, description and stock can be tuned without a
+ * name, SKU, brand, category, synonyms, description and stock can be tuned without a
  * separate search service.
  */
 class PostgresSearchEngine implements SearchEngineInterface
@@ -43,6 +43,16 @@ class PostgresSearchEngine implements SearchEngineInterface
     private const SCORE_SYNONYM_TOKEN = 80;
 
     private const SCORE_DESCRIPTION = 20;
+
+    /** Above any sum of the other scores: typing a full code must open with it. */
+    private const SCORE_SKU_EXACT = 5000;
+
+    private const SCORE_SKU_PREFIX = 300;
+
+    private const SCORE_SKU_PARTIAL = 100;
+
+    /** One character would match almost every code. */
+    private const SKU_MIN_LENGTH = 2;
 
     private const STRONG_MATCH_MIN_TOKENS = 2;
 
@@ -79,7 +89,7 @@ class PostgresSearchEngine implements SearchEngineInterface
         $candidates = $this
             ->baseQuery($query)
             ->leftJoin('categories as _fcat', 'products.category_id', '=', '_fcat.id')
-            ->where(fn (Builder $q) => $this->applyCandidateFilter($q, $query->tokens()))
+            ->where(fn (Builder $q) => $this->applyCandidateFilter($q, $query->tokens(), $this->compactSku($normalizedTerm)))
             ->select('products.*')
             // Para ranking solo se requiere categoria/sinonimos.
             // Las relaciones pesadas (fotos/variantes) se cargan solo para la pagina actual.
@@ -160,12 +170,20 @@ class PostgresSearchEngine implements SearchEngineInterface
     /**
      * Restrict candidates to products scoreMatch() can accept: a single token
      * may appear in any searchable field, while several tokens must all appear
-     * in the name, the brand or the category name.
+     * in the name, the brand or the category name. The SKU is matched against the
+     * whole term, ignoring hyphens and spaces ("ac 03" finds "AC-03").
      *
      * @param  list<string>  $tokens
      */
-    private function applyCandidateFilter(Builder $builder, array $tokens): void
+    private function applyCandidateFilter(Builder $builder, array $tokens, string $sku): void
     {
+        if (mb_strlen($sku) >= self::SKU_MIN_LENGTH) {
+            $builder->orWhereRaw(
+                $this->likeExpr("replace(replace(coalesce(products.sku, ''), '-', ''), ' ', '')"),
+                [$this->likePattern($sku)],
+            );
+        }
+
         if (count($tokens) >= self::STRONG_MATCH_MIN_TOKENS) {
             foreach (['products.name', "coalesce(products.brand, '')", "coalesce(_fcat.name, '')"] as $column) {
                 $builder->orWhere(function (Builder $q) use ($column, $tokens): void {
@@ -181,7 +199,7 @@ class PostgresSearchEngine implements SearchEngineInterface
         $pattern = $this->likePattern($tokens[0]);
 
         $builder
-            ->whereRaw($this->likeExpr('products.name'), [$pattern])
+            ->orWhereRaw($this->likeExpr('products.name'), [$pattern])
             ->orWhereRaw($this->likeExpr("coalesce(products.brand, '')"), [$pattern])
             ->orWhereRaw($this->likeExpr("coalesce(products.description, '')"), [$pattern])
             ->orWhereRaw($this->likeExpr("coalesce(_fcat.name, '')"), [$pattern])
@@ -238,7 +256,8 @@ class PostgresSearchEngine implements SearchEngineInterface
 
                 $score = $term === ''
                     ? 1
-                    : $this->scoreMatch($name, $brand, $category, $synonyms, $description, $term, $tokens, $requiresStrongMatch);
+                    : $this->scoreSku((string) $product->sku, $term)
+                        + $this->scoreMatch($name, $brand, $category, $synonyms, $description, $term, $tokens, $requiresStrongMatch);
 
                 return ['product' => $product, 'score' => $score, 'name' => $name];
             })
@@ -246,6 +265,25 @@ class PostgresSearchEngine implements SearchEngineInterface
             ->pipe(fn (Collection $rows) => $this->sortRankedRows($rows, $query))
             ->values()
             ->map(fn (array $row) => $row['product']);
+    }
+
+    private function scoreSku(string $sku, string $term): int
+    {
+        $sku = $this->compactSku(TextNormalizer::normalize($sku));
+        $term = $this->compactSku($term);
+
+        return match (true) {
+            mb_strlen($term) < self::SKU_MIN_LENGTH => 0,
+            $sku === $term => self::SCORE_SKU_EXACT,
+            str_starts_with($sku, $term) => self::SCORE_SKU_PREFIX,
+            str_contains($sku, $term) => self::SCORE_SKU_PARTIAL,
+            default => 0,
+        };
+    }
+
+    private function compactSku(string $value): string
+    {
+        return str_replace(['-', ' '], '', $value);
     }
 
     /**

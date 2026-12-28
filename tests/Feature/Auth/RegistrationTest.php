@@ -2,15 +2,21 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Models\User;
 use App\Modules\AuthAccess\Mail\DistributorRegistrationNotificationMail;
 use App\Modules\AuthAccess\Mail\EmailVerificationCodeMail;
+use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\UserRole;
+use App\Modules\Shared\Support\Nit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
@@ -175,30 +181,146 @@ class RegistrationTest extends TestCase
             'status' => DistributorStatus::PendingReview->value,
             'nit' => '9001234567',
             'city' => 'Bogotá',
-            'address' => 'Calle 1 # 2-3',
             'phone' => '3001234567',
             'contact_name' => 'Juan Pérez',
             'contact_email' => 'registro@example.com',
         ]);
     }
 
-    public function test_registration_requires_numeric_nit_phone_and_alpha_city(): void
+    public function test_registration_rejects_wrong_nit_phone_and_city(): void
     {
-        $response = $this->from('/register')->post('/register', [
-            'name' => 'Juan Pérez',
-            'company_name' => 'Distribuciones Prueba SAS',
+        $this->from('/register')->post('/register', $this->form([
             'nit' => '900123456-7',
             'city' => 'Bogotá 123',
-            'address' => 'Calle 1 # 2-3',
-            'phone' => '300-123-4567',
-            'email' => 'registro-formato@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-            'privacy_accepted' => '1',
-        ]);
+            'phone' => 'no tengo',
+        ]))
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors(['nit', 'city', 'phone']);
+    }
 
-        $response->assertRedirect('/register');
-        $response->assertSessionHasErrors(['nit', 'city', 'phone']);
+    public function test_registration_understands_the_usual_ways_of_writing(): void
+    {
+        Mail::fake();
+
+        $this->post('/register', $this->form([
+            'nit' => '900.123.456-8',
+            'city' => 'Bogotá D.C.',
+            'phone' => '+57 300 123 4567',
+            'email' => 'Compras@Example.com',
+        ]))->assertSessionHasNoErrors();
+        $this->confirm();
+
+        $this->assertDatabaseHas('distributors', ['nit' => '900123456', 'city' => 'Bogotá D.C.', 'phone' => '3001234567']);
+        $this->assertDatabaseHas('users', ['email' => 'compras@example.com']);
+    }
+
+    #[TestWith(['900123456', '9001234568'])]
+    #[TestWith(['900123456', '900123456-8'])]
+    #[TestWith(['9001234568', '900123456'])]
+    #[TestWith(['900123456-8', '900123456'])]
+    public function test_the_same_company_cannot_register_twice(string $saved, string $typed): void
+    {
+        Distributor::factory()->create(['nit' => $saved]);
+
+        $this->from('/register')->followingRedirects()->post('/register', $this->form(['nit' => $typed]))
+            ->assertSee(RegisteredUserController::COMPANY_EXISTS)
+            ->assertSee('data-company-exists', false);
+    }
+
+    public function test_a_citizen_id_keeps_all_its_digits(): void
+    {
+        $id = collect(range(1000000000, 1000000100))->map(strval(...))
+            ->first(fn (string $id): bool => Nit::checkDigit(substr($id, 0, -1)) === (int) substr($id, -1));
+
+        $this->assertSame($id, Nit::normalize($id));
+    }
+
+    public function test_a_mistyped_email_is_fixed_without_starting_again(): void
+    {
+        Mail::fake();
+        $this->post('/register', $this->form(['email' => 'mal@example.com']));
+        $this->get('/register')->assertSee('Distribuciones Prueba SAS');
+
+        $this->post(route('register.verify-email.change-email'), ['email' => 'Bien@example.com'])->assertSessionHasNoErrors();
+        Mail::assertSent(EmailVerificationCodeMail::class, fn ($mail) => $mail->hasTo('bien@example.com'));
+        $this->confirm();
+
+        $this->assertDatabaseHas('users', ['email' => 'bien@example.com']);
+        $this->assertDatabaseMissing('users', ['email' => 'mal@example.com']);
+    }
+
+    public function test_a_taken_email_or_too_many_changes_are_refused(): void
+    {
+        Mail::fake();
+        User::factory()->create(['email' => 'Ocupado@example.com']);
+        $this->post('/register', $this->form());
+
+        $this->post(route('register.verify-email.change-email'), ['email' => 'ocupado@example.com'])->assertSessionHasErrors('email');
+
+        foreach ([1, 2, 3] as $i) {
+            $this->post(route('register.verify-email.change-email'), ['email' => "cambio{$i}@example.com"])->assertSessionHasNoErrors();
+        }
+
+        $this->post(route('register.verify-email.change-email'), ['email' => 'cambio4@example.com'])->assertSessionHasErrors('email');
+        Mail::assertSentCount(4);
+    }
+
+    public function test_every_active_advisor_hears_once_about_a_new_company(): void
+    {
+        Mail::fake();
+        CommercialAdvisor::query()->delete();
+        CommercialAdvisor::factory()->create(['email' => 'uno@example.com']);
+        CommercialAdvisor::factory()->create(['email' => 'dos@example.com']);
+        CommercialAdvisor::factory()->create(['email' => 'inactivo@example.com', 'is_active' => false]);
+        config(['mail.registration_notification_to' => 'Dos@example.com']);
+
+        $this->post('/register', $this->form());
+        $this->confirm();
+
+        Mail::assertSent(DistributorRegistrationNotificationMail::class, 2);
+
+        foreach (['uno@example.com', 'dos@example.com'] as $email) {
+            Mail::assertSent(DistributorRegistrationNotificationMail::class, fn ($mail) => $mail->hasTo($email));
+        }
+    }
+
+    public function test_a_code_stops_working_after_five_wrong_attempts(): void
+    {
+        Mail::fake();
+        $this->post('/register', $this->form());
+
+        foreach (range(1, 5) as $ignored) {
+            $this->post(route('register.verify-email.store'), ['code' => '0000'])->assertSessionHasErrors('code');
+        }
+
+        $this->confirm()->assertSessionHasErrors('code');
+        $this->assertDatabaseCount('distributors', 0);
+    }
+
+    /**
+     * @param  array<string, string>  $changes
+     * @return array<string, string>
+     */
+    private function form(array $changes = []): array
+    {
+        return [
+            'name' => 'Juan Pérez',
+            'company_name' => 'Distribuciones Prueba SAS',
+            'nit' => '900123456',
+            'city' => 'Bogotá',
+            'phone' => '3001234567',
+            'email' => 'registro@example.com',
+            'password' => 'password',
+            'privacy_accepted' => '1',
+            ...$changes,
+        ];
+    }
+
+    private function confirm(): TestResponse
+    {
+        $code = Mail::sent(EmailVerificationCodeMail::class)->last()->code;
+
+        return $this->post(route('register.verify-email.store'), ['code' => $code]);
     }
 
     public function test_email_verification_code_resend_has_a_one_minute_cooldown(): void

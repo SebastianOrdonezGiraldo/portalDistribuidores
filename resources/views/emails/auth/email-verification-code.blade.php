@@ -28,7 +28,7 @@
     </p>
 
     <p style="margin: 0 0 22px;">
-        Ya casi terminas. Usa este código para confirmar tu correo y continuar con tu solicitud como distribuidor.
+        {{ $intro }}
     </p>
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 22px; background-color: #f0f9ff; border: 1px solid #bae6fd; border-radius: 14px;">
@@ -60,6 +60,6 @@
     </table>
 
     <p style="margin: 0; font-size: 13px; line-height: 1.55; color: #64748b;">
-        Si no realizaste este registro, puedes ignorar este correo de forma segura.
+        {{ $ignore }}
     </p>
 @endsection

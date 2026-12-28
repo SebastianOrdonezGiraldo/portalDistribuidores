@@ -22,16 +22,15 @@ class PasswordController extends Controller
      *
      * @bodyParam current_password string required Contrasena actual del usuario. Example: secret
      * @bodyParam password string required Nueva contrasena (min 8 caracteres). Example: nuevo-secret-123
-     * @bodyParam password_confirmation string required Confirmacion de la nueva contrasena. Example: nuevo-secret-123
      *
-     * @response 302 {"redirect":"back", "status":"password-updated"}
+     * @response 302 {"redirect":"back", "status":"Contrasena cambiada"}
      * @response 422 {"message":"current_password", "errors":{"current_password":["La contrasena actual es incorrecta."]}}
      */
     public function update(Request $request): RedirectResponse
     {
         $validated = $request->validateWithBag('updatePassword', [
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', Password::defaults(), 'confirmed'],
+            'password' => ['required', 'string', Password::defaults()],
         ]);
 
         $request->user()->forceFill([
@@ -39,6 +38,6 @@ class PasswordController extends Controller
             'remember_token' => Str::random(60),
         ])->save();
 
-        return back()->with('status', 'password-updated');
+        return back()->with('status', 'Contraseña cambiada. Úsala la próxima vez que entres.');
     }
 }

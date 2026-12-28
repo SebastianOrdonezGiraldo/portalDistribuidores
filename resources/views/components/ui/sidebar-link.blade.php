@@ -1,9 +1,9 @@
-@props(['active' => false])
+@props(['active' => false, 'icon' => null])
 
 {{--
 Component contract:
-- Props: active state; href and other anchor attributes pass through $attributes.
-- Slots: icon/text content.
+- Props: active state (its icon is drawn solid); icon name; href and other anchor attributes pass through $attributes.
+- Slots: text content.
 - Use for: authenticated sidebar navigation links.
 --}}
 @php
@@ -14,5 +14,5 @@ Component contract:
 @endphp
 
 <a data-sidebar-nav-link {{ $attributes->merge(['class' => $base.' '.$state]) }}>
-    <span class="inline-flex items-center gap-2">{{ $slot }}</span>
+    <span class="inline-flex items-center gap-2.5">@if($icon)<x-ui.icon :name="$active ? $icon.'-active' : $icon" class="h-5 w-5 flex-shrink-0" />@endif{{ $slot }}</span>
 </a>

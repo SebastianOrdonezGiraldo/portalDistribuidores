@@ -365,11 +365,12 @@ chown www-data:www-data /var/log/laravel
 
 # Producción: copiar el unit file incluido en el repositorio
 cp /var/www/portal-distribuidores/deploy/laravel-queue.service \
-   /etc/systemd/system/laravel-queue.service
+   /var/www/portal-distribuidores/deploy/laravel-queue-contapyme.service \
+   /etc/systemd/system/
 
 # Recargar systemd y activar el servicio
 systemctl daemon-reload
-systemctl enable --now laravel-queue
+systemctl enable --now laravel-queue laravel-queue-contapyme
 
 # Verificar que está corriendo
 systemctl status laravel-queue
@@ -379,6 +380,17 @@ journalctl -u laravel-queue -f  # Ver logs en tiempo real
 En staging se usa la unidad separada `laravel-queue-staging.service`. El
 `deploy.sh` instala o actualiza automáticamente la unidad correcta, valida
 `--queue=default` y `--timeout=600`, la habilita y comprueba que quede activa.
+
+La sincronización ContaPyme usa su propia cola, `contapyme`, y su propio worker:
+`laravel-queue-contapyme.service` en producción y
+`laravel-queue-contapyme-staging.service` en staging. Puede durar minutos y así no
+retrasa correos, PDF ni fotos. `deploy.sh` también lo instala y comprueba. Si está
+detenido, el stock deja de actualizarse:
+
+```bash
+systemctl status laravel-queue-contapyme
+tail -f /var/log/laravel/queue-contapyme-prod.log
+```
 
 ### Opción B: Supervisor (alternativa)
 
@@ -458,6 +470,11 @@ ls -la /var/www/portal-distribuidores/bootstrap/cache/
 
 ## 12. Actualizaciones futuras con artefactos atomicos
 
+> Las secciones 4 a 11 son para la primera instalacion. Desde el primer deploy atomico, el codigo
+> activo esta en `/var/www/portalDistribuidores/current` (staging:
+> `/var/www/portalDistribuidores-staging/current`) y todo `php artisan` se corre desde alli. La carpeta
+> de arriba conserva una copia vieja del codigo y del `.env`.
+
 Los workflows construyen las dependencias y assets una sola vez. El VPS recibe
 `portal.tar.gz`, `manifest.json` y `SHA256SUMS`; no ejecuta Git, Composer ni npm.
 El uso manual de bajo nivel es:
@@ -484,7 +501,7 @@ Si el smoke check falla:
 
 1. Revisar el log del job de deploy en GitHub Actions
 2. Revisar logs del VPS:
-   - `tail -f storage/logs/laravel.log`
+   - `tail -f /var/www/portalDistribuidores/current/storage/logs/laravel*.log` (o `portalDistribuidores-staging`)
    - `systemctl status laravel-queue-staging` o `systemctl status laravel-queue`
    - `systemctl status php8.3-fpm`
 3. Confirmar respuesta manual:
@@ -643,6 +660,7 @@ en `/etc/cron.d`, activa `cron.service`, prepara el log y valida que
 cat /etc/cron.d/portal-distribuidores-production
 cat /etc/cron.d/portal-distribuidores-staging
 systemctl status cron
+cd /var/www/portalDistribuidores/current
 sudo -u www-data php artisan schedule:list
 tail -f /var/log/laravel/scheduler-production.log
 tail -f /var/log/laravel/scheduler-staging.log
@@ -660,6 +678,7 @@ ejecuciones que llevan al menos 15 minutos en `queued` sin haber iniciado y
 libera únicamente el estado operativo de ContaPyme:
 
 ```bash
+cd /var/www/portalDistribuidores/current   # o portalDistribuidores-staging/current
 sudo -u www-data php artisan contapyme:recover-sync-state --older-than=15 --force
 ```
 

@@ -66,18 +66,14 @@ Component contract:
                     @click="$dispatch('open-modal', 'tier-upgrade')"
                 >
                     {{ $ctaLabel }}
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                        <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
-                    </svg>
+                    <x-ui.icon name="arrow-right" class="h-4 w-4" />
                 </button>
             @endif
         </div>
 
         <div class="tier-welcome-banner__emblem" aria-hidden="true">
             <div class="tier-welcome-banner__emblem-ring">
-                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" class="tier-welcome-banner__emblem-icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.15">
-                    <path d="M12 2.5 14.6 8l6 .5-4.6 4 1.4 5.8L12 15.8 6.6 18.3 8 12.5 3.4 8.5l6-.5L12 2.5Z"/>
-                </svg>
+                <x-ui.icon name="star" class="tier-welcome-banner__emblem-icon" />
                 <span class="tier-welcome-banner__emblem-label">{{ $tier->badgeLabel() }}</span>
             </div>
         </div>

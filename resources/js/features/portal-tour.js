@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import { prefersReducedMotion } from '../lib/motion';
 
 /**
@@ -20,7 +21,6 @@ export function initPortalTour(sidebar) {
         const tourNext = portalTourRoot.querySelector('[data-portal-tour-next]');
         const tourSkipButtons = portalTourRoot.querySelectorAll('[data-portal-tour-skip]');
         const tourRestartButtons = document.querySelectorAll('[data-portal-tour-restart]');
-        const catalogMenuToggle = document.querySelector('[data-portal-tour-catalog-menu-toggle]');
         const originalDesktopSidebarState = sidebar.isDesktopCollapsed();
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         let currentTourStep = 0;
@@ -33,28 +33,28 @@ export function initPortalTour(sidebar) {
                 title: 'Tu empresa, en un solo lugar',
                 description: 'Desde este menú consultas pedidos, administras tus sedes y actualizas los datos de la empresa.',
                 selector: '[data-portal-tour-target="company"]',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/><path d="M9 10h.01M15 10h.01"/></svg>',
+                icon: icon('company'),
             },
             {
                 key: 'search',
                 title: 'Encuentra productos rápido',
                 description: 'Busca por nombre, SKU o marca y limita los resultados a una categoría.',
-                selector: '[data-portal-tour-target="search-desktop"], [data-portal-tour-target="search-mobile"]',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
+                selector: '[data-portal-tour-target="search"]',
+                icon: icon('search'),
             },
             {
                 key: 'filters',
                 title: 'Afina tu búsqueda',
                 description: 'Usa los filtros para ordenar el catálogo y mostrar justo los productos que necesitas.',
                 selector: '[data-portal-tour-target="filters-desktop"], [data-portal-tour-target="filters-mobile"]',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+                icon: icon('filter'),
             },
             {
                 key: 'cart',
                 title: 'Tu pedido siempre a la mano',
                 description: 'Aquí ves cuántos productos llevas y continúas con la preparación de tu pedido.',
                 selector: '[data-cart-target]',
-                icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M3 4h2l2.2 10h10.6L20 7H6"/></svg>',
+                icon: icon('cart'),
             },
         ];
 
@@ -101,18 +101,9 @@ export function initPortalTour(sidebar) {
                 || candidates.find((element) => isElementRendered(element));
         };
 
-        const closeCatalogMenu = async () => {
-            if (catalogMenuToggle?.getAttribute('aria-expanded') === 'true') {
-                catalogMenuToggle.click();
-                await waitForTourLayout(170);
-            }
-        };
-
         const prepareTourStep = async (step) => {
             if (!sidebar.isDesktopViewport()) {
                 if (step.key === 'company') {
-                    await closeCatalogMenu();
-
                     if (!document.body.classList.contains('sidebar-open')) {
                         sidebar.showSidebar();
                         await waitForTourLayout(220);
@@ -126,16 +117,6 @@ export function initPortalTour(sidebar) {
                     await waitForTourLayout(190);
                 }
 
-                if (step.key === 'search') {
-                    if (catalogMenuToggle?.getAttribute('aria-expanded') !== 'true') {
-                        catalogMenuToggle?.click();
-                        await waitForTourLayout(190);
-                    }
-
-                    return;
-                }
-
-                await closeCatalogMenu();
                 return;
             }
 

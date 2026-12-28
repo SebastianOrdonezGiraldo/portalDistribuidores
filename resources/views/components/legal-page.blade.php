@@ -6,7 +6,7 @@
 
 <x-app-layout>
     <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
-        <p class="text-xs font-bold uppercase tracking-[0.16em] text-brand-primary">Información legal</p>
+        <p class="text-xs font-bold text-brand-primary">Información legal</p>
         <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950">{{ $title }}</h1>
         @if ($subtitle)
             <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ $subtitle }}</p>

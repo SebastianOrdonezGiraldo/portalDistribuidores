@@ -4,7 +4,11 @@ namespace App\Modules\Catalog\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductDocument;
+use App\Modules\Catalog\Queries\AlternativeProductsQuery;
 use App\Modules\Catalog\Support\PriceVisibility;
+use App\Modules\Catalog\Support\ProductDescription;
+use App\Modules\Catalog\Support\StockLevel;
 use App\Modules\Documents\Services\TechSheetDownloadService;
 use App\Modules\Orders\Pricing\DistributorPriceCalculator;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
@@ -121,6 +125,10 @@ class ProductController extends Controller
             'remainingDownloads' => $remainingDownloads,
             'relatedProducts' => $relatedProducts,
             'alternativeProducts' => $alternativeProducts,
+            'sections' => [
+                ['id' => 'descripcion', 'label' => 'Descripción'],
+                ...($alternativeProducts->total() > 0 ? [['id' => 'alternativas', 'label' => 'Alternativas']] : []),
+            ],
             'canonicalUrl' => route('products.show', $product),
             'distributorTier' => $tier,
             'showTierPricing' => $isDistributor,
@@ -185,7 +193,6 @@ class ProductController extends Controller
         $discountPercent = $commercial['discountPercent'] ?? null;
         $promoLabel = $commercial['promoLabel'] ?? null;
         $stockSyncedAt = $commercial['stockSyncedAt'] ?? null;
-        $stockIsStale = (bool) ($commercial['stockIsStale'] ?? true);
         $stockFreshnessLabel = $commercial['stockFreshnessLabel'] ?? 'Aún no sincronizado';
 
         $activeVariants = $product->activeVariantsCollection();
@@ -213,7 +220,6 @@ class ProductController extends Controller
         $canBuy = $hasVariants
             ? $activeVariants->isNotEmpty()
             : ! in_array($commercial['availability']['key'] ?? '', ['out', 'inactive'], true);
-        $isLowStock = ! $hasVariants && in_array($commercial['availability']['key'] ?? '', ['low', 'out'], true);
 
         // Resolve final availability: override to "requires selection" when product has variants.
         $availability = $hasVariants
@@ -230,9 +236,16 @@ class ProductController extends Controller
                 'helper' => 'Consulta disponibilidad en tiempo real.',
             ]);
 
-        $stockLabel = $hasVariants
-            ? 'Selecciona '.Str::lower($variantAttributeName)
-            : (is_null($stock) ? 'A confirmar' : $formatQty($stock).' '.$unitLabelLower);
+        $unitsLabel = $unitLabelLower === 'unidad' ? 'unidades' : $unitLabelLower;
+        $stockLabel = match (true) {
+            $hasVariants => 'Selecciona '.Str::lower($variantAttributeName).' para ver el stock',
+            $stock === null || $availability['key'] === 'inactive' => $availability['label'],
+            $stock <= 0 => 'Sin stock',
+            $stock === 1.0 => "1 {$unitLabelLower} disponible",
+            default => number_format($stock, fmod($stock, 1.0) === 0.0 ? 0 : 2, ',', '.')." {$unitsLabel} disponibles",
+        };
+        // Same colors as the catalog cards; unknown stock stays neutral.
+        $stockLevel = $hasVariants || $stock === null ? 'check' : StockLevel::fromQuantity($stock)->key;
 
         $documents = $product->documents;
         $manual = $documents->firstWhere('type', DocumentType::Manual->value);
@@ -266,11 +279,10 @@ class ProductController extends Controller
             'calibration_document' => 'Documento de calibracion',
         ];
 
-        $sections = [
-            ['id' => 'descripcion', 'label' => 'Descripción'],
-            ['id' => 'documentos', 'label' => 'Documentos'],
-            ['id' => 'alternativas', 'label' => 'Alternativas'],
-        ];
+        $descriptionSections = ProductDescription::sections($product->description, (string) $product->name);
+        [$documentLinks, $documentsOnRequest] = $this->documentLinks(
+            $techSheet, $manual, $invima, $quickGuide, $productVideo, $secondaryDocuments, $documentTypeLabels,
+        );
 
         return array_merge(compact(
             'formatQty', 'formatMoney', 'mainPhoto', 'galleryPhotos', 'categoryName', 'brand',
@@ -279,10 +291,9 @@ class ProductController extends Controller
             'discountPercent', 'promoLabel', 'activeVariants', 'hasVariants',
             'variantAttributeName', 'minVariantPrice', 'maxVariantPrice',
             'price', 'isRangePrice', 'formattedPrice', 'vatLabel', 'stock', 'canBuy',
-            'isLowStock', 'availability', 'stockLabel', 'documents',
-            'stockSyncedAt', 'stockIsStale', 'stockFreshnessLabel',
-            'manual', 'invima', 'quickGuide', 'calibrationDocument', 'productVideo', 'secondaryDocuments', 'documentTypeLabels',
-            'sections',
+            'availability', 'stockLabel', 'stockLevel', 'unitsLabel',
+            'stockSyncedAt', 'stockFreshnessLabel',
+            'documentLinks', 'documentsOnRequest', 'descriptionSections',
         ), $pricing);
     }
 
@@ -424,10 +435,9 @@ class ProductController extends Controller
      *   minMultiple:int,
      *   stock:float|null,
      *   stockSyncedAt:CarbonInterface|null,
-     *   stockIsStale:bool,
      *   stockFreshnessLabel:string,
-     *   leadTimeLabel:string,
-     *   etaLabel:string,
+     *   leadTimeLabel:string|null,
+     *   etaLabel:string|null,
      *   promoLabel:string|null,
      *   discountPercent:float|null,
      *   availability:array{key:string,label:string,badge:string,helper:string}
@@ -467,9 +477,6 @@ class ProductController extends Controller
         $stockSyncedAt = $stockSyncedAtRaw !== null
             ? CarbonImmutable::parse((string) $stockSyncedAtRaw)
             : null;
-        $staleAfter = max(1, (int) config('contapyme.stock_stale_after', 900));
-        $stockIsStale = $stockSyncedAt === null
-            || $stockSyncedAt->lt(now()->subSeconds($staleAfter));
 
         return [
             'brand' => (string) (data_get($product, 'brand') ?: 'Marca no especificada'),
@@ -477,16 +484,54 @@ class ProductController extends Controller
             'minMultiple' => $minMultiple,
             'stock' => $stock,
             'stockSyncedAt' => $stockSyncedAt,
-            'stockIsStale' => $stockIsStale,
             'stockFreshnessLabel' => $stockSyncedAt
                 ? 'Actualizado '.$stockSyncedAt->diffForHumans()
                 : 'Aún no sincronizado',
             'leadTimeLabel' => $this->leadTimeLabel($leadTimeDays),
-            'etaLabel' => (string) (data_get($product, 'eta_label') ?: 'Confirmacion al finalizar el pedido'),
+            'etaLabel' => data_get($product, 'eta_label'),
             'promoLabel' => data_get($product, 'promo_label'),
             'discountPercent' => $discountPercent,
             'availability' => $availability,
         ];
+    }
+
+    /**
+     * Only files the buyer can open now; the rest are named so they can be requested.
+     *
+     * @param  Collection<int, ProductDocument>  $secondaryDocuments
+     * @param  array<string, string>  $typeLabels
+     * @return array{0: list<array{label: string, action: string, url: string, external: bool}>, 1: list<string>}
+     */
+    private function documentLinks(
+        ?ProductDocument $techSheet,
+        ?ProductDocument $manual,
+        ?ProductDocument $invima,
+        ?ProductDocument $quickGuide,
+        mixed $video,
+        Collection $secondaryDocuments,
+        array $typeLabels,
+    ): array {
+        $links = [];
+        $add = static function (?ProductDocument $document, string $label, string $action, string $route) use (&$links): void {
+            if ($document !== null) {
+                $links[] = ['label' => $label, 'action' => $action, 'url' => route($route, $document), 'external' => false];
+            }
+        };
+
+        $add($techSheet, 'Ficha técnica', 'Descargar ficha técnica', 'documents.tech-sheet.download');
+        $add($manual, 'Manual de usuario', 'Descargar manual', 'documents.manual.download');
+        $add($invima, 'INVIMA', 'Descargar INVIMA', 'documents.invima.download');
+        $add($quickGuide, 'Guía rápida', 'Descargar guía rápida', 'documents.quick-guide.download');
+
+        if ($video !== null) {
+            $links[] = ['label' => 'Video', 'action' => 'Ver video (abre otra pestaña)', 'url' => (string) $video->url, 'external' => true];
+        }
+
+        $onRequest = $secondaryDocuments
+            ->map(static fn (ProductDocument $document): string => Str::lcfirst($typeLabels[$document->type] ?? $document->type))
+            ->unique()->values()->all();
+
+        return [$links, $onRequest];
     }
 
     /**
@@ -538,10 +583,10 @@ class ProductController extends Controller
         ];
     }
 
-    private function leadTimeLabel(?int $leadTimeDays): string
+    private function leadTimeLabel(?int $leadTimeDays): ?string
     {
         if ($leadTimeDays === null) {
-            return 'Tiempo de entrega a confirmar';
+            return null;
         }
 
         if ($leadTimeDays === 0) {
@@ -549,10 +594,10 @@ class ProductController extends Controller
         }
 
         if ($leadTimeDays === 1) {
-            return 'Entrega estimada en 1 dia';
+            return 'Entrega estimada en 1 día';
         }
 
-        return "Entrega estimada en {$leadTimeDays} dias";
+        return "Entrega estimada en {$leadTimeDays} días";
     }
 
     /**
@@ -582,26 +627,22 @@ class ProductController extends Controller
      */
     private function alternativeProducts(Product $product, array $queryState): LengthAwarePaginator
     {
-        $query = Product::query()
-            ->where('is_active', true)
-            ->whereKeyNot($product->id)
+        $ids = app(AlternativeProductsQuery::class)->ids($product);
+        $page = (int) ($queryState['alternatives_page'] ?? 1);
+        $pageIds = array_slice($ids, ($page - 1) * 20, 20);
+
+        $products = Product::query()
+            ->whereKey($pageIds)
             ->with(['category', 'primaryPhoto', 'photos', 'variantAttribute', 'variants.attributeValue'])
-            ->latest('id');
+            ->get()
+            ->sortBy(static fn (Product $item): int|false => array_search($item->id, $pageIds, true))
+            ->values();
 
-        if ($product->category_id) {
-            $query->where(function ($builder) use ($product) {
-                $builder
-                    ->whereNull('category_id')
-                    ->orWhere('category_id', '!=', $product->category_id);
-            });
-        }
-
-        $paginator = $query
-            ->paginate(20, ['*'], 'alternatives_page', (int) ($queryState['alternatives_page'] ?? 1));
-
-        $paginator->appends($this->basePaginationQuery($queryState));
-
-        return $paginator;
+        return new \Illuminate\Pagination\LengthAwarePaginator($products, count($ids), 20, $page, [
+            'path' => route('products.show', $product),
+            'pageName' => 'alternatives_page',
+            'query' => $this->basePaginationQuery($queryState),
+        ]);
     }
 
     /**

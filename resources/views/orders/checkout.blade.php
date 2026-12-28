@@ -1,19 +1,16 @@
 {{--
 View contract:
 - Source: App\Modules\Orders\Http\Controllers\CheckoutController::__invoke.
-- Expects: $items, $total, optional $distributor, $branches, and $departments.
-- Owns: final order form, branch-prefill UI, and order summary.
+- Expects: $items, $total, $pricing, $unavailable, $shortLines, $delivery (CheckoutDelivery), $reservationMinutes, $distributor, $branches, and $departments.
+- Owns: final order form, collapsed delivery data, quote/pay choice, and order summary; behaviour in resources/js/orders/checkout.js.
 - Notes: empty-cart redirects and role permissions are enforced before rendering.
 --}}
 <x-app-layout>
     @php
-        $defaultContactName = $distributor?->contact_name ?: auth()->user()?->name;
-        $defaultContactEmail = $distributor?->contact_email ?: auth()->user()?->email;
         $money = fn ($value) => '$'.number_format((float) $value, 0, ',', '.');
 
         $tier = $items->isNotEmpty() ? $items->first()['tier'] : \App\Modules\Shared\Enums\DistributorTier::Silver;
         $isGold = $tier === \App\Modules\Shared\Enums\DistributorTier::Gold;
-        $vatRate = \App\Modules\Orders\Support\OrderLineVat::DEFAULT_RATE;
 
         /** @var \App\Modules\Orders\Pricing\OrderPricingResult|null $pricing */
         $pricing = $pricing ?? null;
@@ -26,383 +23,293 @@ View contract:
             ? (float) $pricing->silverCandidateTotalDecimal()
             : $grossTotal;
 
-        $visibleItems = 3;
+        $values = $delivery->values;
+        $registeredName = $distributor?->name;
+        $registeredNit = $distributor?->nit;
+        $canSubmit = $checkoutAllowed && $shortLines->isEmpty();
+        $intent = old('checkout_intent') === 'pay' ? 'pay' : 'quote';
+        $selectedMethod = old('payment_method');
+        $submitLabels = ['quote' => 'Enviar cotización', 'pay' => 'Confirmar pedido'];
+
+        $visibleItems = 4;
         $hiddenCount = max(0, $items->count() - $visibleItems);
     @endphp
 
     <x-slot name="header">
         <div class="checkout-header">
             <a href="{{ route('cart.index') }}" class="checkout-back focus-ring" aria-label="Volver al carrito">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+                <x-ui.icon name="arrow-left" class="h-5 w-5" />
             </a>
-            <div>
-                <h1 class="text-balance text-2xl font-semibold tracking-tight text-slate-900">Confirmar pedido</h1>
-                <p class="mt-1 max-w-2xl text-sm text-slate-600">Verifica la información de entrega y los detalles de tu pedido antes de finalizar.</p>
-            </div>
+            <h1 class="text-balance text-2xl font-semibold tracking-tight text-slate-900">Confirmar pedido</h1>
         </div>
     </x-slot>
 
-    <form action="{{ route('orders.store') }}" method="POST" data-loading-form class="grid min-w-0 gap-4 lg:grid-cols-[1.85fr_1fr] lg:items-start">
+    <x-cart.unavailable-notice :lines="$unavailable" class="mb-4" />
+
+    @if($shortLines->isNotEmpty())
+        <div class="cart-unavailable mb-4" role="alert">
+            <div class="min-w-0">
+                <p class="font-semibold">No hay suficientes unidades para enviar este pedido</p>
+                <ul class="mt-1 space-y-0.5">
+                    @foreach($shortLines as $line)
+                        <li>
+                            {{ $line['product']->name }}@if($line['variant_label']) ({{ $line['variant_label'] }})@endif:
+                            {{ $line['available_qty'] > 0 ? 'pediste '.$line['qty'].' y ahora hay '.$line['available_qty'] : 'se agotó' }}
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    @endif
+
+    <form action="{{ route('orders.store') }}" method="POST" data-loading-form data-checkout-form class="cart-page grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
         @csrf
         {{-- Identidad del carrito (no old()): todas las pestañas del mismo carrito comparten la clave y el carrito solo se convierte en un pedido. --}}
         <input type="hidden" name="idempotency_key" value="{{ $checkoutKey }}">
         <input type="hidden" name="cart_fingerprint" value="{{ $cartFingerprint }}">
 
-        {{-- Datos de entrega y contacto --}}
-        <x-ui.card class="min-w-0 p-5 sm:p-6">
-            <div class="checkout-section-title">
-                <span class="checkout-section-icon" aria-hidden="true">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>
-                </span>
-                <h2 class="text-base font-bold text-slate-900">Datos de entrega y contacto</h2>
-            </div>
+        <div class="min-w-0 space-y-4">
+            <x-ui.card padding="none" class="min-w-0 p-4 sm:p-5">
+                <h2 class="text-base font-bold text-slate-900">Entrega y contacto</h2>
 
-            @if(isset($branches) && $branches->isNotEmpty())
-                <div class="mt-5">
-                    <label class="form-label" for="branch_select">Sucursal de entrega</label>
-                    <x-ui.select id="branch_select" onchange="applyBranch(this)">
-                        <option value="">— Ingresar dirección manualmente —</option>
-                        @foreach($branches as $branch)
-                            <option
-                                value="{{ $branch->id }}"
-                                data-address="{{ $branch->address }}"
-                                data-city="{{ $branch->city }}"
-                                {{ $branch->is_default ? 'selected' : '' }}
-                            >
-                                {{ $branch->name }}{{ $branch->is_default ? ' (predeterminada)' : '' }}
-                                @if($branch->city) — {{ $branch->city }} @endif
-                            </option>
-                        @endforeach
-                    </x-ui.select>
-                    <p class="form-help">Selecciona una sucursal para prellenar la dirección automáticamente.</p>
-                </div>
-            @endif
-
-            <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                <div>
-                    <label class="form-label" for="company_name">Razón social *</label>
-                    <x-ui.input id="company_name" name="company_name" :value="old('company_name', $distributor?->name)" required />
-                    <x-input-error :messages="$errors->get('company_name')" />
-                </div>
-                <div>
-                    <label class="form-label" for="company_nit">NIT / Cédula *</label>
-                    <x-ui.input
-                        id="company_nit"
-                        name="company_nit"
-                        :value="old('company_nit', $distributor?->nit)"
-                        inputmode="numeric"
-                        pattern="[0-9]+"
-                        placeholder="9001234567"
-                        required
-                    />
-                    <p class="form-help">Ingresa solo números, sin puntos, espacios ni guiones.</p>
-                    <x-input-error :messages="$errors->get('company_nit')" />
-                </div>
-                <div>
-                    <label class="form-label" for="contact_name">Nombre de contacto *</label>
-                    <x-ui.input id="contact_name" name="contact_name" :value="old('contact_name', $defaultContactName)" required />
-                    <x-input-error :messages="$errors->get('contact_name')" />
-                </div>
-                <div>
-                    <label class="form-label" for="contact_email">Correo de contacto *</label>
-                    <x-ui.input id="contact_email" type="email" name="contact_email" :value="old('contact_email', $defaultContactEmail)" required />
-                    <x-input-error :messages="$errors->get('contact_email')" />
-                </div>
-                <div>
-                    <label class="form-label" for="phone">Teléfono *</label>
-                    <x-ui.input id="phone" type="tel" name="phone" :value="old('phone', $distributor?->phone)" placeholder="300 000 0000" required />
-                    <x-input-error :messages="$errors->get('phone')" />
-                </div>
-                <div>
-                    <label class="form-label" for="company_address">Dirección *</label>
-                    <x-ui.input id="company_address" name="company_address" :value="old('company_address', $distributor?->address)" required />
-                    <x-input-error :messages="$errors->get('company_address')" />
-                </div>
-                <div>
-                    <label class="form-label" for="city">Ciudad *</label>
-                    <x-ui.input id="city" name="city" :value="old('city', $distributor?->city)" required />
-                    <x-input-error :messages="$errors->get('city')" />
-                </div>
-                <div>
-                    <label class="form-label" for="department">Departamento *</label>
-                    <x-ui.select id="department" name="department" required>
-                        <option value="">Selecciona un departamento</option>
-                        @foreach($departments as $department)
-                            <option value="{{ $department }}" @selected(old('department') === $department)>{{ $department }}</option>
-                        @endforeach
-                    </x-ui.select>
-                    <x-input-error :messages="$errors->get('department')" />
-                </div>
-            </div>
-
-            <div class="checkout-info-banner mt-5">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-start gap-2">
-                        <span class="inline-flex h-8 w-8 flex-none items-center justify-center rounded-full bg-sky-100 text-sky-700" aria-hidden="true">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
-                        </span>
-                        <div>
-                            <p class="text-sm font-semibold text-slate-900">Información importante para la entrega</p>
-                            <p class="mt-1 text-xs leading-relaxed text-slate-600">Verifica que los datos de entrega sean correctos. Cualquier error puede generar retrasos en el despacho de tu pedido.</p>
-                        </div>
+                @if($branches->isNotEmpty())
+                    <div class="mt-3">
+                        <label class="form-label" for="branch_select">Sucursal de entrega</label>
+                        <x-ui.select id="branch_select" data-checkout-branch>
+                            <option value="">Otra dirección</option>
+                            @foreach($branches as $branch)
+                                <option
+                                    value="{{ $branch->id }}"
+                                    data-address="{{ $branch->address }}"
+                                    data-city="{{ $branch->city }}"
+                                    data-department="{{ $delivery->branchDepartments[$branch->id] ?? '' }}"
+                                    data-contact="{{ $delivery->receivers[$branch->id]['name'] }}"
+                                    data-phone="{{ $delivery->receivers[$branch->id]['phone'] }}"
+                                    @selected($delivery->selectedBranchId === $branch->id)
+                                >{{ $branch->name }}{{ $branch->city ? ' · '.$branch->city : '' }}</option>
+                            @endforeach
+                        </x-ui.select>
                     </div>
-                </div>
-                <div class="checkout-info-illustration hidden sm:block" aria-hidden="true">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-28 text-brand-primary/30" viewBox="0 0 120 80" fill="none">
-                        <rect x="8" y="28" width="52" height="32" rx="4" stroke="currentColor" stroke-width="2"/>
-                        <path d="M60 36h20l12 12v12H60V36z" stroke="currentColor" stroke-width="2"/>
-                        <circle cx="24" cy="64" r="6" stroke="currentColor" stroke-width="2"/>
-                        <circle cx="76" cy="64" r="6" stroke="currentColor" stroke-width="2"/>
-                        <path d="M4 52h8M108 20l-8 8M96 12l8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                    </svg>
-                </div>
-            </div>
-
-            <div class="mt-5">
-                <label class="form-label" for="notes">Observaciones operativas (opcional)</label>
-                <x-ui.textarea id="notes" name="notes" rows="4" maxlength="300" placeholder="Indica referencias de entrega, horarios o instrucciones especiales para el despacho." data-notes-input>{{ old('notes') }}</x-ui.textarea>
-                <div class="mt-1 flex items-center justify-between gap-2">
-                    <p class="form-help">Incluye referencias de entrega, horarios o datos de recepción.</p>
-                    <p class="text-xs text-slate-400"><span data-notes-count>{{ strlen(old('notes', '')) }}</span> / 300</p>
-                </div>
-                <x-input-error :messages="$errors->get('notes')" />
-            </div>
-        </x-ui.card>
-
-        {{-- Resumen del pedido --}}
-        <aside class="min-w-0 max-w-full lg:sticky lg:top-24 lg:h-fit">
-            <x-ui.card class="min-w-0 p-5">
-                <div class="flex items-start justify-between gap-3">
-                    <h2 class="text-base font-bold text-slate-900">Resumen del pedido</h2>
-                    @if($isGold)
-                        <span class="checkout-tier-badge">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="m5 16 -1.6 -8 4.6 3.5L12 5l3.9 6.5L20.6 8 19 16z"/></svg>
-                            Cliente ORO
-                        </span>
-                    @else
-                        <span class="checkout-tier-badge checkout-tier-badge--silver">
-                            <span class="checkout-tier-dot" aria-hidden="true"></span>
-                            Cliente Plata
-                        </span>
-                    @endif
-                </div>
-
-                <div class="mt-4 space-y-3">
-                    @foreach($items as $index => $item)
-                        @php $product = $item['product']; @endphp
-                        <div class="checkout-summary-item {{ $index >= $visibleItems ? 'hidden' : '' }}" @if($index >= $visibleItems) data-checkout-hidden-item @endif>
-                            <x-ui.product-thumb :product="$product" size="sm" />
-                            <div class="min-w-0 flex-1">
-                                <p class="line-clamp-2 text-sm font-semibold text-slate-900">{{ $product->name }}</p>
-                                <p class="text-xs text-slate-500">SKU: {{ $product->sku }}</p>
-                                @if($item['variant_label'])
-                                    <p class="text-xs text-slate-400">{{ $item['variant_label'] }}</p>
-                                @endif
-                                <p class="mt-0.5 text-xs text-slate-500">{{ (int) $item['qty'] }} {{ $item['unit_label'] }}</p>
-                            </div>
-                            <div class="shrink-0 text-right">
-                                <p class="text-sm font-bold text-slate-900">{{ $money($item['subtotal']) }}</p>
-                                <p class="text-[0.65rem] text-slate-400">{{ $item['vat_label'] }}</p>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-
-                @if($hiddenCount > 0)
-                    <button type="button" class="checkout-more-toggle mt-3" data-checkout-toggle aria-expanded="false">
-                        <span data-checkout-toggle-label>Ver {{ $hiddenCount }} {{ \Illuminate\Support\Str::plural('producto', $hiddenCount) }} más</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform" data-checkout-toggle-icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-                    </button>
                 @endif
 
-                <dl class="mt-5 space-y-2.5 border-t border-slate-200 pt-4 text-sm">
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="text-slate-500">Subtotal de productos</dt>
-                        <dd class="font-medium text-slate-700">{{ $money($productsSubtotal) }}</dd>
-                    </div>
-                    @if($hasGoldSavings)
-                        <div class="flex items-center justify-between gap-3">
-                            <dt class="font-medium text-amber-600">Ahorro Cliente Oro</dt>
-                            <dd class="font-semibold text-amber-600">− {{ $money($goldSavings) }}</dd>
-                        </div>
-                    @endif
-                </dl>
+                {{-- Collapsed only when every field is already valid. --}}
+                <details class="checkout-delivery" data-checkout-delivery @if(! $delivery->complete) open @endif>
+                    <summary class="checkout-delivery-summary focus-ring">
+                        <span class="min-w-0">
+                            <span class="block font-semibold text-slate-900">
+                                <span data-delivery-text="company_name">{{ $values['company_name'] }}</span>
+                                <span class="font-normal text-slate-500">· NIT <span data-delivery-text="company_nit">{{ $values['company_nit'] }}</span></span>
+                            </span>
+                            <span class="block">
+                                <span data-delivery-text="company_address">{{ $values['company_address'] }}</span>,
+                                <span data-delivery-text="city">{{ $values['city'] }}</span>,
+                                <span data-delivery-text="department">{{ $values['department'] }}</span>
+                            </span>
+                            <span class="block text-slate-500">
+                                <span data-delivery-text="contact_name">{{ $values['contact_name'] }}</span> ·
+                                <span data-delivery-text="phone">{{ $values['phone'] }}</span>
+                                <span class="block break-all" data-delivery-text="contact_email">{{ $values['contact_email'] }}</span>
+                            </span>
+                        </span>
+                        <span class="shrink-0 font-semibold text-brand-dark underline-offset-2 hover:underline">Cambiar</span>
+                    </summary>
 
-                <div class="cart-review-total {{ $goldPricingApplied ? 'cart-review-total--gold' : 'cart-review-total--silver' }} mt-4">
-                    @if($goldPricingApplied)
-                        <svg class="cart-review-crown" xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m5 16 -1.6 -8 4.6 3.5L12 5l3.9 6.5L20.6 8 19 16z"/></svg>
-                    @endif
-                    <p class="relative text-xs font-semibold uppercase tracking-wide text-slate-500">Total del pedido</p>
-                    <p class="relative mt-1 break-words text-3xl font-bold tracking-tight text-slate-950">{{ $money($grossTotal) }} <span class="text-base font-semibold text-slate-400">COP</span></p>
-                    <p class="relative text-xs text-slate-500">IVA incluido ({{ number_format($vatRate * 100, 0) }}% en productos gravados)</p>
-                </div>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="form-label" for="company_address">Dirección *</label>
+                            <x-ui.input id="company_address" name="company_address" :value="$values['company_address']" maxlength="180" required />
+                            <x-input-error :messages="$errors->get('company_address')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="city">Ciudad *</label>
+                            <x-ui.input id="city" name="city" :value="$values['city']" maxlength="120" required />
+                            <x-input-error :messages="$errors->get('city')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="department">Departamento *</label>
+                            <x-ui.select id="department" name="department" required>
+                                <option value="">Selecciona un departamento</option>
+                                @foreach($departments as $department)
+                                    <option value="{{ $department }}" @selected($values['department'] === $department)>{{ $department }}</option>
+                                @endforeach
+                            </x-ui.select>
+                            <x-input-error :messages="$errors->get('department')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="phone">Teléfono *</label>
+                            <x-ui.input id="phone" type="tel" name="phone" :value="$values['phone']" maxlength="40" placeholder="300 000 0000" required />
+                            <x-input-error :messages="$errors->get('phone')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="contact_name">Nombre de contacto *</label>
+                            <x-ui.input id="contact_name" name="contact_name" :value="$values['contact_name']" maxlength="120" required />
+                            <x-input-error :messages="$errors->get('contact_name')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="contact_email">Correo de contacto *</label>
+                            <x-ui.input id="contact_email" type="email" name="contact_email" :value="$values['contact_email']" maxlength="120" required />
+                            <x-input-error :messages="$errors->get('contact_email')" />
+                        </div>
+                        {{-- Registered legal name and NIT only change with an admin's permission. --}}
+                        @if(blank($registeredName))
+                        <div>
+                            <label class="form-label" for="company_name">Razón social *</label>
+                            <x-ui.input id="company_name" name="company_name" :value="$values['company_name']" maxlength="120" required />
+                            <x-input-error :messages="$errors->get('company_name')" />
+                        </div>
+                        @endif
+                        @if(blank($registeredNit))
+                        <div>
+                            <label class="form-label" for="company_nit">NIT / Cédula *</label>
+                            <x-ui.input
+                                id="company_nit"
+                                name="company_nit"
+                                :value="$values['company_nit']"
+                                inputmode="numeric"
+                                pattern="[0-9]+"
+                                title="Solo números, sin puntos, espacios ni guiones"
+                                maxlength="40"
+                                placeholder="9001234567"
+                                required
+                            />
+                            <p class="form-help">Solo números, sin puntos ni guiones.</p>
+                            <x-input-error :messages="$errors->get('company_nit')" />
+                        </div>
+                        @endif
+                        @if($distributor && auth()->user()?->can('manageBranches'))
+                            <fieldset
+                                class="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2"
+                                data-checkout-save-address
+                                data-company-address="{{ $distributor->address }}"
+                                data-company-city="{{ $distributor->city }}"
+                                @unless(old('save_address')) hidden disabled @endunless
+                            >
+                                <x-ui.checkbox name="save_address" value="1" :checked="(bool) old('save_address')" label="Guardar esta dirección para próximos pedidos" />
+                                <div class="mt-3" data-save-address-name @unless(old('save_address')) hidden @endunless>
+                                    <label class="form-label" for="address_name">Nombre de la sucursal *</label>
+                                    <x-ui.input id="address_name" name="address_name" :value="old('address_name')" maxlength="120" placeholder="Ej: Bodega norte" />
+                                    <x-input-error :messages="$errors->get('address_name')" />
+                                </div>
+                            </fieldset>
+                        @endif
+                        @if(filled($registeredName) && filled($registeredNit))
+                            <p class="text-sm text-slate-600 sm:col-span-2">
+                                A nombre de <strong class="text-slate-900">{{ $registeredName }}</strong>, NIT {{ $registeredNit }}. ¿Cambiaron estos datos?
+                                <a href="{{ route('empresa.profile.edit') }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Pídele el cambio al administrador</a>.
+                            </p>
+                        @endif
+                    </div>
+                </details>
 
                 <div class="mt-4">
+                    <label class="form-label" for="notes">Observaciones para el despacho (opcional)</label>
+                    <x-ui.textarea id="notes" name="notes" rows="2" maxlength="300" placeholder="Referencias de entrega, horarios o quién recibe">{{ old('notes') }}</x-ui.textarea>
+                    <x-input-error :messages="$errors->get('notes')" />
+                </div>
+            </x-ui.card>
+
+            @if($canSubmit)
+                <x-ui.card padding="none" class="min-w-0 p-4 sm:p-5">
+                    <fieldset>
+                        <legend class="text-base font-bold text-slate-900">¿Cómo quieres continuar?</legend>
+                        <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                            <label class="checkout-choice">
+                                <input type="radio" name="checkout_intent" value="quote" data-submit-label="{{ $submitLabels['quote'] }}" @checked($intent === 'quote')>
+                                <span>
+                                    <span class="block font-semibold text-slate-900">Pedir cotización</span>
+                                    <span class="block text-xs text-slate-600">Recibes el PDF por correo, vigente por 1 día. No pagas ahora.</span>
+                                </span>
+                            </label>
+                            <label class="checkout-choice">
+                                <input type="radio" name="checkout_intent" value="pay" data-submit-label="{{ $submitLabels['pay'] }}" @checked($intent === 'pay')>
+                                <span>
+                                    <span class="block font-semibold text-slate-900">Pagar por transferencia</span>
+                                    <span class="block text-xs text-slate-600">Tienes {{ $reservationMinutes }} minutos para transferir y subir el comprobante.</span>
+                                </span>
+                            </label>
+                        </div>
+                        <x-input-error class="mt-2" :messages="$errors->get('checkout_intent')" />
+                    </fieldset>
+
+                    <fieldset class="mt-4 border-t border-slate-200 pt-4" data-checkout-payment @if($intent !== 'pay') hidden disabled @endif>
+                        <legend class="sr-only">Método de pago</legend>
+                        <p class="text-sm font-semibold text-slate-900" aria-hidden="true">Método de pago</p>
+                        <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            @foreach(\App\Modules\Shared\Enums\PaymentMethod::cases() as $method)
+                                <label class="checkout-choice checkout-choice--compact">
+                                    <input type="radio" name="payment_method" value="{{ $method->value }}" required @checked($selectedMethod === $method->value)>
+                                    <span class="font-semibold text-slate-900">{{ $method->label() }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <x-input-error class="mt-2" :messages="$errors->get('payment_method')" />
+
+                        @foreach(\App\Modules\Shared\Enums\PaymentMethod::cases() as $method)
+                            <ul class="mt-3 space-y-0.5 rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-700" data-payment-details="{{ $method->value }}" @if($selectedMethod !== $method->value) hidden @endif>
+                                @foreach($method->instructionLines() as $line)
+                                    <li>{{ $line }}</li>
+                                @endforeach
+                            </ul>
+                        @endforeach
+                        <p class="form-help">Al confirmar verás estos datos de nuevo y podrás subir el comprobante. Transfiere después de confirmar.</p>
+                    </fieldset>
+                </x-ui.card>
+            @endif
+        </div>
+
+        <aside class="min-w-0 max-w-full space-y-3 lg:sticky lg:top-24 lg:h-fit">
+            <x-ui.card padding="none" class="min-w-0 p-4">
+                <x-cart.order-summary
+                    :products-subtotal="$productsSubtotal"
+                    :gross-total="$grossTotal"
+                    :gold-pricing-applied="$goldPricingApplied"
+                    :gold-savings="$goldSavings"
+                    :is-gold="$isGold"
+                />
+
+                <div class="mt-3 empty:hidden">
                     <x-commerce.order-commercial-status :pricing="$pricing" :tier="$tier" context="checkout" />
                 </div>
 
-                @if($isGold)
-                <div class="checkout-trust-row mt-4">
-                    <div class="checkout-trust-item">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 13a8 8 0 0 1 16 0"/><path d="M4 13v3a2 2 0 0 0 2 2h1v-5H6a2 2 0 0 0-2 2z"/><path d="M20 13v3a2 2 0 0 1-2 2h-1v-5h1a2 2 0 0 1 2 2z"/></svg>
-                        <span>Atención comercial personalizada</span>
-                    </div>
-                    <div class="checkout-trust-item">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                        <span>Validación final por tu asesor</span>
-                    </div>
-                    <div class="checkout-trust-item">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 5 6v5c0 4.5 3 7.5 7 10 4-2.5 7-5.5 7-10V6z"/></svg>
-                        <span>Compra segura y garantizada</span>
+                <div class="cart-checkout-bar lg:mt-4">
+                    <p class="cart-checkout-bar-total">
+                        Total
+                        <strong>{{ $money($grossTotal) }}</strong>
+                    </p>
+                    <div class="min-w-0 flex-1">
+                        @if($canSubmit)
+                            <button type="submit" class="btn btn-primary w-full justify-center" data-loading-label="Enviando..." data-checkout-confirm>{{ $submitLabels[$intent] }}</button>
+                        @else
+                            <a href="{{ route('cart.index') }}" class="btn btn-primary w-full justify-center">{{ $shortLines->isNotEmpty() ? 'Ajustar en el carrito' : 'Volver al carrito' }}</a>
+                        @endif
                     </div>
                 </div>
+
+                <div class="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3">
+                    <h3 class="text-sm font-semibold text-slate-900">{{ $items->count() }} {{ $items->count() === 1 ? 'producto' : 'productos' }}</h3>
+                    <a href="{{ route('cart.index') }}" class="focus-ring rounded text-sm font-semibold text-brand-dark hover:underline">Modificar</a>
+                </div>
+                <ul class="divide-y divide-slate-100">
+                    @foreach($items as $item)
+                        @php $product = $item['product']; @endphp
+                        <li class="checkout-line" @if($loop->index >= $visibleItems) hidden data-checkout-extra-line @endif>
+                            <x-ui.product-thumb :product="$product" size="sm" class="!h-10 !w-10 !p-0.5" />
+                            <div class="min-w-0 flex-1">
+                                <p class="line-clamp-2 text-sm font-medium leading-snug text-slate-900">{{ $product->name }}</p>
+                                <p class="text-xs text-slate-500">{{ $product->sku }}@if($item['variant_label']) · {{ $item['variant_label'] }}@endif · {{ \App\Modules\Orders\Support\UnitLabel::format((int) $item['qty'], $item['unit_label']) }}</p>
+                            </div>
+                            <p class="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{{ $money($item['subtotal']) }}</p>
+                        </li>
+                    @endforeach
+                </ul>
+                @if($hiddenCount > 0)
+                    <button type="button" class="focus-ring mt-1 min-h-10 w-full rounded text-sm font-semibold text-brand-dark hover:underline" data-checkout-show-all>
+                        Ver los {{ $items->count() }} productos
+                    </button>
                 @endif
-
-                <div class="mt-5 space-y-3" x-data="checkoutPayment(@js([
-                    'methods' => collect(\App\Modules\Shared\Enums\PaymentMethod::cases())->mapWithKeys(fn ($m) => [
-                        $m->value => [
-                            'label' => $m->label(),
-                            'lines' => $m->instructionLines(),
-                        ],
-                    ])->all(),
-                    'intent' => old('checkout_intent', 'quote'),
-                    'method' => old('payment_method'),
-                    'checkoutAllowed' => $checkoutAllowed,
-                ]))">
-                    <input type="hidden" name="checkout_intent" :value="intent">
-                    <input type="hidden" name="payment_method" :value="method || ''">
-
-                    @if($checkoutAllowed)
-                        <div class="grid gap-2 sm:grid-cols-2">
-                            <button
-                                type="submit"
-                                class="btn btn-secondary w-full justify-center"
-                                data-loading-label="Enviando cotización..."
-                                @click="intent = 'quote'; method = null"
-                            >
-                                Solo cotizar
-                            </button>
-                            <button
-                                type="button"
-                                class="btn btn-primary w-full justify-center"
-                                @click="intent = 'pay'; showPay = true"
-                            >
-                                Pagar ahora
-                            </button>
-                        </div>
-
-                        <div x-show="showPay || intent === 'pay'" x-cloak class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <p class="text-sm font-semibold text-slate-900">Elige cómo pagar</p>
-                            <p class="mt-1 text-xs text-slate-500">
-                                Al seleccionar el método verás los datos de cuenta. El <strong>QR para pagar</strong> aparece en el detalle del pedido.
-                                Allí también habrá un <strong>QR distinto</strong> solo para subir el comprobante desde el celular.
-                            </p>
-
-                            <div class="mt-3 grid gap-2">
-                                <template x-for="(meta, key) in methods" :key="key">
-                                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 hover:border-brand-primary/40">
-                                        <input type="radio" class="mt-1" name="payment_method_ui" :value="key" x-model="method">
-                                        <span>
-                                            <span class="block text-sm font-semibold text-slate-900" x-text="meta.label"></span>
-                                        </span>
-                                    </label>
-                                </template>
-                            </div>
-
-                            <div x-show="method" x-cloak class="mt-3 rounded-xl border border-dashed border-amber-200 bg-amber-50/60 px-3 py-3 text-sm text-slate-700">
-                                <p class="font-semibold text-amber-900" x-text="methods[method]?.label"></p>
-                                <ul class="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-600">
-                                    <template x-for="(line, idx) in (methods[method]?.lines || [])" :key="idx">
-                                        <li x-text="line"></li>
-                                    </template>
-                                </ul>
-                            </div>
-
-                            <x-input-error class="mt-2" :messages="$errors->get('payment_method')" />
-                            <x-input-error class="mt-2" :messages="$errors->get('checkout_intent')" />
-
-                            <button
-                                type="submit"
-                                class="btn btn-primary mt-4 w-full justify-center"
-                                data-loading-label="Registrando pedido..."
-                                @click="intent = 'pay'"
-                                :disabled="!method"
-                            >
-                                Confirmar y pagar
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-                            </button>
-                        </div>
-                    @endif
-
-                    <a href="{{ route('cart.index') }}" class="btn btn-secondary w-full justify-center">Volver al carrito</a>
-                </div>
-
-                <script>
-                    function checkoutPayment(initial) {
-                        return {
-                            methods: initial.methods || {},
-                            intent: initial.intent || 'quote',
-                            method: initial.method || null,
-                            checkoutAllowed: initial.checkoutAllowed !== false,
-                            showPay: (initial.intent || 'quote') === 'pay' && initial.checkoutAllowed !== false,
-                        };
-                    }
-                </script>
             </x-ui.card>
+
+            <x-cart.advisor-contact :advisor="$currentAdvisor ?? null" :fallback-url="$supportWhatsappUrl ?? null" />
         </aside>
     </form>
-
-    <script>
-        function applyBranch(select) {
-            const opt = select.options[select.selectedIndex];
-            if (!opt || !opt.value) {
-                return;
-            }
-            const addr = opt.dataset.address || '';
-            const city = opt.dataset.city || '';
-            if (addr) {
-                document.getElementById('company_address').value = addr;
-            }
-            if (city) {
-                document.getElementById('city').value = city;
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const branchSelect = document.getElementById('branch_select');
-            if (branchSelect && branchSelect.value) {
-                applyBranch(branchSelect);
-            }
-
-            const toggle = document.querySelector('[data-checkout-toggle]');
-            if (toggle) {
-                toggle.addEventListener('click', () => {
-                    const hidden = document.querySelectorAll('[data-checkout-hidden-item]');
-                    const expanded = toggle.getAttribute('aria-expanded') === 'true';
-                    hidden.forEach((el) => el.classList.toggle('hidden', expanded));
-                    toggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-                    const icon = toggle.querySelector('[data-checkout-toggle-icon]');
-                    if (icon) {
-                        icon.classList.toggle('rotate-180', !expanded);
-                    }
-                    const label = toggle.querySelector('[data-checkout-toggle-label]');
-                    if (label) {
-                        label.textContent = expanded
-                            ? `Ver ${hidden.length} ${hidden.length === 1 ? 'producto más' : 'productos más'}`
-                            : 'Ver menos productos';
-                    }
-                });
-            }
-
-            const notesInput = document.querySelector('[data-notes-input]');
-            const notesCount = document.querySelector('[data-notes-count]');
-            if (notesInput && notesCount) {
-                const refreshNotesCount = () => {
-                    notesCount.textContent = String(notesInput.value.length);
-                };
-                notesInput.addEventListener('input', refreshNotesCount);
-                refreshNotesCount();
-            }
-        });
-    </script>
 </x-app-layout>

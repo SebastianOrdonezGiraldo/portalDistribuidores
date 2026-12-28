@@ -371,8 +371,8 @@ class CommerceRulesUiTest extends TestCase
             ->assertOk()
             ->assertSee('Aún no puedes finalizar el pedido')
             ->assertSee('Volver al carrito')
-            ->assertDontSee('Solo cotizar')
-            ->assertDontSee('Pagar ahora')
+            ->assertDontSee('Pedir cotización')
+            ->assertDontSee('Pagar por transferencia')
             ->assertDontSee('Sube a Nivel Oro')
             ->assertDontSee('Ahorrarías', false)
             ->assertDontSee('Solicitar ascenso a Oro');
@@ -398,7 +398,7 @@ class CommerceRulesUiTest extends TestCase
             ->get(route('checkout.show'))
             ->assertOk()
             ->assertSee('Se aplicarán precios Plata')
-            ->assertSee('Solo cotizar')
+            ->assertSee('Pedir cotización')
             ->assertDontSee('Ahorro Cliente Oro');
     }
 
@@ -423,6 +423,6 @@ class CommerceRulesUiTest extends TestCase
             ->assertOk()
             ->assertSee('Precios Oro aplicados.')
             ->assertSee('Ahorro Cliente Oro')
-            ->assertSee('Solo cotizar');
+            ->assertSee('Pedir cotización');
     }
 }

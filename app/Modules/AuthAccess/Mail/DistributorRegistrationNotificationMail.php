@@ -33,7 +33,7 @@ class DistributorRegistrationNotificationMail extends Mailable
             view: 'emails.auth.distributor-registration-notification',
             with: [
                 'distributor' => $this->distributor,
-                'adminDistributorsUrl' => $baseUrl.'/admin/distributors',
+                'adminDistributorsUrl' => $baseUrl.'/admin/distributors/'.$this->distributor->id.'/edit',
             ],
         );
     }

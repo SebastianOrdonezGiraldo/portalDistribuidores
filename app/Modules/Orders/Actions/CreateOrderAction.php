@@ -5,8 +5,8 @@ namespace App\Modules\Orders\Actions;
 use App\Models\User;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Orders\DTOs\AdvisorData;
 use App\Modules\Orders\DTOs\CreateOrderData;
-use App\Modules\Orders\DTOs\TierAdvisorData;
 use App\Modules\Orders\Events\OrderPlaced;
 use App\Modules\Orders\Exceptions\CheckoutCartGoneException;
 use App\Modules\Orders\Exceptions\DuplicateOrderSubmissionException;
@@ -17,11 +17,12 @@ use App\Modules\Orders\Pricing\OrderPricingLine;
 use App\Modules\Orders\Pricing\OrderPricingResult;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
 use App\Modules\Orders\Pricing\TierPrice;
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
+use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
+use App\Modules\Orders\Services\QuoteExpiryService;
 use App\Modules\Orders\Support\ConsumedCheckoutKeys;
 use App\Modules\Orders\Support\OrderLineVat;
 use App\Modules\Shared\Enums\DistributorTier;
@@ -63,7 +64,7 @@ class CreateOrderAction
         private readonly OrderPricingCalculator $orderPricingCalculator,
         private readonly OrderPaymentService $orderPaymentService,
         private readonly OrderPricingSnapshotMapper $snapshotMapper,
-        private readonly CommerceTierAdvisorProvider $advisorProvider,
+        private readonly AdvisorProvider $advisorProvider,
         private readonly OrderAdvisorResolver $orderAdvisorResolver,
     ) {}
 
@@ -116,11 +117,8 @@ class CreateOrderAction
         $pricing = $this->orderPricingCalculator->calculate($distributorTier, $calculatorInput);
 
         // Pricing fallback and advisor identity are intentionally independent.
-        // Guests/admins can be priced as Plata without having a real distributor tier.
-        $advisorTier = $user?->isDistributor() ? $user->distributor?->tier : null;
-        $advisor = $advisorTier !== null
-            ? $this->advisorProvider->forTier($advisorTier)
-            : null;
+        // Guests/admins can be priced as Plata without having an advisor.
+        $advisor = $this->advisorProvider->forUser($user);
 
         if ($pricing->effectiveTotalCents <= 0) {
             throw new DomainException('El carrito no puede generar una orden vacía.');
@@ -216,7 +214,7 @@ class CreateOrderAction
         CreateOrderData $data,
         OrderPricingResult $pricing,
         DistributorTier $pricingTier,
-        ?TierAdvisorData $advisor,
+        ?AdvisorData $advisor,
         ?Closure $lockSource,
         ?Closure $consumeSource,
     ): Order {
@@ -265,6 +263,7 @@ class CreateOrderAction
                 'payment_status' => $paymentStatus,
                 'payment_method' => $isPay ? $data->paymentMethod : null,
                 'payment_reservation_expires_at' => $reservationExpiresAt,
+                'quote_expires_at' => ! $isPay && $status === OrderStatus::Submitted ? QuoteExpiryService::newDeadline() : null,
                 'distributor_tier_snapshot' => $pricingTier,
                 'total_amount' => 0,
             ], $this->snapshotMapper->headerAttributes($pricing), $this->orderAdvisorResolver->snapshotAttributes($advisor)));
@@ -305,7 +304,7 @@ class CreateOrderAction
             $this->orderStatusTransitionService->recordInitialStatus(
                 $order,
                 $user,
-                'Estado inicial registrado al crear la cotización.'
+                'Estado inicial registrado al crear el pedido.'
             );
 
             if (! $data->requiresApproval) {

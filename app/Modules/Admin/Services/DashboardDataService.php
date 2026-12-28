@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Categories\Models\Category;
+use App\Modules\Company\Models\CompanyIdentityRequest;
 use App\Modules\Inventory\Models\ContaPymeInventoryMapping;
 use App\Modules\Inventory\Models\ContaPymeSyncRun;
 use App\Modules\Orders\Models\Order;
@@ -51,6 +52,11 @@ class DashboardDataService
     private function getLiveData(): array
     {
         return [
+            'paymentsToReview' => Order::query()->withPaymentToReview()->count(),
+            'oldestPaymentToReviewAt' => Order::query()->withPaymentToReview()->oldest('payment_receipt_uploaded_at')->first()?->payment_receipt_uploaded_at,
+            'identityRequestsPending' => CompanyIdentityRequest::query()->pending()->count(),
+            'companiesToApprove' => Distributor::query()->where('status', DistributorStatus::PendingReview)->count(),
+            'oldestCompanyToApproveAt' => Distributor::query()->where('status', DistributorStatus::PendingReview)->oldest()->first()?->created_at,
             'recentOrders' => $this->getRecentOrders(),
             'recentEvents' => $this->getRecentEvents(),
             'latestOrderAt' => $this->getLatestOrderAt(),

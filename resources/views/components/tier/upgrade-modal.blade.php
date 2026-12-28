@@ -55,7 +55,7 @@ Component contract:
                 <ul class="mt-4 space-y-2">
                     @foreach($benefits as $benefit)
                         <li class="flex items-start gap-2 text-sm text-slate-700">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="mt-0.5 h-4 w-4 shrink-0 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                            <x-ui.icon name="check" class="mt-0.5 h-4 w-4 shrink-0 text-brand-primary" />
                             <span>{{ $benefit }}</span>
                         </li>
                     @endforeach

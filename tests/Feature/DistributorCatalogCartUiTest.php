@@ -32,7 +32,7 @@ class DistributorCatalogCartUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('data-cart-target', false);
         $response->assertSee('data-cart-badge', false);
-        $response->assertSee('>0<', false);
+        $this->assertMatchesRegularExpression('/data-cart-badge[^>]*>\s*0\s*</', $response->getContent());
     }
 
     public function test_distributor_catalog_prioritizes_products_with_stock_and_shows_stock_status_label(): void
@@ -68,7 +68,7 @@ class DistributorCatalogCartUiTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeInOrder(['Producto En Stock', 'Producto Agotado']);
-        $response->assertSee('En stock');
+        $response->assertSee('Más de 10');
         $response->assertSee('Sin stock');
     }
 }

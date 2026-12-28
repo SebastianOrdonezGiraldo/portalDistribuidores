@@ -69,6 +69,12 @@ estados, inventario asociado, PDF de cotizacion y notificaciones por correo.
   y auditable de `inventory_holds` activos.
 - Solo `submitted` mantiene HOLD. Cancelar o expirar el pago libera el HOLD sin
   aumentar el stock base.
+- Las cotizaciones (`not_applicable`) apartan unidades por 1 dia (`quote_expires_at`).
+  `quotes:expire` corre cada 5 minutos, libera el HOLD y marca `quote_expired_at`;
+  el pedido sigue en `submitted`. El asesor puede reactivarla (aparta de nuevo por
+  1 dia si hay stock), venderla o cancelarla.
+- Las cotizaciones anteriores a esa regla tienen `quote_expires_at` nulo y no vencen
+  solas. `php artisan quotes:old` las lista; `--release=CTC-000123` libera una.
 - `submitted -> sold` confirma que la FVE ya fue registrada, libera el HOLD local
   y no consulta ContaPyme. La sincronización de stock es independiente.
 - Detalle de pedido sin login: solo sesion `orders.guest_access`. El magic

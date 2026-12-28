@@ -35,12 +35,14 @@ class ProductMediaController extends Controller
             abort(404);
         }
 
-        $path = $photo->path;
+        $paths = $photo->storedPaths();
         $wasPrimary = $photo->is_primary;
         $photo->delete();
 
-        if ($path && Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
+        foreach ($paths as $path) {
+            if (Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+            }
         }
 
         if ($wasPrimary) {

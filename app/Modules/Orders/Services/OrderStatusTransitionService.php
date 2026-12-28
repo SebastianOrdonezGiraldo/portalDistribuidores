@@ -5,6 +5,7 @@ namespace App\Modules\Orders\Services;
 use App\Models\User;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\OrderStatus;
+use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -50,11 +51,7 @@ class OrderStatusTransitionService
             throw new DomainException('Este cambio de estado requiere una nota de trazabilidad.');
         }
 
-        if ($toStatus === OrderStatus::Dispatched && ! $order->canDispatchRegardingPayment()) {
-            throw new DomainException(
-                'No se puede despachar este pedido hasta validar el pago (o marcar la cotización sin pago). Estado de pago: '.$order->payment_status->label().'.'
-            );
-        }
+        $this->assertPaymentAllows($order, $toStatus);
 
         if ($fromStatus === OrderStatus::Submitted && $toStatus === OrderStatus::Sold) {
             return $this->transitionSubmittedToSold($order, $actor, $normalizedNote);
@@ -68,9 +65,21 @@ class OrderStatusTransitionService
                 throw new DomainException('El pedido cambió de estado mientras se procesaba la solicitud. Intenta de nuevo.');
             }
 
+            $this->assertPaymentAllows($lockedOrder, $toStatus);
+
             $updates = [
                 'status' => $toStatus,
             ];
+
+            if ($toStatus === OrderStatus::Cancelled) {
+                // Nothing left to pay: the expiry command must not mail the customer about it.
+                $updates['payment_reservation_expires_at'] = null;
+            }
+
+            if ($toStatus === OrderStatus::Submitted && $lockedOrder->payment_status === PaymentStatus::NotApplicable) {
+                $updates['quote_expires_at'] = QuoteExpiryService::newDeadline();
+                $updates['quote_expired_at'] = null;
+            }
 
             if ($toStatus === OrderStatus::Sold) {
                 // A sale only releases the local HOLD. Any stale legacy
@@ -120,6 +129,22 @@ class OrderStatusTransitionService
         ]);
     }
 
+    /**
+     * @throws DomainException when a pay order would advance without a validated payment
+     */
+    private function assertPaymentAllows(Order $order, OrderStatus $toStatus): void
+    {
+        if (! in_array($toStatus, [OrderStatus::Sold, OrderStatus::Dispatched], true) || $order->isPaymentSettled()) {
+            return;
+        }
+
+        $action = $toStatus === OrderStatus::Sold ? 'marcar como vendido' : 'despachar';
+
+        throw new DomainException(
+            "No se puede {$action} este pedido hasta validar el pago. Estado del pago: {$order->payment_status->label()}."
+        );
+    }
+
     private function normalizeNote(?string $note): ?string
     {
         $trimmed = trim((string) $note);
@@ -148,7 +173,11 @@ class OrderStatusTransitionService
                 throw new DomainException('Solo un pedido Registrado puede marcarse como Vendido.');
             }
 
-            if (! $this->orderInventoryService->hasActiveHold($locked)) {
+            $this->assertPaymentAllows($locked, OrderStatus::Sold);
+
+            // An expired quote has no units left to release: ContaPyme may already have
+            // discounted them with the invoice, so holding them again could fail.
+            if (! $locked->isQuoteExpired() && ! $this->orderInventoryService->hasActiveHold($locked)) {
                 throw new DomainException('El pedido Registrado no tiene un HOLD activo. Corrige la reserva antes de vender.');
             }
 

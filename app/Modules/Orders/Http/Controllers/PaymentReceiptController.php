@@ -50,7 +50,7 @@ class PaymentReceiptController extends Controller
             ]);
         }
 
-        if ($tokenRow->isConsumed() || ! $order->payment_status->allowsReceiptUpload()) {
+        if ($tokenRow->isConsumed() || ! $order->acceptsPaymentReceipt()) {
             return view('orders.payment-receipt', [
                 'order' => $order,
                 'state' => 'token_consumed_or_closed',
@@ -91,7 +91,7 @@ class PaymentReceiptController extends Controller
             return back()->withErrors('El enlace expiró. Solicita uno nuevo desde el detalle del pedido.');
         }
 
-        if ($tokenRow->isConsumed() || ! $order->payment_status->allowsReceiptUpload()) {
+        if ($tokenRow->isConsumed() || ! $order->acceptsPaymentReceipt()) {
             return redirect()
                 ->route('orders.payment-receipt.show', ['order' => $order, 'token' => $plainToken])
                 ->with('status', 'Este enlace ya no admite más subidas. Revisa el estado actual del pedido.');
@@ -132,7 +132,7 @@ class PaymentReceiptController extends Controller
                 ->with('status', 'Inicia sesión para generar un nuevo enlace de comprobante.');
         }
 
-        if (! $order->payment_status->allowsReceiptUpload()) {
+        if (! $order->acceptsPaymentReceipt()) {
             return back()->withErrors('Este pedido ya no acepta comprobantes de pago.');
         }
 

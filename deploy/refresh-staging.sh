@@ -15,6 +15,10 @@ NC='\033[0m'
 
 PRODUCTION_APP_DIR="${PRODUCTION_APP_DIR:-/var/www/portalDistribuidores}"
 STAGING_APP_DIR="${STAGING_APP_DIR:-/var/www/portalDistribuidores-staging}"
+# The base folders keep an old checkout and an old .env from before the atomic
+# deploys: the live code and its .env are always the ones under current.
+PRODUCTION_CURRENT_DIR="$PRODUCTION_APP_DIR/current"
+STAGING_CURRENT_DIR="$STAGING_APP_DIR/current"
 EXPECTED_PROD_DB="portal_distribuidores"
 EXPECTED_STAGING_DB="portal_distribuidores_staging"
 DUMP_DIR="${DUMP_DIR:-/var/backups/portal-distribuidores/staging-refresh}"
@@ -74,7 +78,7 @@ load_app_env() {
 
 run_in_staging_app() {
     local command="$1"
-    sudo -u "$APP_USER" bash -lc "cd $(shell_escape "$STAGING_APP_DIR") && $command"
+    sudo -u "$APP_USER" bash -lc "cd $(shell_escape "$STAGING_CURRENT_DIR") && $command"
 }
 
 database_scalar() {
@@ -97,8 +101,9 @@ database_scalar() {
         --command="$query"
 }
 
-require_file "$PRODUCTION_APP_DIR/.env"
-require_file "$STAGING_APP_DIR/.env"
+require_file "$PRODUCTION_CURRENT_DIR/.env"
+require_file "$STAGING_CURRENT_DIR/.env"
+require_file "$STAGING_CURRENT_DIR/artisan"
 
 PG_DUMP_BIN="$(resolve_cmd pg_dump)"
 PG_RESTORE_BIN="$(resolve_cmd pg_restore)"
@@ -107,8 +112,8 @@ CREATEDB_BIN="$(resolve_cmd createdb)"
 PSQL_BIN="$(resolve_cmd psql)"
 PHP_BIN="$(resolve_cmd php)"
 
-load_app_env "$PRODUCTION_APP_DIR/.env" PROD
-load_app_env "$STAGING_APP_DIR/.env" STAGING
+load_app_env "$PRODUCTION_CURRENT_DIR/.env" PROD
+load_app_env "$STAGING_CURRENT_DIR/.env" STAGING
 
 [[ "$PROD_APP_ENV" == "production" ]] || fail "El origen debe tener APP_ENV=production. Valor actual: $PROD_APP_ENV"
 [[ "$STAGING_APP_ENV" == "staging" ]] || fail "El destino debe tener APP_ENV=staging. Valor actual: $STAGING_APP_ENV"
@@ -117,7 +122,7 @@ load_app_env "$STAGING_APP_DIR/.env" STAGING
 [[ "$PROD_DB_NAME" != "$STAGING_DB_NAME" ]] || fail "La base origen y destino no pueden ser la misma."
 [[ "$PRODUCTION_APP_DIR" != "$STAGING_APP_DIR" ]] || fail "La carpeta de produccion y staging no pueden coincidir."
 
-STAGING_SANITIZE_PASSWORD="$(read_env_value "$STAGING_APP_DIR/.env" STAGING_SANITIZE_PASSWORD)"
+STAGING_SANITIZE_PASSWORD="$(read_env_value "$STAGING_CURRENT_DIR/.env" STAGING_SANITIZE_PASSWORD)"
 [[ -n "$STAGING_SANITIZE_PASSWORD" ]] || fail "Define STAGING_SANITIZE_PASSWORD en el .env de staging antes de refrescar datos."
 
 mkdir -p "$DUMP_DIR"
@@ -153,6 +158,7 @@ cleanup() {
             systemctl stop laravel-queue-staging >/dev/null 2>&1 || true
             STAGING_QUEUE_STOPPED=true
         fi
+        systemctl stop laravel-queue-contapyme-staging >/dev/null 2>&1 || true
 
         run_in_staging_app "$(shell_escape "$PHP_BIN") artisan down --render=\"errors::503\" --retry=60" >/dev/null 2>&1 || true
         STAGING_DOWN=true
@@ -167,6 +173,7 @@ cleanup() {
     if [[ "$STAGING_QUEUE_STOPPED" == "true" ]]; then
         log_warn "Levantando el worker de staging tras la operacion..."
         systemctl start laravel-queue-staging >/dev/null 2>&1 || true
+        systemctl start laravel-queue-contapyme-staging >/dev/null 2>&1 || true
         STAGING_QUEUE_STOPPED=false
     fi
 
@@ -196,6 +203,10 @@ if systemctl cat laravel-queue-staging >/dev/null 2>&1; then
     log_ok "Worker laravel-queue-staging detenido"
 else
     log_warn "No se encontro el servicio laravel-queue-staging. Continuando sin detenerlo."
+fi
+if systemctl cat laravel-queue-contapyme-staging >/dev/null 2>&1; then
+    systemctl stop laravel-queue-contapyme-staging
+    log_ok "Worker laravel-queue-contapyme-staging detenido"
 fi
 
 log_step "Creando backup de rollback de la base actual de staging..."
@@ -276,6 +287,11 @@ STAGING_CATALOG_FINGERPRINT="$(database_scalar \
     || fail "La identidad del catalogo de staging no coincide con el snapshot esperado de produccion."
 log_ok "Catalogo de productos verificado: $STAGING_CATALOG_FINGERPRINT"
 
+# Staging usually runs newer code than production, so its tables are behind.
+log_step "Aplicando en staging las migraciones que produccion aun no tiene..."
+run_in_staging_app "$(shell_escape "$PHP_BIN") artisan migrate --force --no-interaction"
+log_ok "Migraciones aplicadas"
+
 log_step "Reiniciando la cola de staging..."
 run_in_staging_app "$(shell_escape "$PHP_BIN") artisan queue:restart" || true
 if systemctl cat laravel-queue-staging >/dev/null 2>&1; then
@@ -284,6 +300,10 @@ if systemctl cat laravel-queue-staging >/dev/null 2>&1; then
     log_ok "Servicio laravel-queue-staging reiniciado"
 else
     log_warn "No se encontro el servicio laravel-queue-staging. Reinicialo manualmente si aplica."
+fi
+if systemctl cat laravel-queue-contapyme-staging >/dev/null 2>&1; then
+    systemctl restart laravel-queue-contapyme-staging
+    log_ok "Servicio laravel-queue-contapyme-staging reiniciado"
 fi
 
 if [[ "$MAINTENANCE_WAS_ACTIVE_BEFORE" == "false" ]]; then

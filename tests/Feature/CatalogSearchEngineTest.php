@@ -27,6 +27,21 @@ class CatalogSearchEngineTest extends TestCase
         ]);
     }
 
+    public function test_search_finds_products_by_sku(): void
+    {
+        $this->product('Adaptador', ['sku' => 'AC-03']);
+        $this->product('Cable', ['sku' => 'AC-031']);
+        $this->product('Repuesto para AC-03', ['sku' => 'ZZ-99']);
+        $this->product('Guante', ['sku' => 'GU-01']);
+
+        $expected = ['Adaptador', 'Repuesto para AC-03', 'Cable'];
+        $this->assertSame($expected, $this->searchNames(['term' => 'AC-03']));
+        $this->assertSame($expected, $this->searchNames(['term' => 'ac 03']));
+        $this->assertSame(['Adaptador', 'Cable'], $this->searchNames(['term' => 'ac03']));
+        $this->assertSame(['Guante'], $this->searchNames(['term' => 'gu-0']));
+        $this->assertSame([], $this->searchNames(['term' => 'AC-99']));
+    }
+
     public function test_term_search_sorts_by_name_ascending_and_descending(): void
     {
         foreach (['Guante D', 'Guante B', 'Guante E', 'Guante A', 'Guante C'] as $name) {

@@ -18,13 +18,13 @@
 
     @keyframes cart-glow {
         0% {
-            box-shadow: 0 0 0 0 rgba(54, 177, 187, 0);
+            box-shadow: 0 0 0 0 rgb(var(--brand-primary) / 0);
         }
         45% {
-            box-shadow: 0 0 0 8px rgba(54, 177, 187, 0.22);
+            box-shadow: 0 0 0 8px rgb(var(--brand-primary) / 0.22);
         }
         100% {
-            box-shadow: 0 0 0 0 rgba(54, 177, 187, 0);
+            box-shadow: 0 0 0 0 rgb(var(--brand-primary) / 0);
         }
     }
 
@@ -72,7 +72,7 @@
         width: 2rem;
         height: 2rem;
         border-radius: 9999px;
-        border: 2px solid rgba(54, 177, 187, 0.55);
+        border: 2px solid rgb(var(--brand-primary) / 0.55);
         pointer-events: none;
         animation: cart-target-ring 480ms ease-out forwards;
         will-change: transform, opacity;
@@ -83,7 +83,7 @@
         z-index: 80;
         border-radius: 9999px;
         background: rgb(54, 177, 187);
-        box-shadow: 0 0 10px rgba(54, 177, 187, 0.5);
+        box-shadow: 0 0 10px rgb(var(--brand-primary) / 0.5);
         pointer-events: none;
         will-change: transform, opacity;
     }
@@ -123,15 +123,15 @@
 
     @keyframes cart-card-highlight {
         0% {
-            box-shadow: 0 0 0 0 rgba(54, 177, 187, 0);
+            box-shadow: 0 0 0 0 rgb(var(--brand-primary) / 0);
             border-color: rgb(226 232 240);
         }
         35% {
-            box-shadow: 0 0 0 4px rgba(54, 177, 187, 0.2);
+            box-shadow: 0 0 0 4px rgb(var(--brand-primary) / 0.2);
             border-color: rgb(54 177 187 / 0.75);
         }
         100% {
-            box-shadow: 0 0 0 0 rgba(54, 177, 187, 0);
+            box-shadow: 0 0 0 0 rgb(var(--brand-primary) / 0);
             border-color: rgb(226 232 240);
         }
     }

@@ -109,6 +109,18 @@ class StagingSanitizeDataCommandTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        $distributor->update(['rejection_reason' => 'El NIT de Empresa Real no coincide.']);
+        $review = $order->paymentReviews()->create(['decision' => 'rejected', 'note' => 'Pago a nombre de Ana Real.']);
+        DB::table('company_identity_requests')->insert([
+            'distributor_id' => $distributor->id,
+            'previous_name' => 'Empresa Real SAS',
+            'name' => 'Empresa Real Nueva SAS',
+            'nit' => '900999888-1',
+            'reason' => 'Cambio de razon social.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         DB::table('password_reset_tokens')->insert([
             'email' => 'admin@empresa-real.com',
             'token' => 'token-real',
@@ -186,6 +198,10 @@ class StagingSanitizeDataCommandTest extends TestCase
         $this->artisan('staging:sanitize-data', ['--password' => 'Secret123!'])
             ->expectsOutputToContain('Sanitizacion de staging completada.')
             ->assertExitCode(0);
+
+        $this->assertDatabaseCount('company_identity_requests', 0);
+        $this->assertNull($distributor->fresh()->rejection_reason);
+        $this->assertNull($review->fresh()->note);
 
         $admin->refresh();
         $distributorUser->refresh();

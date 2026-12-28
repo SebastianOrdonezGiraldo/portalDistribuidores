@@ -8,11 +8,11 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Orders\Actions\CreateOrderAction;
 use App\Modules\Orders\DTOs\CreateOrderData;
 use App\Modules\Orders\Events\OrderPlaced;
-use App\Modules\Orders\Models\CommerceTierAdvisor;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingSnapshotMapper;
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
+use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
@@ -41,48 +41,41 @@ class OrderAdvisorRoutingTest extends TestCase
         $this->assertNull($order->advisor_whatsapp_snapshot);
     }
 
-    public function test_real_distributor_tier_creates_channel_snapshots(): void
+    public function test_gold_client_order_goes_to_its_own_advisor_and_keeps_it(): void
     {
         Event::fake([OrderPlaced::class]);
-        $distributor = Distributor::factory()->gold()->create();
-        $user = User::factory()->create(['distributor_id' => $distributor->id]);
-        CommerceTierAdvisor::query()->create([
-            'tier' => DistributorTier::Gold,
-            'advisor_name' => 'Carolina Oro',
-            'advisor_email' => 'carolina@example.test',
-            'advisor_whatsapp' => '573117479607',
+        $advisor = CommercialAdvisor::factory()->create([
+            'name' => 'Sebastian',
+            'email' => 'sebastian@example.test',
+            'whatsapp' => '573212591209',
         ]);
+        $distributor = Distributor::factory()->gold()->create(['commercial_advisor_id' => $advisor->id]);
+        $user = User::factory()->create(['distributor_id' => $distributor->id]);
         $product = Product::factory()->create(['price' => 10000, 'stock' => 10, 'is_active' => true]);
 
         $order = $this->makeAction()->execute($user, $this->orderData($product));
 
-        $this->assertSame('Carolina Oro', $order->advisor_name_snapshot);
-        $this->assertSame('carolina@example.test', $order->advisor_email_snapshot);
-        $this->assertSame('573117479607', $order->advisor_whatsapp_snapshot);
+        $this->assertSame('Sebastian', $order->advisor_name_snapshot);
+        $this->assertSame('sebastian@example.test', $order->advisor_email_snapshot);
+        $this->assertSame('573212591209', $order->advisor_whatsapp_snapshot);
 
-        CommerceTierAdvisor::query()->updateOrCreate(
-            ['tier' => DistributorTier::Gold],
-            [
-                'advisor_name' => 'Nueva Asesora',
-                'advisor_email' => 'nueva@example.test',
-                'advisor_whatsapp' => '573001112233',
-            ],
-        );
+        $distributor->update(['commercial_advisor_id' => CommercialAdvisor::factory()->create()->id]);
 
-        $this->assertSame('Carolina Oro', $order->fresh()->advisor_name_snapshot);
-        $this->assertSame('carolina@example.test', $order->fresh()->advisor_email_snapshot);
+        $this->assertSame('Sebastian', $order->fresh()->advisor_name_snapshot);
+        $this->assertSame('sebastian@example.test', $order->fresh()->advisor_email_snapshot);
     }
 
     public function test_advisor_channels_are_validated_independently(): void
     {
-        CommerceTierAdvisor::query()->create([
-            'tier' => DistributorTier::Gold,
-            'advisor_name' => 'Nombre válido',
-            'advisor_email' => 'correo inválido',
-            'advisor_whatsapp' => '573001112233',
+        $distributor = Distributor::factory()->create([
+            'commercial_advisor_id' => CommercialAdvisor::factory()->create([
+                'name' => 'Nombre válido',
+                'email' => 'correo inválido',
+                'whatsapp' => '573001112233',
+            ])->id,
         ]);
 
-        $advisor = app(CommerceTierAdvisorProvider::class)->forTier(DistributorTier::Gold);
+        $advisor = app(AdvisorProvider::class)->forDistributor($distributor);
 
         $this->assertNotNull($advisor);
         $this->assertSame('Nombre válido', $advisor->validName());
@@ -105,7 +98,7 @@ class OrderAdvisorRoutingTest extends TestCase
             app(OrderPricingCalculator::class),
             app(OrderPaymentService::class),
             app(OrderPricingSnapshotMapper::class),
-            app(CommerceTierAdvisorProvider::class),
+            app(AdvisorProvider::class),
             app(OrderAdvisorResolver::class),
         );
     }

@@ -2,7 +2,7 @@
 
 namespace App\View\Composers;
 
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
+use App\Modules\Orders\Services\AdvisorProvider;
 use Illuminate\View\View;
 
 /**
@@ -13,7 +13,7 @@ class AdvisorContactComposer
     public function compose(View $view): void
     {
         $view->with([
-            'currentAdvisor' => app(CommerceTierAdvisorProvider::class)->forUser(auth()->user()),
+            'currentAdvisor' => app(AdvisorProvider::class)->forUser(auth()->user()),
             ...SupportContactData::forView(),
         ]);
     }

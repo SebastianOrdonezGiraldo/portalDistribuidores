@@ -30,6 +30,7 @@ case "$ENVIRONMENT" in
         NGINX_SITE="${NGINX_SITE:-/etc/nginx/sites-available/portal-distribuidores}"
         QUEUE_UNIT="$SCRIPT_DIR/laravel-queue.service"
         QUEUE_SERVICE="laravel-queue"
+        SYNC_QUEUE_SERVICE="laravel-queue-contapyme"
         ;;
     staging)
         [[ "$BASE_DIR" == "/var/www/portalDistribuidores-staging" ]] || { echo "Unexpected staging base directory." >&2; exit 1; }
@@ -37,6 +38,7 @@ case "$ENVIRONMENT" in
         NGINX_SITE="${NGINX_SITE:-/etc/nginx/sites-available/portal-distribuidores-staging}"
         QUEUE_UNIT="$SCRIPT_DIR/laravel-queue-staging.service"
         QUEUE_SERVICE="laravel-queue-staging"
+        SYNC_QUEUE_SERVICE="laravel-queue-contapyme-staging"
         ;;
 esac
 
@@ -44,7 +46,7 @@ esac
     echo "The legacy application checkout must be healthy before bootstrapping." >&2
     exit 1
 }
-[[ -f "$NGINX_TEMPLATE" && -f "$QUEUE_UNIT" ]] || { echo "Deployment templates are missing." >&2; exit 1; }
+[[ -f "$NGINX_TEMPLATE" && -f "$QUEUE_UNIT" && -f "$SCRIPT_DIR/$SYNC_QUEUE_SERVICE.service" ]] || { echo "Deployment templates are missing." >&2; exit 1; }
 [[ "$NGINX_SITE" == /etc/nginx/sites-available/* ]] || { echo "Nginx site must be under /etc/nginx/sites-available." >&2; exit 1; }
 [[ -f "$NGINX_SITE" ]] || { echo "The active HTTPS Nginx site is required to preserve its TLS configuration." >&2; exit 1; }
 
@@ -114,8 +116,9 @@ install -o root -g root -m 0644 "$RENDERED_NGINX" "$NGINX_SITE"
 ln -sfn "$NGINX_SITE" "/etc/nginx/sites-enabled/$(basename "$NGINX_SITE")"
 
 install -o root -g root -m 0644 "$QUEUE_UNIT" "/etc/systemd/system/${QUEUE_SERVICE}.service"
+install -o root -g root -m 0644 "$SCRIPT_DIR/$SYNC_QUEUE_SERVICE.service" "/etc/systemd/system/$SYNC_QUEUE_SERVICE.service"
 systemctl daemon-reload
-systemctl enable "$QUEUE_SERVICE.service" >/dev/null
+systemctl enable "$QUEUE_SERVICE.service" "$SYNC_QUEUE_SERVICE.service" >/dev/null
 
 if ! nginx -t; then
     cp -a "$NGINX_BACKUP" "$NGINX_SITE"
@@ -124,8 +127,9 @@ if ! nginx -t; then
     exit 1
 fi
 systemctl reload nginx
-systemctl restart "$QUEUE_SERVICE.service"
+systemctl restart "$QUEUE_SERVICE.service" "$SYNC_QUEUE_SERVICE.service"
 systemctl is-active --quiet "$QUEUE_SERVICE.service"
+systemctl is-active --quiet "$SYNC_QUEUE_SERVICE.service"
 systemctl is-active --quiet php8.3-fpm.service
 
 echo "BOOTSTRAP_RESULT status=success environment=$ENVIRONMENT current=$(readlink -f "$BASE_DIR/current") nginx_site=$NGINX_SITE"

@@ -17,8 +17,10 @@
 @import "./utilities/animations.css";
 @import "./cart/qty-control.css";
 @import "./catalog/tier.css";
+@import "./catalog/stock-alert.css";
 @import "./catalog/product-detail.css";
 @import "./admin/expanded-rows.css";
 @import "./cart/cart.css";
 @import "./orders/commerce-status.css";
 @import "./orders/checkout.css";
+@import "./orders/payment.css";

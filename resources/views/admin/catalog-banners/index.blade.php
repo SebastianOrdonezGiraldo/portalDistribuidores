@@ -3,7 +3,7 @@
         <section class="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-brand-primary/15 bg-gradient-to-r from-white via-brand-primary/5 to-cyan-50 px-5 py-5 shadow-soft sm:px-7 sm:py-6">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div class="flex min-w-0 items-center gap-4">
-                    <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-white shadow-soft"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.4"/><path d="m5 17 4.5-4.5 3.2 3.2 2.3-2.3L19 17"/></svg></span>
+                    <span class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-primary text-white shadow-soft"><x-ui.icon name="image" class="h-6 w-6" /></span>
                     <div><p class="text-xs font-bold uppercase tracking-[0.16em] text-brand-dark">Publicidad</p><h1 class="mt-0.5 text-2xl font-bold tracking-tight text-slate-950">Banners de login</h1><p class="mt-1 text-sm text-slate-600">Administra las imágenes del carrusel en login y registro.</p></div>
                 </div>
                 <span class="rounded-full border border-brand-primary/15 bg-white px-3 py-1.5 text-xs font-bold text-brand-dark shadow-sm">{{ $banners->count() }} cargados</span>
@@ -45,7 +45,7 @@
             </div>
             @if($banners->isEmpty())
                 <div class="m-5 flex min-h-36 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 text-center sm:m-6">
-                    <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 16 3.5-3.5 2.5 2.5 2-2L18 16"/></svg></span>
+                    <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm"><x-ui.icon name="image" class="h-5 w-5" /></span>
                     <p class="mt-3 text-sm font-semibold text-slate-600">Aún no hay banners de login</p>
                     <p class="mt-1 text-xs text-slate-500">Carga una imagen con el formulario de arriba.</p>
                 </div>

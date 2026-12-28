@@ -1,8 +1,8 @@
 @extends('emails.layouts.base')
 
-@section('title', 'Cotizacion '.$order->oc_number.' recibida')
-@section('preheader', 'Recibimos tu solicitud de cotizacion y ya esta en revision comercial.')
-@section('heading', 'Recibimos tu solicitud de cotizacion '.$order->oc_number)
+@section('title', 'Cotización '.$order->oc_number.' recibida')
+@section('preheader', 'Recibimos tu solicitud de cotización y ya está en revisión comercial.')
+@section('heading', 'Recibimos tu solicitud de cotización '.$order->oc_number)
 
 @section('content')
     <p style="margin: 0 0 12px;">
@@ -10,12 +10,12 @@
     </p>
 
     <p style="margin: 0 0 12px;">
-        Gracias por contactarnos. Registramos tu solicitud correctamente y nuestro equipo comercial la revisara en breve.
+        Gracias por contactarnos. Registramos tu solicitud correctamente y nuestro equipo comercial la revisará en breve.
     </p>
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 14px 0 18px; border: 1px solid #e2e8f0; border-radius: 10px;">
         <tr>
-            <td style="padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #475569;">Numero de cotizacion</td>
+            <td style="padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #475569;">Número de cotización</td>
             <td style="padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #0f172a;" align="right"><strong>{{ $order->oc_number }}</strong></td>
         </tr>
         <tr>
@@ -33,11 +33,11 @@
     </table>
 
     <p style="margin: 0 0 12px;">
-        Adjuntamos el PDF con el detalle de la cotizacion para tu referencia.
+        Adjuntamos el PDF con el detalle de la cotización para tu referencia.
     </p>
 
     <p style="margin: 0;">
-        Este correo confirma la recepcion de tu solicitud, <strong>no confirma una compra</strong>.
+        Este correo confirma la recepción de tu solicitud, <strong>no confirma una compra</strong>.
     </p>
 @endsection
 

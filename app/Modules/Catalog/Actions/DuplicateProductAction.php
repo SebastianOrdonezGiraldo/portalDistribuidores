@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Actions;
 
+use App\Modules\Catalog\Jobs\GenerateProductPhotoSizesJob;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductDocument;
 use App\Modules\Catalog\Models\ProductPhoto;
@@ -119,13 +120,15 @@ class DuplicateProductAction
 
         $newPath = $this->copyFile('public', 'public', (string) $photo->path, 'products/photos', 'jpg');
 
-        $duplicate->photos()->create([
+        $copy = $duplicate->photos()->create([
             'path' => $newPath,
             'photo_width' => $photo->photo_width,
             'photo_height' => $photo->photo_height,
             'is_primary' => $photo->is_primary,
             'sort_order' => $photo->sort_order,
         ]);
+
+        GenerateProductPhotoSizesJob::queueFor($copy);
     }
 
     private function duplicateDocument(Product $duplicate, ProductDocument $document): void

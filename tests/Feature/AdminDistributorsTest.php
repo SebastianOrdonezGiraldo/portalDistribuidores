@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\AuthAccess\Mail\DistributorAccountActivatedMail;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderItem;
 use App\Modules\Shared\Enums\OrderStatus;
@@ -216,6 +217,7 @@ class AdminDistributorsTest extends TestCase
         $distributor = Distributor::create([
             'name' => 'Distribuidor pendiente',
             'status' => 'pending_review',
+            'commercial_advisor_id' => CommercialAdvisor::factory()->create()->id,
         ]);
 
         $recipient = User::factory()->create([
@@ -242,6 +244,7 @@ class AdminDistributorsTest extends TestCase
     public function test_admin_can_choose_redirect_after_save_on_store_and_update(): void
     {
         $admin = User::factory()->admin()->create();
+        $advisor = CommercialAdvisor::factory()->create();
 
         $stayResponse = $this->actingAs($admin)
             ->withSession(['_token' => 'test-token'])
@@ -249,6 +252,7 @@ class AdminDistributorsTest extends TestCase
                 '_token' => 'test-token',
                 'name' => 'Distribuidor redirect stay',
                 'status' => 'active',
+                'commercial_advisor_id' => $advisor->id,
                 'after_save' => 'stay',
             ]);
 
@@ -261,6 +265,7 @@ class AdminDistributorsTest extends TestCase
                 '_token' => 'test-token',
                 'name' => 'Distribuidor redirect new',
                 'status' => 'active',
+                'commercial_advisor_id' => $advisor->id,
                 'after_save' => 'new',
             ])
             ->assertRedirect('/admin/distributors/create');
@@ -271,6 +276,7 @@ class AdminDistributorsTest extends TestCase
                 '_token' => 'test-token',
                 'name' => 'Distribuidor redirect index',
                 'status' => 'active',
+                'commercial_advisor_id' => $advisor->id,
                 'after_save' => 'index',
             ])
             ->assertRedirect('/admin/distributors');

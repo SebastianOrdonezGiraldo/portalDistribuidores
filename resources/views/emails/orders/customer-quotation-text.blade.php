@@ -1,17 +1,17 @@
-Recibimos tu solicitud de cotizacion {{ $order->oc_number }}.
+Recibimos tu solicitud de cotización {{ $order->oc_number }}.
 
 Hola {{ $order->contact_name }},
 
-Tu solicitud fue registrada correctamente y esta en revision comercial.
+Tu solicitud fue registrada correctamente y está en revisión comercial.
 
 Resumen:
-- Numero: {{ $order->oc_number }}
+- Número: {{ $order->oc_number }}
 - Empresa: {{ $order->company_name }}
 - Correo: {{ $order->contact_email ?? '-' }}
 - Total estimado: ${{ number_format((float) $order->total_amount, 2, ',', '.') }}
 
-Adjuntamos el PDF con el detalle de la cotizacion.
-Este correo confirma recepcion, no confirma compra.
+Adjuntamos el PDF con el detalle de la cotización.
+Este correo confirma recepción, no confirma compra.
 
 Portal: {{ $portalUrl }}
 

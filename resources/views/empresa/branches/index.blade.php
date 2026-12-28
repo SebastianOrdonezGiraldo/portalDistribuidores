@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-ui.page-header title="Sucursales y Direcciones" subtitle="Gestiona las direcciones de entrega de tu empresa. Al cotizar podrás seleccionar una.">
+        <x-ui.page-header title="Sucursales" subtitle="Las direcciones donde recibes tus pedidos. Al confirmar cada pedido puedes elegir otra.">
             <x-slot name="actions">
                 <a href="{{ route('empresa.branches.create') }}" class="btn btn-primary">Nueva sucursal</a>
             </x-slot>
@@ -14,16 +14,19 @@
             description="Registra una sucursal para guardar direcciones frecuentes y acelerar el proceso cuando tu empresa prepare nuevos pedidos."
         >
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                    <path d="M12 21s6-4.35 6-10a6 6 0 1 0-12 0c0 5.65 6 10 6 10Z" />
-                    <circle cx="12" cy="11" r="2.5" />
-                </svg>
+                <x-ui.icon name="branch" class="h-9 w-9" />
             </x-slot>
             <x-slot name="action">
                 <a href="{{ route('empresa.branches.create') }}" class="btn btn-primary">Crear primera sucursal</a>
             </x-slot>
         </x-ui.empty-state-panel>
     @else
+        @unless($branches->contains('is_default', true))
+            <p class="mb-4 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700" data-no-default-branch>
+                Tus pedidos usan la dirección de tu empresa{{ $distributor->address ? ': '.$distributor->address.($distributor->city ? ', '.$distributor->city : '') : '' }}.
+                Si quieres recibir en una sucursal, elige &ldquo;Usar en mis pedidos&rdquo;.
+            </p>
+        @endunless
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             @foreach($branches as $branch)
                 <x-ui.card class="flex flex-col p-5">
@@ -32,14 +35,20 @@
                             <div class="flex items-center gap-2">
                                 <p class="truncate font-semibold text-slate-900">{{ $branch->name }}</p>
                                 @if($branch->is_default)
-                                    <span class="badge badge-violet flex-shrink-0 text-xs">Predeterminada</span>
+                                    <x-ui.badge variant="brand" class="shrink-0">En tus pedidos</x-ui.badge>
                                 @endif
                             </div>
                             @if($branch->address)
                                 <p class="mt-1 text-sm text-slate-600">{{ $branch->address }}</p>
                             @endif
                             @if($branch->city)
-                                <p class="text-sm text-slate-500">{{ $branch->city }}</p>
+                                <p class="text-sm text-slate-500">{{ $branch->city }}{{ $branch->department ? ', '.$branch->department : '' }}</p>
+                            @endif
+                            @if($branch->contact_name || $branch->phone)
+                                <p class="mt-2 text-sm text-slate-600">Recibe {{ implode(' · ', array_filter([$branch->contact_name, $branch->phone])) }}</p>
+                            @endif
+                            @if(! $branch->address || ! $branch->city || ! $branch->department)
+                                <a href="{{ route('empresa.branches.edit', $branch) }}" class="mt-2 inline-block text-sm font-semibold text-amber-800 underline underline-offset-2">Completa los datos de entrega</a>
                             @endif
                         </div>
                         <x-ui.action-menu>
@@ -47,13 +56,13 @@
                             @if(!$branch->is_default)
                                 <form method="POST" action="{{ route('empresa.branches.set-default', $branch) }}">
                                     @csrf @method('PATCH')
-                                    <button type="submit" class="action-item">Marcar como predeterminada</button>
-                                </form>
-                                <form method="POST" action="{{ route('empresa.branches.destroy', $branch) }}" data-confirm="¿Eliminar la sucursal &laquo;{{ $branch->name }}&raquo;?">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" class="action-item action-item--danger">Eliminar</button>
+                                    <button type="submit" class="action-item">Usar en mis pedidos</button>
                                 </form>
                             @endif
+                            <form method="POST" action="{{ route('empresa.branches.destroy', $branch) }}" data-confirm="¿Eliminar la sucursal &laquo;{{ $branch->name }}&raquo;?{{ $branch->is_default ? ' Tus pedidos usarán la dirección de tu empresa.' : '' }}">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="action-item action-item--danger">Eliminar</button>
+                            </form>
                         </x-ui.action-menu>
                     </div>
                 </x-ui.card>

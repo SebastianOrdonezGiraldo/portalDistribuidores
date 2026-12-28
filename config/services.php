@@ -41,6 +41,20 @@ return [
         'meilisearch_key' => env('MEILISEARCH_KEY'),
     ],
 
+    // Meta Cloud API. Each advisor sends from their own number (commercial_advisors).
+    'whatsapp' => [
+        'enabled' => filter_var(env('WHATSAPP_ENABLED', false), FILTER_VALIDATE_BOOL),
+        'token' => env('WHATSAPP_TOKEN'),
+        'version' => env('WHATSAPP_API_VERSION', 'v24.0'),
+        'back_in_stock_template' => env('WHATSAPP_BACK_IN_STOCK_TEMPLATE', 'aviso_producto_disponible'),
+        'template_language' => env('WHATSAPP_TEMPLATE_LANGUAGE', 'es'),
+        // Outside production, the only numbers that may receive a message (57 + mobile).
+        'allowed_recipients' => array_values(array_filter(array_map(
+            trim(...),
+            explode(',', (string) env('WHATSAPP_ALLOWED_RECIPIENTS', '')),
+        ))),
+    ],
+
     'google_analytics' => [
         'measurement_id' => env('GOOGLE_ANALYTICS_MEASUREMENT_ID'),
     ],

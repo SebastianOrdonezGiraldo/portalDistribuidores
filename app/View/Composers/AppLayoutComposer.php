@@ -5,8 +5,8 @@ namespace App\View\Composers;
 use App\Modules\Categories\Models\Category;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
+use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\Cart\CartService;
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
 use App\Modules\Shared\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -42,7 +42,7 @@ class AppLayoutComposer
                 ->get(['id', 'name'])),
             'pendingApprovalCount' => $pendingApprovalCount,
             'distributorTier' => app(DistributorTierResolver::class)->resolve(auth()->user()),
-            'currentAdvisor' => app(CommerceTierAdvisorProvider::class)->forUser(auth()->user()),
+            'currentAdvisor' => app(AdvisorProvider::class)->forUser(auth()->user()),
             ...SupportContactData::forView(),
         ]);
     }

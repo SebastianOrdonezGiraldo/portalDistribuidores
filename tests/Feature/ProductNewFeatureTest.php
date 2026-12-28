@@ -244,7 +244,7 @@ class ProductNewFeatureTest extends TestCase
         $category = Category::factory()->create();
         $mainProduct = Product::factory()->create([
             'category_id' => $category->id,
-            'name' => 'Producto Principal',
+            'name' => 'Camilla Principal',
             'sku' => 'NEW-MAIN',
             'is_new' => false,
         ]);

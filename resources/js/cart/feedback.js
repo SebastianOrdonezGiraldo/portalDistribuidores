@@ -1,3 +1,4 @@
+import { icon } from '../ui/icons';
 import { prefersReducedMotion } from '../lib/motion';
 
 /**
@@ -26,7 +27,7 @@ export function initCartFeedback() {
         if (!container) {
             container = document.createElement('div');
             container.dataset.inlineToastStack = 'true';
-            container.className = 'pointer-events-none fixed inset-x-3 bottom-3 z-[100] space-y-2 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[22rem]';
+            container.className = 'pointer-events-none fixed inset-x-3 bottom-20 z-[100] space-y-2 sm:inset-x-auto sm:right-4 sm:bottom-24 sm:w-[22rem]';
             document.body.append(container);
         }
 
@@ -37,9 +38,9 @@ export function initCartFeedback() {
         };
 
         const icons = {
-            success: `<svg class="h-4 w-4 mt-0.5 shrink-0 text-emerald-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
-            error: `<svg class="h-4 w-4 mt-0.5 shrink-0 text-red-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
-            info: `<svg class="h-4 w-4 mt-0.5 shrink-0 text-sky-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+            success: icon('success', 'h-4 w-4 mt-0.5 shrink-0 text-emerald-600'),
+            error: icon('error', 'h-4 w-4 mt-0.5 shrink-0 text-red-500'),
+            info: icon('info', 'h-4 w-4 mt-0.5 shrink-0 text-sky-500'),
         };
 
         const toast = document.createElement('div');
@@ -51,7 +52,7 @@ export function initCartFeedback() {
                     <p class="text-sm font-semibold">${message}</p>
                 </div>
                 <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded opacity-60 transition hover:opacity-100" data-inline-toast-close aria-label="Cerrar">
-                    <svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    ${icon('close', 'h-4 w-4')}
                 </button>
             </div>
         `;
@@ -89,7 +90,11 @@ export function initCartFeedback() {
 
     const getCartBadgeTarget = () => {
         const targets = Array.from(document.querySelectorAll('[data-cart-target]'));
-        const visibleTarget = targets.find((target) => isVisibleCartTarget(target));
+        // Prefer the header cart icon (rightmost) over the sidebar "Carrito" link,
+        // so the confirmation never covers the catalog's category panel.
+        const visibleTarget = targets
+            .filter((target) => isVisibleCartTarget(target))
+            .sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0];
 
         if (visibleTarget) {
             return visibleTarget;
@@ -270,7 +275,7 @@ export function initCartFeedback() {
         const detailMessage = message.replace(/\s+agregado al carrito\.?$/i, '').trim();
         const displayMessage = detailMessage && detailMessage.toLowerCase() !== 'producto'
             ? detailMessage
-            : 'Tu pedido se actualizo correctamente.';
+            : 'Tu pedido se actualizó correctamente.';
 
         if (!target) {
             showInlineToast(message, 'success');
@@ -316,10 +321,10 @@ export function initCartFeedback() {
             boxShadow: '-4px -4px 10px rgba(15, 23, 42, 0.035)',
         });
 
-        const icon = document.createElement('span');
-        icon.className = 'cart-tooltip-icon';
-        icon.innerHTML = makeCheckSvg();
-        Object.assign(icon.style, {
+        const iconBox = document.createElement('span');
+        iconBox.className = 'cart-tooltip-icon';
+        iconBox.innerHTML = makeCheckSvg();
+        Object.assign(iconBox.style, {
             position: 'relative',
             zIndex: '1',
             display: 'inline-flex',
@@ -373,7 +378,7 @@ export function initCartFeedback() {
         closeButton.type = 'button';
         closeButton.className = 'cart-tooltip-close';
         closeButton.setAttribute('aria-label', 'Cerrar');
-        closeButton.innerHTML = '<svg class="h-3.5 w-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+        closeButton.innerHTML = icon('close', 'h-4 w-4');
         Object.assign(closeButton.style, {
             position: 'relative',
             zIndex: '1',
@@ -391,14 +396,15 @@ export function initCartFeedback() {
         });
 
         content.append(title, text);
-        tooltip.append(arrow, icon, content, closeButton);
+        tooltip.append(arrow, iconBox, content, closeButton);
         document.body.append(tooltip);
 
         const position = () => {
             const rect = target.getBoundingClientRect();
-            const tooltipRect = tooltip.getBoundingClientRect();
+            // Not getBoundingClientRect: the entry animation scales it.
+            const tooltipRect = { width: tooltip.offsetWidth, height: tooltip.offsetHeight };
             const viewportPadding = 12;
-            const availableWidth = Math.max(0, window.innerWidth - tooltipRect.width - viewportPadding);
+            const availableWidth = Math.max(0, document.documentElement.clientWidth - tooltipRect.width - viewportPadding);
             const availableHeight = Math.max(0, window.innerHeight - tooltipRect.height - viewportPadding);
             const targetCenterX = rect.left + rect.width / 2;
             const targetBottom = Math.max(viewportPadding, Math.min(rect.bottom, window.innerHeight - viewportPadding));
@@ -438,10 +444,10 @@ export function initCartFeedback() {
         `<svg class="h-4 w-4 btn-spinning${extraClass ? ' ' + extraClass : ''}" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.568 3 7.212l3-2.921z"></path></svg>`;
 
     const makeCheckSvg = () =>
-        `<svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+        icon('check', 'h-4 w-4');
 
     const makeCrossSvg = () =>
-        `<svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+        icon('close', 'h-4 w-4');
 
     if (cartSuccessFlash) {
         animateCartBadges();

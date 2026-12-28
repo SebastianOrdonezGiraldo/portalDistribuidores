@@ -1,40 +1,59 @@
+{{--
+View contract:
+- Source: App\Http\Controllers\ProfileController::edit.
+- Expects: $user, $pendingEmail (string|null), and $resendCooldown (seconds).
+- Owns: name, login email (confirmed with a code), and password of whoever is logged in.
+--}}
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('Mi perfil') }}
-        </h2>
+        <x-ui.page-header title="Mi perfil" subtitle="Tu nombre y con qué entras al portal." />
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+    <div class="grid items-start gap-4 xl:grid-cols-2">
+        <x-ui.card class="p-5">
+            <h2 class="card-title">Tus datos</h2>
+
+            <form method="post" action="{{ route('profile.update') }}" class="mt-4" data-loading-form>
+                @csrf
+                @method('patch')
+                <label class="form-label" for="name">Nombre completo</label>
+                <div class="flex flex-col gap-2 sm:flex-row">
+                    <x-ui.input id="name" name="name" :value="old('name', $user->name)" required maxlength="255" autocomplete="name" class="flex-1" />
+                    <button type="submit" class="btn btn-secondary justify-center" data-loading-label="Guardando...">Guardar</button>
+                </div>
+                <x-input-error :messages="$errors->get('name')" />
+            </form>
+
+            <div class="mt-5 border-t border-slate-200 pt-4">
+                @include('profile.partials.email')
+            </div>
+
             @if($user->isDistributor() && $user->distributor_id)
-                <div class="p-4 sm:p-8 border border-slate-200 bg-slate-50 shadow sm:rounded-lg">
-                    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                        <div class="max-w-2xl">
-                            <h2 class="text-lg font-medium text-slate-900">Datos de empresa</h2>
-                            <p class="mt-1 text-sm text-slate-600">
-                                Administra la información maestra de tu empresa para autocompletar el checkout:
-                                razón social, NIT/Cédula, contacto, teléfono y dirección.
-                            </p>
-                        </div>
-                        <div class="shrink-0">
-                            <a href="{{ route('empresa.profile.edit') }}" class="btn btn-primary w-full justify-center sm:w-auto">Editar datos de empresa</a>
-                        </div>
-                    </div>
-                </div>
+                <p class="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">
+                    La dirección, el teléfono y el correo de contacto de tu empresa están en
+                    <a href="{{ route('empresa.profile.edit') }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Datos de empresa</a>.
+                </p>
             @endif
+        </x-ui.card>
 
-            <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
-                <div class="max-w-xl">
-                    @include('profile.partials.update-profile-information-form')
-                </div>
-            </div>
+        <x-ui.card class="p-5">
+            <h2 class="card-title">Contraseña</h2>
 
-            <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
-                <div class="max-w-xl">
-                    @include('profile.partials.update-password-form')
+            <form method="post" action="{{ route('password.update') }}" class="mt-4 space-y-4" data-loading-form>
+                @csrf
+                @method('put')
+                <div>
+                    <label class="form-label" for="current-password">Contraseña actual</label>
+                    <x-ui.password-input id="current-password" name="current_password" autocomplete="current-password" />
+                    <x-input-error :messages="$errors->updatePassword->get('current_password')" />
                 </div>
-            </div>
-        </div>
+                <div>
+                    <label class="form-label" for="new-password">Nueva contraseña</label>
+                    <x-ui.password-input id="new-password" autocomplete="new-password" rules />
+                    <x-input-error :messages="$errors->updatePassword->get('password')" />
+                </div>
+                <button type="submit" class="btn btn-primary w-full justify-center sm:w-auto" data-loading-label="Guardando...">Cambiar contraseña</button>
+            </form>
+        </x-ui.card>
     </div>
 </x-app-layout>

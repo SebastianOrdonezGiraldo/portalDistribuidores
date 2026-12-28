@@ -81,7 +81,7 @@ class CreateOrderFeatureTest extends TestCase
         $this->assertSame(8.0, $product->available_stock);
         $this->assertDatabaseHas('orders', [
             'contact_name' => 'Comprador Test',
-            'company_name' => 'Empresa Test',
+            'company_name' => 'Distribuidor A',
             'company_nit' => '9001234567',
             'company_address' => 'Calle 123 #45-67',
             'contact_email' => 'comprador@test.com',

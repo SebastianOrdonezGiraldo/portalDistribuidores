@@ -18,7 +18,7 @@
         >
             <x-slot name="actions">
                 <a href="{{ route('admin.users.create') }}" class="btn btn-primary w-full justify-center gap-2 sm:w-auto">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                    <x-ui.icon name="plus" class="h-4 w-4" />
                     Nueva cuenta de acceso
                 </a>
             </x-slot>
@@ -28,31 +28,31 @@
     <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <x-ui.kpi-card label="Cuentas filtradas" :value="number_format($metrics['total_users'])" hint="Resultado actual del listado" accent="brand" compact>
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <x-ui.icon name="users" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
         <x-ui.kpi-card label="Administradores" :value="number_format($metrics['admin_users'])" hint="Acceso total al panel" accent="info" compact>
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <x-ui.icon name="shield" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
         <x-ui.kpi-card label="Distribuidores" :value="number_format($metrics['distributor_users'])" hint="Cuentas del canal comercial" accent="neutral" compact>
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <x-ui.icon name="branch" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
         <x-ui.kpi-card label="Con empresa" :value="number_format($metrics['linked_distributor'])" hint="Vinculadas a una empresa" accent="success" compact>
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <x-ui.icon name="link" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
 
         <x-ui.kpi-card label="Correo verificado" :value="number_format($metrics['verified_users'])" hint="Con verificación completada" accent="warning" compact>
             <x-slot name="icon">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/><path d="m16 11 2 2 4-4"/></svg>
+                <x-ui.icon name="mail" class="h-5 w-5" />
             </x-slot>
         </x-ui.kpi-card>
     </section>
@@ -138,11 +138,11 @@
             </div>
             <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                 <x-ui.button type="submit" variant="primary" class="w-full justify-center gap-2 sm:w-auto">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                    <x-ui.icon name="filter" class="h-5 w-5" />
                     Aplicar
                 </x-ui.button>
                 <a href="{{ route('admin.users.index') }}" class="btn btn-secondary w-full justify-center gap-2 sm:w-auto">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                    <x-ui.icon name="close" class="h-4 w-4" />
                     Limpiar
                 </a>
             </div>
@@ -179,7 +179,7 @@
                                             @click="expanded = !expanded"
                                             x-bind:aria-expanded="expanded.toString()"
                                             x-bind:aria-label="expanded ? 'Ocultar detalle de cuenta' : 'Ver detalle de cuenta'">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform duration-200" x-bind:class="expanded ? 'rotate-90' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+                                        <x-ui.icon name="chevron-right" class="h-4 w-4 transition-transform duration-200" x-bind:class="expanded ? 'rotate-90' : ''" />
                                     </button>
                                 </td>
                                 <td data-label="Cuenta" data-full="true">

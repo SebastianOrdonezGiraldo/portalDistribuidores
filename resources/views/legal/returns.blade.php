@@ -156,12 +156,12 @@
     <x-slot name="header">
         <div class="mx-auto flex max-w-6xl flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-                <p class="text-xs font-bold uppercase tracking-[0.18em] text-brand-primary">Información al consumidor</p>
+                <p class="text-xs font-bold text-brand-primary">Información al consumidor</p>
                 <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">Política de devoluciones</h1>
                 <p class="mt-3 max-w-3xl text-base leading-relaxed text-slate-600">Cambios, devoluciones, derecho de retracto y garantías de Import Corporal Medical S.A.S.</p>
             </div>
             <div class="flex shrink-0 items-center gap-2 rounded-full border border-brand-primary/20 bg-brand-primary/5 px-3 py-2 text-xs font-semibold text-brand-dark">
-                <svg class="h-4 w-4 text-brand-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16l-7-3-7 3V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6"/></svg>
+                <x-ui.icon name="file" class="h-5 w-5 text-brand-primary" />
                 Última actualización: 15/10/2025
             </div>
         </div>
@@ -172,7 +172,7 @@
             <div class="relative overflow-hidden border-b border-brand-primary/20 bg-gradient-to-br from-brand-dark via-[#147d84] to-brand-primary px-5 py-8 text-white sm:px-8 lg:px-10">
                 <div class="absolute -right-20 -top-28 h-72 w-72 rounded-full bg-white/15 blur-3xl" aria-hidden="true"></div>
                 <div class="relative max-w-3xl">
-                    <p class="text-sm font-semibold uppercase tracking-[0.14em] text-cyan-50">Import Corporal Medical S.A.S.</p>
+                    <p class="text-sm font-semibold text-cyan-50">Import Corporal Medical S.A.S.</p>
                     <p class="mt-4 text-lg leading-relaxed text-white/95">Atendemos solicitudes relacionadas con cambios, devoluciones, errores de despacho, daños durante el transporte y garantías de los productos adquiridos a través de nuestros canales oficiales.</p>
                     <p class="mt-4 text-sm leading-relaxed text-cyan-50/90">Ninguna disposición de esta política limita los derechos que la legislación colombiana reconoce al consumidor.</p>
                 </div>
@@ -183,7 +183,7 @@
                     <details class="group rounded-2xl border border-slate-200 bg-slate-50 lg:hidden">
                         <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-slate-900">
                             <span>En esta política</span>
-                            <svg class="h-4 w-4 text-slate-500 transition group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            <x-ui.icon name="chevron-down" class="h-4 w-4 text-slate-500 transition group-open:rotate-180" />
                         </summary>
                         <nav class="border-t border-slate-200 px-4 py-3" aria-label="Secciones de la política">
                             <ol class="space-y-2 text-sm text-slate-600">
@@ -195,7 +195,7 @@
                     </details>
 
                     <div class="hidden lg:block">
-                        <p class="text-xs font-bold uppercase tracking-[0.14em] text-slate-400">En esta política</p>
+                        <p class="text-xs font-bold text-slate-400">En esta política</p>
                         <nav class="mt-4 border-l border-slate-200 pl-4" aria-label="Secciones de la política">
                             <ol class="space-y-3 text-sm leading-snug text-slate-600">
                                 @foreach($sections as $index => $section)
@@ -229,7 +229,7 @@
                                             <dl class="grid gap-3 rounded-2xl border border-brand-primary/15 bg-brand-primary/5 p-4 sm:grid-cols-2 sm:p-5">
                                                 @foreach($block['items'] as $item)
                                                     <div>
-                                                        <dt class="text-xs font-bold uppercase tracking-[0.1em] text-slate-500">{{ $item['label'] }}</dt>
+                                                        <dt class="text-xs font-bold text-slate-500">{{ $item['label'] }}</dt>
                                                         <dd class="mt-1 text-sm leading-6 text-slate-700">
                                                             @if(isset($item['href']))
                                                                 <a class="font-semibold text-brand-dark underline decoration-brand-primary/40 underline-offset-2 hover:decoration-brand-primary" href="{{ $item['href'] }}">{{ $item['value'] }}</a>

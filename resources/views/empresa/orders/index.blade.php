@@ -17,12 +17,15 @@ View contract:
     @endphp
 
     <x-slot name="header">
-        <x-ui.page-header title="Mis pedidos" subtitle="Consulta cotizaciones, estados y trazabilidad en un solo lugar.">
+        <x-ui.page-header title="Mis pedidos">
             <x-slot name="meta">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">{{ number_format($metrics['total']) }} pedidos</span>
+                    <span class="stat-pill">{{ number_format($metrics['total'], 0, ',', '.') }} {{ (int) $metrics['total'] === 1 ? 'pedido' : 'pedidos' }}</span>
                     <span class="stat-pill">${{ number_format($metrics['amount'], 0, ',', '.') }} acumulado</span>
                 </div>
+            </x-slot>
+            <x-slot name="actions">
+                <a href="{{ route('catalog.index') }}" class="btn btn-primary justify-center">Hacer un pedido</a>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
@@ -47,13 +50,13 @@ View contract:
                     :description="$activeFiltersCount > 0 ? 'Prueba con otra búsqueda, cambia el estado o amplía el rango de fechas.' : 'Cuando generes cotizaciones o pedidos, aquí podrás revisar su estado y trazabilidad completa.'"
                 >
                     <x-slot name="icon">
-                        <svg aria-hidden="true" class="h-9 w-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 7V5a4 4 0 1 1 8 0v2"/><path d="M6 9h12l-1 10H7z"/><path d="M9.5 13.5h5"/><path d="M9.5 17h3"/></svg>
+                        <x-ui.icon name="order" class="h-9 w-9" />
                     </x-slot>
                     <x-slot name="action">
                         @if($activeFiltersCount > 0)
                             <a href="{{ route('empresa.orders.index') }}" class="btn btn-secondary">Limpiar filtros</a>
                         @else
-                            <a href="{{ route('checkout.show') }}" class="btn btn-primary">Crear primer pedido</a>
+                            <a href="{{ route('catalog.index') }}" class="btn btn-primary">Hacer mi primer pedido</a>
                         @endif
                     </x-slot>
                 </x-ui.empty-state-panel>

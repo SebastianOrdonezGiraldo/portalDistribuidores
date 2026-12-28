@@ -18,7 +18,7 @@
     }
 
     .table-base thead th {
-        @apply bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-600;
+        @apply bg-slate-50 px-4 py-3 text-left text-xs font-semibold text-slate-600;
     }
 
     .table-base tbody td {
@@ -195,7 +195,7 @@
     }
 
     .login-required-eyebrow {
-        @apply relative z-10 mt-5 text-xs font-bold uppercase tracking-[0.22em] text-brand-primary;
+        @apply relative z-10 mt-5 text-xs font-bold text-brand-primary;
     }
 
     .login-required-title {

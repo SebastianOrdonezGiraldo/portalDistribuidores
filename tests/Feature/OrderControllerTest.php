@@ -192,8 +192,6 @@ class OrderControllerTest extends TestCase
                 'contact_name',
                 'contact_email',
                 'phone',
-                'company_name',
-                'company_nit',
                 'company_address',
                 'city',
                 'department',
@@ -220,8 +218,9 @@ class OrderControllerTest extends TestCase
         $this->actingAs($user)
             ->get(route('checkout.show'))
             ->assertOk()
-            ->assertSee('value="Empresa Maestra"', false)
-            ->assertSee('value="9001234567"', false)
+            ->assertSee('Empresa Maestra')
+            ->assertSee('9001234567')
+            ->assertDontSee('name="company_nit"', false)
             ->assertSee('value="Laura Compras"', false)
             ->assertSee('value="compras@empresa.test"', false)
             ->assertSee('value="3005551111"', false)
@@ -289,8 +288,9 @@ class OrderControllerTest extends TestCase
             'contact_name' => 'Nombre Pedido',
             'contact_email' => 'pedido@empresa.test',
             'phone' => '3009990000',
-            'company_name' => 'Empresa Pedido',
-            'company_nit' => '8000000001',
+            // Legal name and NIT stay the registered ones.
+            'company_name' => 'Empresa Maestra',
+            'company_nit' => '9001234567',
             'company_address' => 'Cra 20 #30-40',
             'city' => 'Medellín',
             'department' => 'Antioquia',

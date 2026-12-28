@@ -6,15 +6,18 @@ Guia operativa para mantener `staging` y `production` en el mismo VPS sin poner 
 
 - Produccion:
   - URL: `https://pedidos.importcorporalmedical.com`
-  - Carpeta: `/var/www/portalDistribuidores`
+  - Carpeta: `/var/www/portalDistribuidores` (codigo activo en `current`)
   - Rama: `master`
-  - Worker: `laravel-queue`
+  - Workers: `laravel-queue` y `laravel-queue-contapyme`
 - Staging:
   - URL: `https://staging-pedidos.importcorporalmedical.com`
-  - Carpeta: `/var/www/portalDistribuidores-staging`
+  - Carpeta: `/var/www/portalDistribuidores-staging` (codigo activo en `current`)
   - Rama: `develop`
-  - Worker: `laravel-queue-staging`
+  - Workers: `laravel-queue-staging` y `laravel-queue-contapyme-staging`
 - Bucket R2 de staging: `portal-distribuidores-staging`
+
+Todo `php artisan` se corre desde `current`. La carpeta de arriba conserva una
+copia vieja del codigo y del `.env` anterior a los deploys atomicos.
 
 ## Regla critica
 
@@ -163,6 +166,7 @@ Usar estas plantillas:
 - Staging Nginx: `deploy/nginx.staging.conf`
 - Worker prod: `deploy/laravel-queue.service`
 - Worker staging: `deploy/laravel-queue-staging.service`
+- Workers ContaPyme: `deploy/laravel-queue-contapyme.service` y `deploy/laravel-queue-contapyme-staging.service`
 
 Las plantillas Nginx se renderizan con `deploy/bootstrap-release-layout.sh`,
 que preserva las directivas TLS del sitio HTTPS existente. No se deben copiar
@@ -182,12 +186,13 @@ configuracion Nginx anterior junto con la release previa.
 Script:
 
 ```bash
+cd /var/www/portalDistribuidores-staging/current
 sudo bash deploy/refresh-staging.sh
 ```
 
 El flujo del script es:
 
-1. Lee los `.env` de produccion y staging
+1. Lee los `.env` activos (`current/.env`) de produccion y staging
 2. Verifica que origen sea `production` y destino `staging`
 3. Verifica que la DB origen sea `portal_distribuidores`
 4. Verifica que la DB destino sea `portal_distribuidores_staging`
@@ -200,14 +205,18 @@ El flujo del script es:
 11. Ejecuta `php artisan staging:sanitize-data`
 12. Verifica que no queden emails externos en usuarios, distribuidores ni pedidos
 13. Compara la huella `id + SKU + nombre + estado` del catalogo con produccion
-14. Reinicia la cola de staging
-15. Levanta staging
+14. Aplica en staging las migraciones que produccion aun no tiene
+15. Reinicia la cola de staging
+16. Levanta staging
 
 La sanitizacion elimina sesiones, colas, cache, descargas y trazas operativas de
 inventario. Tambien reemplaza nombres, emails, NIT, telefonos, direcciones,
 sucursales y datos de contacto/notas de pedidos por valores controlados de
 staging. El refresco copia la base de datos, no los objetos de los buckets de
 media; los archivos de R2/S3 se gestionan por separado.
+
+Si las fotos originales existen en el bucket de staging pero sus versiones
+ligeras no, regeneralas con `php artisan photos:generate-sizes --force`.
 
 ## Credenciales de acceso de staging
 

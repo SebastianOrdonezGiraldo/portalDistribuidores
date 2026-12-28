@@ -112,6 +112,22 @@ export function initPaymentStatusPolling() {
                 message.textContent = statusMessages.confirming;
             }
 
+            const heading = panel.querySelector('[data-payment-heading]');
+            if (heading) {
+                heading.textContent = 'Pago del pedido';
+            }
+
+            const receiptSent = panel.querySelector('[data-payment-receipt-sent]');
+            if (receiptSent) {
+                receiptSent.hidden = false;
+            }
+
+            // The confirmation page title still asks for the payment.
+            const pageTitle = document.querySelector('[data-payment-page-title]');
+            if (pageTitle) {
+                pageTitle.querySelector('h1').textContent = pageTitle.dataset.paymentPageTitle;
+            }
+
             if (uploadZone) {
                 uploadZone.hidden = true;
             }
@@ -251,7 +267,7 @@ export function initPaymentStatusPolling() {
             if (shouldStopForTtl()) {
                 stop();
                 if (message) {
-                    message.textContent = `${message.textContent} (El plazo de reserva venció; recarga si necesitás el estado final.)`;
+                    message.textContent = `${message.textContent} (El plazo venció. Recarga la página para ver el estado final.)`;
                 }
                 return;
             }

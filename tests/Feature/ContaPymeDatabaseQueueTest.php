@@ -49,6 +49,7 @@ class ContaPymeDatabaseQueueTest extends TestCase
     {
         $this->assertTrue(app(ContaPymeSyncDispatcher::class)->dispatchIfAvailable('scheduled'));
         $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseHas('jobs', ['queue' => SyncContaPymeStockJob::QUEUE]);
 
         $payload = json_decode((string) DB::table('jobs')->value('payload'), true, flags: JSON_THROW_ON_ERROR);
         $job = unserialize($payload['data']['command']);
@@ -85,6 +86,24 @@ class ContaPymeDatabaseQueueTest extends TestCase
 
         $this->assertSame('completed', app(ContaPymeSyncState::class)->status()['state']);
         $this->assertTrue(app(ContaPymeSyncState::class)->availability()['can_run']);
+    }
+
+    public function test_each_environment_deploys_a_worker_for_the_contapyme_queue(): void
+    {
+        foreach (['laravel-queue' => 'laravel-queue-contapyme', 'laravel-queue-staging' => 'laravel-queue-contapyme-staging'] as $main => $sync) {
+            $mainUnit = (string) file_get_contents(base_path("deploy/{$main}.service"));
+            $syncUnit = (string) file_get_contents(base_path("deploy/{$sync}.service"));
+
+            // Without this worker the stock would silently stop updating.
+            $this->assertMatchesRegularExpression('/--queue='.SyncContaPymeStockJob::QUEUE.'$/m', $syncUnit);
+            $this->assertMatchesRegularExpression('/--queue=default$/m', $mainUnit);
+            preg_match('/^WorkingDirectory=.+$/m', $mainUnit, $directory);
+            $this->assertStringContainsString($directory[0], $syncUnit);
+
+            foreach (['deploy.sh', 'rollback.sh', 'deploy/bootstrap-release-layout.sh'] as $script) {
+                $this->assertStringContainsString("SYNC_QUEUE_SERVICE=\"{$sync}\"", (string) file_get_contents(base_path($script)));
+            }
+        }
     }
 
     private function configureNonTransactionalPostgresCache(): void

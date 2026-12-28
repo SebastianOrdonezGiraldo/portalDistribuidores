@@ -1,0 +1,49 @@
+/* "Avísame cuando haya": replaces the purchase button on sold-out items. */
+
+@layer components {
+    .stock-alert-button {
+        @apply relative z-10 inline-flex w-full items-center justify-center gap-1 rounded-md border border-brand-primary bg-white px-1 text-xs font-semibold whitespace-nowrap sm:text-[0.8125rem] text-brand-dark transition hover:bg-brand-primary/10;
+        min-height: 2.25rem;
+    }
+
+    /* Very small phones: two lines rather than cut text. */
+    @media (max-width: 359px) {
+        .stock-alert-button { white-space: normal; }
+    }
+
+    .stock-alert-button svg {
+        @apply h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4;
+    }
+
+    .stock-alert-button[data-active="true"] {
+        @apply border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100;
+    }
+
+    /* Duotone icon drawn solid. */
+    .stock-alert-button[data-active="true"] svg [opacity] {
+        opacity: 1;
+    }
+
+    .stock-alert-modal { @apply fixed inset-0 z-[70] items-end justify-center bg-slate-950/55 sm:items-center sm:p-4; }
+    .stock-alert-panel { @apply relative w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-panel sm:max-w-md sm:rounded-2xl sm:p-7; max-height: calc(100dvh - 1.5rem); padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+    @media (min-width: 640px) {
+        .stock-alert-panel { padding-bottom: 1.75rem; }
+    }
+    .stock-alert-close { @apply absolute right-2 top-2 inline-flex sm:right-3 sm:top-3 h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900; }
+    .stock-alert-close svg { @apply h-5 w-5; }
+    .stock-alert-badge { @apply hidden sm:inline-flex h-11 w-11 items-center justify-center rounded-full bg-brand-primary/15 text-brand-dark; }
+    .stock-alert-badge svg { @apply h-5 w-5; }
+
+    /* Each way of being told is one large target, tinted while chosen. */
+    .stock-alert-option { @apply rounded-xl border border-slate-200 transition-colors hover:border-slate-400; }
+    .stock-alert-option:has(input[type="checkbox"]:checked) { @apply border-brand-primary bg-brand-primary/5; }
+    .stock-alert-option-row { @apply flex cursor-pointer items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3; }
+    .stock-alert-option-row > svg { @apply h-5 w-5 shrink-0 text-slate-500; }
+    .stock-alert-option:has(input[type="checkbox"]:checked) .stock-alert-option-row > svg { @apply text-brand-dark; }
+    .stock-alert-option-row input { @apply h-5 w-5 shrink-0; }
+
+    .stock-alert-phone { @apply flex items-center rounded-lg border border-slate-300 bg-white; }
+    .stock-alert-phone:focus-within { @apply border-brand-primary; box-shadow: 0 0 0 3px rgb(var(--brand-primary) / 0.18); }
+    .stock-alert-phone span { @apply border-r border-slate-200 px-3 text-sm text-slate-500; }
+    .stock-alert-phone input { @apply min-h-11 w-full min-w-0 border-0 bg-transparent px-3 text-base tabular-nums text-slate-900 shadow-none outline-none focus:ring-0; }
+}

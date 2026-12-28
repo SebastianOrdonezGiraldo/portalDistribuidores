@@ -46,6 +46,7 @@ flowchart TD
     Documents["Documents<br/>descarga protegida y auditoria"]
     Inventory["Inventory<br/>movimientos de stock y adaptador externo"]
     Orders["Orders<br/>carrito, checkout, pedidos, PDF y email"]
+    StockAlerts["StockAlerts<br/>avisos de disponibilidad por correo y WhatsApp"]
     Shared["Shared<br/>enums, contratos, value objects y soporte"]
 
     Admin --> AuthAccess
@@ -79,6 +80,10 @@ flowchart TD
     Orders --> Catalog
     Orders --> Inventory
     Orders --> Shared
+
+    StockAlerts --> Catalog
+    StockAlerts --> Orders
+    StockAlerts --> Shared
 ```
 
 ### Responsabilidades rapidas
@@ -94,6 +99,7 @@ flowchart TD
 - [`Inventory`](app/Modules/Inventory/README.md): movimientos de stock y contrato/adaptador para sincronizacion
   externa.
 - [`Orders`](app/Modules/Orders/README.md): carrito, checkout, creacion/edicion de pedidos, estados, PDF y emails.
+- [`StockAlerts`](app/Modules/StockAlerts/README.md): avisos de disponibilidad por correo y WhatsApp.
 - [`Shared`](app/Modules/Shared/README.md): tipos compartidos de bajo nivel: enums, contratos, value objects,
   excepciones y helpers.
 

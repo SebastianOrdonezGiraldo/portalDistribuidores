@@ -100,7 +100,6 @@ final class CartLiveUpdatePresenter
                 ])->render(),
                 'subtotal_html' => view('components.cart.line-subtotal', [
                     'subtotal' => (float) $pricedLine->effectiveSubtotalDecimal(),
-                    'vatLabel' => $item['vat_label'],
                 ])->render(),
             ];
         }

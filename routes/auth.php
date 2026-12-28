@@ -36,6 +36,10 @@ Route::middleware('guest')->group(function () {
         Route::post('register/verify-email/resend', [EmailVerificationCodeController::class, 'resend'])
             ->middleware('throttle:3,1')
             ->name('register.verify-email.resend');
+
+        Route::post('register/verify-email/email', [EmailVerificationCodeController::class, 'changeEmail'])
+            ->middleware('throttle:5,1')
+            ->name('register.verify-email.change-email');
     }
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])

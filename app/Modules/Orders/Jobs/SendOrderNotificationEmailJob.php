@@ -2,11 +2,13 @@
 
 namespace App\Modules\Orders\Jobs;
 
+use App\Modules\Orders\Mail\OrderCreatedCustomerPaymentMail;
 use App\Modules\Orders\Mail\OrderCreatedCustomerQuotationMail;
 use App\Modules\Orders\Mail\OrderCreatedNotificationMail;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderPdfGenerator;
+use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -165,7 +167,7 @@ class SendOrderNotificationEmailJob implements ShouldQueue
     }
 
     /**
-     * Send the customer-facing quotation email to the order contact address.
+     * Send the customer-facing email (quotation or payment steps) to the order contact address.
      */
     private function sendCustomerQuotation(Order $order, string $pdfContents): void
     {
@@ -181,7 +183,9 @@ class SendOrderNotificationEmailJob implements ShouldQueue
             return;
         }
 
-        Mail::to($customerRecipient)->send(new OrderCreatedCustomerQuotationMail($order, $pdfContents));
+        Mail::to($customerRecipient)->send($order->requiresManualPayment()
+            ? new OrderCreatedCustomerPaymentMail($order, $pdfContents, app(OrderPaymentService::class)->customerActionUrl($order))
+            : new OrderCreatedCustomerQuotationMail($order, $pdfContents));
 
         Log::info('order.email.customer.sent', [
             'order_id' => $order->id,

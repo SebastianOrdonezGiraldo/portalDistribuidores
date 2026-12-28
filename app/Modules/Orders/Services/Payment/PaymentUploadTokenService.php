@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\DB;
  */
 class PaymentUploadTokenService
 {
-    public function issue(Order $order): string
+    public function issue(Order $order, ?int $ttlMinutes = null): string
     {
         $plainToken = bin2hex(random_bytes(32));
-        $ttlMinutes = max(5, (int) config('commerce.payment.upload_token_ttl_minutes', 20));
+        $ttlMinutes = max(5, $ttlMinutes ?? (int) config('commerce.payment.upload_token_ttl_minutes', 20));
 
         PaymentUploadToken::query()->create([
             'order_id' => $order->id,

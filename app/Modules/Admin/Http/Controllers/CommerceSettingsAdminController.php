@@ -5,21 +5,17 @@ namespace App\Modules\Admin\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Admin\Http\Requests\UpdateCommerceSettingsRequest;
-use App\Modules\Admin\Http\Requests\UpdateCommerceTierAdvisorsRequest;
 use App\Modules\Orders\Models\CommercePricingRule;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Pricing\CommercePricingRulesProvider;
 use App\Modules\Orders\Pricing\CommercePricingRulesService;
-use App\Modules\Orders\Services\CommerceTierAdvisorProvider;
-use App\Modules\Orders\Services\CommerceTierAdvisorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class CommerceSettingsAdminController extends Controller
 {
-    public function edit(
-        CommercePricingRulesProvider $provider,
-        CommerceTierAdvisorProvider $advisorProvider,
-    ): View {
+    public function edit(CommercePricingRulesProvider $provider): View
+    {
         $current = $provider->current();
 
         $history = CommercePricingRule::query()
@@ -32,7 +28,11 @@ class CommerceSettingsAdminController extends Controller
             'current' => $current,
             'history' => $history,
             'latestRule' => $history->first(),
-            'advisors' => $advisorProvider->all(),
+            'advisors' => CommercialAdvisor::query()
+                ->withCount('activeDistributors')
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 
@@ -68,18 +68,5 @@ class CommerceSettingsAdminController extends Controller
         return redirect()
             ->route('admin.settings.commerce.edit')
             ->with('status', $message);
-    }
-
-    public function updateAdvisors(
-        UpdateCommerceTierAdvisorsRequest $request,
-        CommerceTierAdvisorService $service,
-    ): RedirectResponse {
-        /** @var array<string, array{advisor_name:string,advisor_email:string,advisor_whatsapp:string}> $advisors */
-        $advisors = $request->validated('advisors');
-        $service->update($advisors);
-
-        return redirect()
-            ->route('admin.settings.commerce.edit')
-            ->with('status', 'Asesores comerciales actualizados correctamente.');
     }
 }

@@ -6,7 +6,7 @@ use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Orders\Jobs\SendOrderNotificationEmailJob;
 use App\Modules\Orders\Mail\OrderCreatedCustomerQuotationMail;
 use App\Modules\Orders\Mail\OrderCreatedNotificationMail;
-use App\Modules\Orders\Models\CommerceTierAdvisor;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderPdfGenerator;
@@ -29,13 +29,8 @@ class OrderAdvisorNotificationTest extends TestCase
 
     public function test_current_advisor_is_used_only_when_order_has_distributor_context(): void
     {
-        $distributor = Distributor::factory()->silver()->create();
-        CommerceTierAdvisor::query()->create([
-            'tier' => DistributorTier::Silver,
-            'advisor_name' => 'Asesor Plata',
-            'advisor_email' => 'plata@example.test',
-            'advisor_whatsapp' => '573001112233',
-        ]);
+        $advisor = CommercialAdvisor::factory()->create(['email' => 'asesor@example.test']);
+        $distributor = Distributor::factory()->silver()->create(['commercial_advisor_id' => $advisor->id]);
 
         $order = $this->order([
             'distributor_id' => $distributor->id,
@@ -45,18 +40,13 @@ class OrderAdvisorNotificationTest extends TestCase
 
         $this->runJob($order);
 
-        Mail::assertSent(OrderCreatedNotificationMail::class, fn ($mail) => $mail->hasTo('plata@example.test'));
+        Mail::assertSent(OrderCreatedNotificationMail::class, fn ($mail) => $mail->hasTo('asesor@example.test'));
     }
 
-    public function test_legacy_order_without_distributor_does_not_use_tier_advisor(): void
+    public function test_legacy_order_without_distributor_does_not_use_any_advisor(): void
     {
         config(['mail.order_notification_to' => 'global@example.test']);
-        CommerceTierAdvisor::query()->create([
-            'tier' => DistributorTier::Silver,
-            'advisor_name' => 'Asesor Plata',
-            'advisor_email' => 'plata@example.test',
-            'advisor_whatsapp' => '573001112233',
-        ]);
+        CommercialAdvisor::factory()->create(['email' => 'asesor@example.test']);
 
         $order = $this->order([
             'distributor_id' => null,
@@ -67,7 +57,7 @@ class OrderAdvisorNotificationTest extends TestCase
         $this->runJob($order);
 
         Mail::assertSent(OrderCreatedNotificationMail::class, fn ($mail) => $mail->hasTo('global@example.test'));
-        Mail::assertNotSent(OrderCreatedNotificationMail::class, fn ($mail) => $mail->hasTo('plata@example.test'));
+        Mail::assertNotSent(OrderCreatedNotificationMail::class, fn ($mail) => $mail->hasTo('asesor@example.test'));
     }
 
     public function test_missing_global_recipient_is_skipped_without_throwing(): void

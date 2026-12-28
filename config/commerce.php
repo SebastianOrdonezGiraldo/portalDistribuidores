@@ -187,11 +187,16 @@ return [
     |--------------------------------------------------------------------------
     |
     | Bank details and optional public image paths (under /public) for QR cards.
+    | "account" is the number customers copy: it must match the one in "lines".
     |
     */
     'payment' => [
         'manual_reservation_ttl_minutes' => (int) env('PAYMENT_MANUAL_RESERVATION_TTL_MINUTES', 45),
         'upload_token_ttl_minutes' => (int) env('PAYMENT_UPLOAD_TOKEN_TTL_MINUTES', 20),
+        // One reminder to the advisor after this much office time (Monday to Friday) without review.
+        'review_reminder_minutes' => (int) env('PAYMENT_REVIEW_REMINDER_MINUTES', 120),
+        'review_opens_at' => 8,
+        'review_closes_at' => 17,
         'receipt_max_size_kb' => (int) env('PAYMENT_RECEIPT_MAX_SIZE_KB', 10240),
         'methods' => [
             'bancolombia' => [
@@ -201,6 +206,7 @@ return [
                     'Número: 75690965348',
                     'Titular: IMPORT CORPORAL MEDICAL SAS',
                 ],
+                'account' => ['label' => 'Número de cuenta', 'value' => '75690965348'],
                 'image' => null,
             ],
             'nequi' => [
@@ -210,6 +216,7 @@ return [
                     'Titular: IMPORT CORPORAL MEDICAL SAS',
                     'Escanea el QR desde la app de tu banco o Nequi.',
                 ],
+                'account' => ['label' => 'Llave Nequi / Bre-B', 'value' => '0092741326'],
                 'image' => 'images/payments/llave-qr.png',
             ],
             'llave' => [
@@ -219,6 +226,7 @@ return [
                     'Titular: IMPORT CORPORAL MEDICAL SAS',
                     'En tu app bancaria: envío con llaves → escribe 0092741326.',
                 ],
+                'account' => ['label' => 'Llave', 'value' => '0092741326'],
                 'image' => 'images/payments/llave-qr.png',
             ],
             'qr' => [
@@ -228,6 +236,7 @@ return [
                     'Titular: IMPORT CORPORAL MEDICAL SAS',
                     'Llave asociada: 0092741326',
                 ],
+                'account' => ['label' => 'Llave', 'value' => '0092741326'],
                 'image' => 'images/payments/llave-qr.png',
             ],
         ],

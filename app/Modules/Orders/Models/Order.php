@@ -12,6 +12,7 @@ use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Enums\ShippingCarrier;
 use Carbon\Carbon;
 use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $payment_receipt_filename
  * @property Carbon|null $payment_receipt_uploaded_at
  * @property Carbon|null $payment_reservation_expires_at
+ * @property Carbon|null $quote_expires_at
+ * @property Carbon|null $quote_expired_at
  * @property DistributorTier|null $distributor_tier_snapshot
  * @property string|null $advisor_name_snapshot
  * @property string|null $advisor_email_snapshot
@@ -64,6 +67,8 @@ class Order extends Model
         'guest_session_hash',
     ];
 
+    private const CLOSED_STATUSES = [OrderStatus::Cancelled, OrderStatus::Rejected, OrderStatus::Failed];
+
     protected $fillable = [
         'distributor_id',
         'user_id',
@@ -87,6 +92,9 @@ class Order extends Model
         'payment_receipt_filename',
         'payment_receipt_uploaded_at',
         'payment_reservation_expires_at',
+        'payment_review_reminded_at',
+        'quote_expires_at',
+        'quote_expired_at',
         'distributor_tier_snapshot',
         'advisor_name_snapshot',
         'advisor_email_snapshot',
@@ -123,7 +131,10 @@ class Order extends Model
             'payment_status' => PaymentStatus::class,
             'payment_method' => PaymentMethod::class,
             'payment_receipt_uploaded_at' => 'datetime',
+            'payment_review_reminded_at' => 'datetime',
             'payment_reservation_expires_at' => 'datetime',
+            'quote_expires_at' => 'datetime',
+            'quote_expired_at' => 'datetime',
             'distributor_tier_snapshot' => DistributorTier::class,
             'minimum_order_enabled_snapshot' => 'boolean',
             'minimum_order_amount_snapshot' => 'integer',
@@ -147,7 +158,102 @@ class Order extends Model
             && $this->payment_method !== null;
     }
 
-    public function canDispatchRegardingPayment(): bool
+    /**
+     * A cancelled or rejected order never asks for money, whatever its payment status says.
+     */
+    public function isClosed(): bool
+    {
+        return in_array($this->status, self::CLOSED_STATUSES, true);
+    }
+
+    public function acceptsPaymentReceipt(): bool
+    {
+        return $this->payment_status->allowsReceiptUpload() && ! $this->isClosed();
+    }
+
+    /**
+     * The receipt is waiting for someone of the team to validate or reject it.
+     */
+    public function hasPaymentToReview(): bool
+    {
+        return $this->payment_status === PaymentStatus::Confirming && ! $this->isClosed();
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     */
+    public function scopeWithPaymentToReview(Builder $query): void
+    {
+        $query->where('payment_status', PaymentStatus::Confirming->value)
+            ->whereNotIn('status', array_column(self::CLOSED_STATUSES, 'value'));
+    }
+
+    /**
+     * Content type when the browser can show the stored receipt, null when it only downloads.
+     */
+    public function paymentReceiptPreviewType(): ?string
+    {
+        return match (strtolower(pathinfo((string) $this->payment_receipt_path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'pdf' => 'application/pdf',
+            default => null,
+        };
+    }
+
+    /**
+     * Reason of the last rejection, while the customer still has to fix it.
+     */
+    public function paymentRejectionReason(): ?string
+    {
+        if ($this->payment_status !== PaymentStatus::Rejected) {
+            return null;
+        }
+
+        return $this->paymentReviews->firstWhere('decision', OrderPaymentReview::REJECTED)?->note;
+    }
+
+    /**
+     * The customer still has to send the receipt and the reservation is alive.
+     */
+    public function awaitsPaymentReceipt(): bool
+    {
+        return $this->requiresManualPayment()
+            && $this->acceptsPaymentReceipt()
+            && ($this->payment_reservation_expires_at === null
+                || $this->payment_reservation_expires_at->isFuture());
+    }
+
+    /**
+     * The quote is still registered, but its units went back to the available stock.
+     */
+    public function isQuoteExpired(): bool
+    {
+        return $this->status === OrderStatus::Submitted && $this->quote_expired_at !== null;
+    }
+
+    /**
+     * The quote still holds its units, until quote_expires_at.
+     */
+    public function isQuoteHolding(): bool
+    {
+        return $this->status === OrderStatus::Submitted
+            && $this->payment_status === PaymentStatus::NotApplicable
+            && $this->quote_expired_at === null
+            && $this->quote_expires_at !== null;
+    }
+
+    /**
+     * What the status badge shows: an expired quote is still "submitted" inside.
+     */
+    public function displayStatus(): OrderStatus|string
+    {
+        return $this->isQuoteExpired() ? 'quote_expired' : $this->status;
+    }
+
+    /** Selling and dispatching both need the payment validated (quotes have no payment). */
+    public function isPaymentSettled(): bool
     {
         return ! $this->payment_status->blocksDispatchUnlessOk();
     }
@@ -189,6 +295,12 @@ class Order extends Model
     public function statusHistory(): HasMany
     {
         return $this->hasMany(OrderStatusHistory::class)->latest('created_at');
+    }
+
+    /** @return HasMany<OrderPaymentReview, $this> */
+    public function paymentReviews(): HasMany
+    {
+        return $this->hasMany(OrderPaymentReview::class)->latest('id');
     }
 
     /** @return HasMany<InventoryHold, $this> */

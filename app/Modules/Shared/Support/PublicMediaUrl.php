@@ -2,6 +2,7 @@
 
 namespace App\Modules\Shared\Support;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -28,7 +29,7 @@ class PublicMediaUrl
             // R2/S3 can be private. Prefer signed URLs and fallback to public URL when unsupported.
             if ($driver === 's3') {
                 try {
-                    $url = $disk->temporaryUrl($normalizedPath, now()->addMinutes($ttlMinutes));
+                    $url = self::signedUrl($disk, $normalizedPath, $ttlMinutes);
                 } catch (Throwable) {
                     // Fallback handled below.
                 }
@@ -42,6 +43,23 @@ class PublicMediaUrl
         }
 
         return $url;
+    }
+
+    /**
+     * Sign from the start of a fixed window instead of "now": the URL stays the
+     * same for half its lifetime, so browsers reuse the photo they already have.
+     * Every URL handed out is still valid for at least the other half.
+     */
+    private static function signedUrl(FilesystemAdapter $disk, string $path, int $ttlMinutes): string
+    {
+        $ttl = $ttlMinutes * 60;
+        $window = intdiv($ttl, 2);
+        $start = intdiv(now()->getTimestamp(), $window) * $window;
+
+        return $disk->temporaryUrl($path, CarbonImmutable::createFromTimestamp($start + $ttl), [
+            'start_time' => $start,
+            'ResponseCacheControl' => "private, max-age={$window}",
+        ]);
     }
 
     private static function normalize(?string $path): string

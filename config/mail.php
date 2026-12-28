@@ -138,17 +138,18 @@ return [
     'order_notification_dispatch' => env('ORDER_NOTIFICATION_EMAIL_DISPATCH', 'sync'),
 
     /*
-    | Destinatario del aviso cuando un distribuidor completa el registro público.
+    | Las empresas nuevas se avisan a todos los asesores activos y también a este correo.
+    | Los cambios de Razón Social o NIT van al asesor asignado; este correo es el respaldo.
     */
     'registration_notification_to' => (string) (env('REGISTRATION_NOTIFICATION_EMAIL_TO') ?: 'ventas@importcorporalmedical.com'),
 
     /*
-    | Destinatario de la copia del comprobante cuando un Cliente Oro sube el pago.
+    | Respaldo: solo recibe avisos de pago de Clientes Oro que no tengan un asesor activo asignado.
     */
     'gold_payment_receipt_notification_to' => (string) (env('GOLD_PAYMENT_RECEIPT_NOTIFICATION_EMAIL_TO') ?: 'administrador@icmtherapy.com'),
 
     /*
-    | Destinatario de la copia del comprobante cuando un Cliente Plata sube el pago.
+    | Respaldo: solo recibe avisos de pago de Clientes Plata que no tengan un asesor activo asignado.
     */
     'silver_payment_receipt_notification_to' => (string) (env('SILVER_PAYMENT_RECEIPT_NOTIFICATION_EMAIL_TO') ?: 'COMERCIAL@IMPORTCORPORALMEDICAL.COM'),
 

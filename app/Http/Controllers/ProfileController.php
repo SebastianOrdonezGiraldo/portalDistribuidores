@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\User;
+use App\Modules\AuthAccess\Services\PendingEmailChange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -19,38 +21,36 @@ class ProfileController extends Controller
      *
      * @response 200 {"content":"Vista HTML del perfil"}
      */
-    public function edit(Request $request): View
+    public function edit(Request $request, PendingEmailChange $change): View
     {
+        /** @var User $user */
+        $user = $request->user();
+
         return view('profile.edit', [
-            'user' => $request->user(),
+            'user' => $user,
+            'pendingEmail' => $change->for($user)['email'] ?? null,
+            'resendCooldown' => $change->secondsToResend(),
         ]);
     }
 
     /**
      * Actualizar perfil del usuario autenticado.
      *
-     * Si se cambia el email, se marca como no verificado.
+     * El correo se cambia aparte, confirmandolo con un codigo.
      *
      * @group Autenticacion
      *
      * @authenticated
      *
      * @bodyParam name string required Nombre del usuario. Example: Carlos Perez
-     * @bodyParam email string required Correo electronico unico. Example: carlos@example.com
      *
-     * @response 302 {"redirect":"profile.edit", "status":"profile-updated"}
+     * @response 302 {"redirect":"profile.edit", "status":"Listo, guardamos tu nombre."}
      * @response 422 {"message":"Datos invalidos"}
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $request->user()->update($request->validated());
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
-        }
-
-        $request->user()->save();
-
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+        return Redirect::route('profile.edit')->with('status', 'Listo, guardamos tu nombre.');
     }
 }

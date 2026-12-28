@@ -272,7 +272,7 @@ class TechSheetDownloadLimitTest extends TestCase
         $this->get(route('products.show', $product))
             ->assertOk()
             ->assertSee('Manual de usuario')
-            ->assertSeeText('Descargar manual')
+            ->assertSee('Descargar manual')
             ->assertSee(route('documents.manual.download', $document), false);
     }
 
@@ -287,9 +287,9 @@ class TechSheetDownloadLimitTest extends TestCase
 
         $this->get(route('products.show', $product))
             ->assertOk()
-            ->assertSeeText('Descargar INVIMA')
+            ->assertSee('Descargar INVIMA')
             ->assertSee(route('documents.invima.download', $invima), false)
-            ->assertSeeText('Descargar guía rápida')
+            ->assertSee('Descargar guía rápida')
             ->assertSee(route('documents.quick-guide.download', $quickGuide), false)
             ->assertDontSeeText('Documento de calibracion')
             ->assertDontSee(route('documents.calibration-document.download', $calibrationDocument), false);

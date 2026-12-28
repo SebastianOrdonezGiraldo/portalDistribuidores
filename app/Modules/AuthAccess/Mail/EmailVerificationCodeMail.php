@@ -16,6 +16,8 @@ class EmailVerificationCodeMail extends Mailable
     public function __construct(
         public readonly string $recipientName,
         public readonly string $code,
+        public readonly string $intro = 'Ya casi terminas. Usa este código para confirmar tu correo y continuar con tu solicitud como distribuidor.',
+        public readonly string $ignore = 'Si no realizaste este registro, puedes ignorar este correo de forma segura.',
     ) {}
 
     public function envelope(): Envelope
@@ -33,6 +35,8 @@ class EmailVerificationCodeMail extends Mailable
             with: [
                 'recipientName' => $this->recipientName,
                 'code' => $this->code,
+                'intro' => $this->intro,
+                'ignore' => $this->ignore,
             ],
         );
     }

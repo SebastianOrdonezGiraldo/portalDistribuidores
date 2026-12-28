@@ -24,10 +24,12 @@ case "$ENVIRONMENT" in
     production)
         EXPECTED_BASE_DIR="/var/www/portalDistribuidores"
         QUEUE_SERVICE="laravel-queue"
+        SYNC_QUEUE_SERVICE="laravel-queue-contapyme"
         ;;
     staging)
         EXPECTED_BASE_DIR="/var/www/portalDistribuidores-staging"
         QUEUE_SERVICE="laravel-queue-staging"
+        SYNC_QUEUE_SERVICE="laravel-queue-contapyme-staging"
         ;;
 esac
 
@@ -81,6 +83,11 @@ activate_target() {
 restart_runtime() {
     systemctl restart "$QUEUE_SERVICE.service"
     systemctl is-active --quiet "$QUEUE_SERVICE.service"
+    # Releases older than the ContaPyme worker keep using the default queue.
+    if systemctl cat "$SYNC_QUEUE_SERVICE.service" >/dev/null 2>&1; then
+        systemctl restart "$SYNC_QUEUE_SERVICE.service"
+        systemctl is-active --quiet "$SYNC_QUEUE_SERVICE.service"
+    fi
     systemctl is-active --quiet php8.3-fpm.service
     systemctl reload php8.3-fpm.service
     systemctl is-active --quiet cron.service

@@ -1,7 +1,7 @@
 {{--
 View contract:
 - Source: App\Modules\Admin\Http\Controllers\CommerceSettingsAdminController::edit.
-- Expects: $current (CommercePricingRules), $history, and $latestRule.
+- Expects: $current (CommercePricingRules), $history, $latestRule, and $advisors (CommercialAdvisor with active_distributors_count).
 - Owns: commercial pricing rules form, Alpine preview, audit history.
 --}}
 <x-app-layout>
@@ -21,10 +21,6 @@ subtitle="Administra precios manuales Oro y Plata; aqui solo se configuran acces
         $goldThresholdEnabled = (bool) old('gold_pricing_threshold_enabled', $current->goldPricingThresholdEnabled);
         $goldThresholdAmount = (int) old('gold_pricing_threshold_amount', $current->goldPricingThresholdAmount);
         $goldThresholdBasis = old('gold_pricing_threshold_basis', $current->goldPricingThresholdBasis->value);
-    @endphp
-
-    @php
-        $advisorByTier = $advisors ?? [];
     @endphp
 
     <div
@@ -221,84 +217,7 @@ subtitle="Administra precios manuales Oro y Plata; aqui solo se configuran acces
             </x-ui.card>
             </form>
 
-            <form
-                action="{{ route('admin.settings.commerce.advisors.update') }}"
-                method="POST"
-                data-loading-form
-                class="space-y-4"
-            >
-                @csrf
-                @method('PATCH')
-
-                <x-ui.card class="p-5">
-                    <h2 class="card-title">Asesores comerciales</h2>
-                    <p class="mt-1 text-sm text-slate-600">
-                        Define el contacto comercial que corresponde a cada nivel. Estos cambios no crean una nueva versión de pricing.
-                    </p>
-
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                        @foreach(\App\Modules\Shared\Enums\DistributorTier::cases() as $tier)
-                            @php
-                                $advisor = $advisorByTier[$tier->value] ?? null;
-                                $name = old('advisors.'.$tier->value.'.advisor_name', $advisor?->name ?? '');
-                                $email = old('advisors.'.$tier->value.'.advisor_email', $advisor?->email ?? '');
-                                $whatsapp = old('advisors.'.$tier->value.'.advisor_whatsapp', $advisor?->whatsapp ?? '');
-                            @endphp
-
-                            <div class="space-y-3 rounded-xl border border-slate-200 p-4">
-                                <h3 class="text-sm font-semibold text-slate-900">{{ $tier->label() }}</h3>
-
-                                <div>
-                                    <label class="form-label" for="advisor-{{ $tier->value }}-name">Nombre</label>
-                                    <x-ui.input
-                                        id="advisor-{{ $tier->value }}-name"
-                                        name="advisors[{{ $tier->value }}][advisor_name]"
-                                        value="{{ $name }}"
-                                        maxlength="120"
-                                        required
-                                    />
-                                    <x-input-error :messages="$errors->get('advisors.'.$tier->value.'.advisor_name')" />
-                                </div>
-
-                                <div>
-                                    <label class="form-label" for="advisor-{{ $tier->value }}-email">Correo para recibir pedidos</label>
-                                    <x-ui.input
-                                        id="advisor-{{ $tier->value }}-email"
-                                        name="advisors[{{ $tier->value }}][advisor_email]"
-                                        type="email"
-                                        value="{{ $email }}"
-                                        maxlength="120"
-                                        required
-                                    />
-                                    <x-input-error :messages="$errors->get('advisors.'.$tier->value.'.advisor_email')" />
-                                </div>
-
-                                <div>
-                                    <label class="form-label" for="advisor-{{ $tier->value }}-whatsapp">WhatsApp</label>
-                                    <x-ui.input
-                                        id="advisor-{{ $tier->value }}-whatsapp"
-                                        name="advisors[{{ $tier->value }}][advisor_whatsapp]"
-                                        type="tel"
-                                        inputmode="tel"
-                                        value="{{ $whatsapp }}"
-                                        maxlength="30"
-                                        placeholder="+57 300 123 4567"
-                                        required
-                                    />
-                                    <p class="form-help">Se guarda normalizado para enlaces de WhatsApp.</p>
-                                    <x-input-error :messages="$errors->get('advisors.'.$tier->value.'.advisor_whatsapp')" />
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-
-                    <div class="mt-5 flex justify-end">
-                        <x-ui.button type="submit" variant="primary" data-loading-label="Guardando...">
-                            Guardar asesores
-                        </x-ui.button>
-                    </div>
-                </x-ui.card>
-            </form>
+            <x-admin.settings.advisors-card :advisors="$advisors" />
         </div>
 
         <aside class="space-y-4">

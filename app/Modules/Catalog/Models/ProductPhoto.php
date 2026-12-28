@@ -16,6 +16,8 @@ class ProductPhoto extends Model
     protected $fillable = [
         'product_id',
         'path',
+        'small_path',
+        'large_path',
         'photo_width',
         'photo_height',
         'is_primary',
@@ -35,6 +37,32 @@ class ProductPhoto extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * Light version for cards ("small") or the product page ("large"); the original when there is none.
+     *
+     * @param  'small'|'large'|'original'  $size
+     */
+    public function url(string $size = 'original'): string
+    {
+        $light = match ($size) {
+            'small' => $this->small_path,
+            'large' => $this->large_path,
+            default => null,
+        };
+
+        $useLight = filled($light) && (bool) config('filesystems.product_photo_sizes', true);
+
+        return PublicMediaUrl::fromPublicDisk($useLight ? $light : $this->path);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function storedPaths(): array
+    {
+        return array_values(array_filter([$this->path, $this->small_path, $this->large_path]));
     }
 
     /**
@@ -64,71 +92,6 @@ class ProductPhoto extends Model
 
         // Fallback safe ratio to keep reserved space if metadata cannot be resolved.
         return ['width' => 1200, 'height' => 1200];
-    }
-
-    public function responsiveSrcsetFromKnownVariants(): ?string
-    {
-        $path = ltrim(trim((string) $this->path), '/');
-
-        if ($path === '') {
-            return null;
-        }
-
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-
-        if ($extension === 'svg') {
-            return null;
-        }
-
-        $disk = Storage::disk('public');
-
-        if (! $disk->exists($path)) {
-            return null;
-        }
-
-        $directory = pathinfo($path, PATHINFO_DIRNAME);
-        $directory = $directory === '.' ? '' : $directory;
-        $filename = pathinfo($path, PATHINFO_FILENAME);
-        $basePrefix = $directory === '' ? '' : $directory.'/';
-
-        $variants = [];
-
-        foreach ([320, 480, 640, 768, 960, 1200, 1600] as $width) {
-            $candidatePaths = [
-                "{$basePrefix}{$filename}-{$width}w.{$extension}",
-                "{$basePrefix}{$filename}_{$width}.{$extension}",
-            ];
-
-            foreach ($candidatePaths as $candidatePath) {
-                if (! $disk->exists($candidatePath)) {
-                    continue;
-                }
-
-                $variants[$width] = PublicMediaUrl::fromPublicDisk($candidatePath);
-                break;
-            }
-        }
-
-        $intrinsic = $this->resolvedDimensions();
-        $originalWidth = (int) ($intrinsic['width'] ?? 0);
-
-        if ($originalWidth > 0) {
-            $variants[$originalWidth] = PublicMediaUrl::fromPublicDisk($path);
-        }
-
-        if (count($variants) < 2) {
-            return null;
-        }
-
-        ksort($variants);
-
-        $entries = [];
-
-        foreach ($variants as $width => $url) {
-            $entries[] = "{$url} {$width}w";
-        }
-
-        return implode(', ', $entries);
     }
 
     /**

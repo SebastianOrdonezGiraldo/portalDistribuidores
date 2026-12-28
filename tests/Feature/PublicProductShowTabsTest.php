@@ -42,7 +42,6 @@ class PublicProductShowTabsTest extends TestCase
 
         $response->assertSee('Descripción');
         $response->assertSee('Documentos');
-        $response->assertSee('Alternativas');
 
         $response->assertSee('SKU-NO-SPECS');
         $response->assertSee('Marca Demo');

@@ -48,17 +48,18 @@ export function initProductForm({ showInlineToast }) {
         const goldPriceInput = productForm.querySelector('[data-live-gold-price]');
         const silverPriceInput = productForm.querySelector('[data-live-silver-price]');
         const stockInput = productForm.querySelector('[data-live-stock]');
-        const goldPriceOutputs = productForm.querySelectorAll('[data-live-gold-price-output], [data-live-gold-price-output-sidebar]');
-        const silverPriceOutputs = productForm.querySelectorAll('[data-live-silver-price-output], [data-live-silver-price-output-sidebar]');
-        const stockOutputs = productForm.querySelectorAll('[data-live-stock-output], [data-live-stock-output-sidebar]');
+        // The summary column sits next to the form, not inside it.
+        const goldPriceOutputs = document.querySelectorAll('[data-live-gold-price-output], [data-live-gold-price-output-sidebar]');
+        const silverPriceOutputs = document.querySelectorAll('[data-live-silver-price-output], [data-live-silver-price-output-sidebar]');
+        const stockOutputs = document.querySelectorAll('[data-live-stock-output], [data-live-stock-output-sidebar]');
         const previewNameInput = productForm.querySelector('[data-preview-name]');
         const previewBrandInput = productForm.querySelector('[data-preview-brand]');
         const previewCategoryInput = productForm.querySelector('[data-preview-category]');
         const previewDescriptionInput = productForm.querySelector('[data-preview-description]');
-        const previewNameOutput = productForm.querySelector('[data-preview-name-output]');
-        const previewBrandOutput = productForm.querySelector('[data-preview-brand-output]');
-        const previewCategoryOutput = productForm.querySelector('[data-preview-category-output]');
-        const previewDescriptionOutput = productForm.querySelector('[data-preview-description-output]');
+        const previewNameOutput = document.querySelector('[data-preview-name-output]');
+        const previewBrandOutput = document.querySelector('[data-preview-brand-output]');
+        const previewCategoryOutput = document.querySelector('[data-preview-category-output]');
+        const previewDescriptionOutput = document.querySelector('[data-preview-description-output]');
         const mediaSection = document.getElementById('media-documentos');
         const uploadFeedback = productForm.querySelector('[data-upload-feedback]');
         const uploadFeedbackMessage = productForm.querySelector('[data-upload-feedback-message]');
