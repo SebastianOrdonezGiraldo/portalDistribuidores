@@ -40,6 +40,15 @@ relacionados con activacion o verificacion de cuentas.
 
 ## Notas actuales
 
+- `Services/DistributorStatusService` es la unica via para cambiar el estado de una
+  empresa: valida el paso, exige asesor al activar y envia el correo que corresponde.
+- `Services/AccountInvitationService` crea la cuenta de un cliente sin contrasena y le
+  envia un enlace de un solo uso (broker `invitations`, 7 dias). El correo no va a la
+  cola para que el token no quede guardado en `jobs`.
+- `Services/DistributorHistory` guarda en `distributor_changes` quien cambio estado,
+  nivel, asesor, Razon Social o NIT. Se dispara desde el modelo: un `update()` masivo
+  por consulta no queda registrado.
+- `Queries/DistributorSearch` busca por nombre, NIT, contacto, correo, telefono o ciudad.
 - Los permisos finos no deben vivir en el middleware; usa helpers de `User`,
   policies o gates segun corresponda.
 - `Distributor` es la entidad puente entre usuarios tipo distribuidor, empresa y

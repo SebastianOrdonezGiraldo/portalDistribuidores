@@ -189,6 +189,64 @@ class Order extends Model
     }
 
     /**
+     * Quotes that still hold units and give them back before midnight.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeWithQuoteExpiringToday(Builder $query): void
+    {
+        $query->where('status', OrderStatus::Submitted->value)
+            ->where('payment_status', PaymentStatus::NotApplicable->value)
+            ->whereNull('quote_expired_at')
+            ->whereBetween('quote_expires_at', [now(), now()->endOfDay()]);
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     */
+    public function scopeWithExpiredQuote(Builder $query): void
+    {
+        $query->where('status', OrderStatus::Submitted->value)->whereNotNull('quote_expired_at');
+    }
+
+    /**
+     * Orders that are still worth money: cancelled, rejected and failed ones are not.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeNotClosed(Builder $query): void
+    {
+        $query->whereNotIn('status', array_column(self::CLOSED_STATUSES, 'value'));
+    }
+
+    /**
+     * Orders someone still has to attend: not closed, not delivered and not an expired quote.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeInProgress(Builder $query): void
+    {
+        $query->whereIn('status', [
+            OrderStatus::PendingApproval->value,
+            OrderStatus::Submitted->value,
+            OrderStatus::Sold->value,
+            OrderStatus::Dispatched->value,
+            OrderStatus::Sent->value,
+        ])->where(fn (Builder $query) => $query
+            ->where('status', '!=', OrderStatus::Submitted->value)
+            ->orWhereNull('quote_expired_at'));
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     */
+    public function scopePaidAndNotDispatched(Builder $query): void
+    {
+        $query->where('status', OrderStatus::Sold->value)
+            ->where('payment_status', PaymentStatus::Validated->value);
+    }
+
+    /**
      * Content type when the browser can show the stored receipt, null when it only downloads.
      */
     public function paymentReceiptPreviewType(): ?string
@@ -223,6 +281,15 @@ class Order extends Model
             && $this->acceptsPaymentReceipt()
             && ($this->payment_reservation_expires_at === null
                 || $this->payment_reservation_expires_at->isFuture());
+    }
+
+    /**
+     * The customer already paid for these products: changing them would change the amount
+     * the receipt was made for.
+     */
+    public function paymentLocksItems(): bool
+    {
+        return in_array($this->payment_status, [PaymentStatus::Confirming, PaymentStatus::Validated], true);
     }
 
     /**

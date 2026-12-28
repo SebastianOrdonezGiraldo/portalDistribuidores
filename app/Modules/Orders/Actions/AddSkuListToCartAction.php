@@ -3,9 +3,11 @@
 namespace App\Modules\Orders\Actions;
 
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Orders\Pricing\SalePrice;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 /**
@@ -137,6 +139,10 @@ class AddSkuListToCartAction
 
     private function add(Product $product, int $qty, int $inCart): ?string
     {
+        if (! SalePrice::isSet($product, Auth::user()?->distributor?->tier)) {
+            return 'Consulta el precio con tu asesor.';
+        }
+
         try {
             $this->cart->add($product, $qty, 'unidad');
 

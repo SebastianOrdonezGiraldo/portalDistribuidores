@@ -182,11 +182,10 @@ class CompanyOrderControllerTest extends TestCase
             ->get(route('empresa.orders.edit', $order))
             ->assertOk()
             ->assertViewIs('empresa.orders.edit')
-            ->assertSee('add-new-item-btn')
-            ->assertSee('addNewItemBtn.addEventListener')
-            ->assertSee('Stock disponible')
+            ->assertSee('data-product-search', false)
+            ->assertSee('data-order-edit-data', false)
             ->assertSee('data-new-line-stock', false)
-            ->assertSee('stockEl.textContent', false);
+            ->assertSee('Lo que ya estaba cotizado conserva su precio');
     }
 
     public function test_edit_price_hints_respect_order_tier(): void
@@ -335,7 +334,7 @@ class CompanyOrderControllerTest extends TestCase
             'department' => 'Antioquia',
             'notes' => 'nota nueva',
             'status' => OrderStatus::PendingApproval->value,
-            'total_amount' => 18000,
+            'total_amount' => 15000,
             'pdf_path' => null,
         ]);
 
@@ -343,8 +342,8 @@ class CompanyOrderControllerTest extends TestCase
             'order_id' => $order->id,
             'qty' => 3,
             'unit_label' => 'cajas',
-            'price_each' => 6000,
-            'subtotal' => 18000,
+            'price_each' => 5000,
+            'subtotal' => 15000,
         ]);
 
         $this->assertDatabaseHas('order_status_histories', [
@@ -352,8 +351,8 @@ class CompanyOrderControllerTest extends TestCase
             'from_status' => OrderStatus::PendingApproval->value,
             'to_status' => OrderStatus::PendingApproval->value,
             'changed_by_user_id' => $userA->id,
-            'note' => 'Cotización actualizada por el cliente.',
         ]);
+        $this->assertStringStartsWith('Cotización actualizada por el cliente.', $order->statusHistory()->latest('id')->value('note'));
     }
 
     public function test_update_pending_approval_order_can_remove_existing_item_and_add_new_product(): void

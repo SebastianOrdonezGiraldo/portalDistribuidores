@@ -2,28 +2,26 @@
 
 namespace App\View\Composers;
 
+use App\Modules\Admin\Services\PendingTasksService;
 use App\Modules\Categories\Models\Category;
-use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\Cart\CartService;
-use App\Modules\Shared\Enums\OrderStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 /**
  * Shared data for layouts.app: cart count, header/footer categories,
- * pending approvals badge, tier, advisor and support contact.
+ * admin pending tasks, tier, advisor and support contact.
  */
 class AppLayoutComposer
 {
     public function compose(View $view): void
     {
         $count = app(CartService::class)->sessionCount();
-        $pendingApprovalCount = auth()->user()?->isAdmin() && request()->routeIs('admin.dashboard')
-            ? Order::query()->where('status', OrderStatus::PendingApproval)->count()
-            : 0;
+        $pendingTasks = app(PendingTasksService::class);
+        $adminPendingTasks = auth()->user()?->isAdmin() ? $pendingTasks->all() : [];
 
         $view->with([
             'navCartCount' => $count,
@@ -40,7 +38,8 @@ class AppLayoutComposer
                 ->orderBy('name')
                 ->limit(8)
                 ->get(['id', 'name'])),
-            'pendingApprovalCount' => $pendingApprovalCount,
+            'adminPendingTasks' => $adminPendingTasks,
+            'adminPendingCount' => $pendingTasks->badgeCount($adminPendingTasks),
             'distributorTier' => app(DistributorTierResolver::class)->resolve(auth()->user()),
             'currentAdvisor' => app(AdvisorProvider::class)->forUser(auth()->user()),
             ...SupportContactData::forView(),

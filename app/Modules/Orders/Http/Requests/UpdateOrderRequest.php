@@ -31,6 +31,13 @@ class UpdateOrderRequest extends FormRequest
         return array_filter($order->only(['company_name', 'company_nit']), filled(...));
     }
 
+    private function itemsAreLocked(): bool
+    {
+        $order = $this->route('order');
+
+        return $order instanceof Order && $order->paymentLocksItems();
+    }
+
     public function rules(): array
     {
         $departments = config('locations.colombia_departments', []);
@@ -45,7 +52,8 @@ class UpdateOrderRequest extends FormRequest
             'city' => ['required', 'string', 'max:120'],
             'department' => ['required', 'string', 'max:120', Rule::in($departments)],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'items' => ['required', 'array', 'min:1'],
+            // With the receipt already sent the form has no products: they cannot change.
+            'items' => $this->itemsAreLocked() ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'integer', 'distinct'],
             'items.*.qty' => ['required', 'integer', 'min:0', 'max:999999'],
             'items.*.unit_label' => ['required', 'string', 'max:40'],

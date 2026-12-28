@@ -3,6 +3,7 @@
 namespace App\Modules\Catalog\Http\Requests;
 
 use App\Modules\Catalog\Http\Requests\Concerns\InteractsWithProductUploads;
+use App\Modules\Catalog\Http\Requests\Concerns\NormalizesProductAmounts;
 use App\Modules\Catalog\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -12,9 +13,11 @@ use Illuminate\Validation\Validator;
 class UpdateProductRequest extends FormRequest
 {
     use InteractsWithProductUploads;
+    use NormalizesProductAmounts;
 
     protected function prepareForValidation(): void
     {
+        $this->normalizeAmounts();
         $this->merge([
             'has_variants' => $this->boolean('has_variants'),
             'is_new' => $this->boolean('is_new'),
@@ -137,6 +140,8 @@ class UpdateProductRequest extends FormRequest
             'new_until' => ['nullable', 'date_format:Y-m-d'],
             'is_vat_excluded' => ['nullable', 'boolean'],
             'video_url' => ['nullable', 'url', 'max:255'],
+            'photo_order' => ['nullable', 'array', 'max:100'],
+            'photo_order.*' => ['integer', 'distinct'],
         ], $this->productUploadRules());
     }
 

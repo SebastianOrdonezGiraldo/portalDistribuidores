@@ -10,6 +10,7 @@ use App\Modules\Inventory\Services\ContaPymeSyncState;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\OrderStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -63,10 +64,10 @@ class AdminDashboardTest extends TestCase
             ->get('/admin');
 
         $response->assertOk();
-        $response->assertSee('Bienvenido, '.$admin->name);
+        $response->assertSee('Hola, '.Str::before($admin->name, ' '));
         $response->assertDontSee('Plataforma Global');
-        $response->assertSee('Pedidos del mes');
-        $response->assertSee('Salud del sistema');
+        $response->assertSee('Clientes que compraron');
+        $response->assertSee('Sin asesor');
         $response->assertSee($order->oc_number);
         $response->assertDontSee('Buscar producto o categoría');
     }
@@ -152,22 +153,62 @@ class AdminDashboardTest extends TestCase
         Queue::assertPushed(SyncContaPymeStockJob::class);
     }
 
-    public function test_dashboard_shows_contapyme_stats(): void
+    public function test_sync_started_from_the_home_returns_to_the_home(): void
     {
         $admin = User::factory()->admin()->create();
+        Cache::flush();
+        Queue::fake();
+        config(['contapyme.enabled' => true]);
 
-        $response = $this->actingAs($admin)
-            ->get('/admin');
-
-        $response->assertOk();
-        $response->assertSee('Sincronización ContaPyme');
-        $response->assertSee('Estado');
-        $response->assertSee('Última sincronización');
-        $response->assertSee('Registros procesados');
+        $this->actingAs($admin)
+            ->post('/admin/stock/sync', ['from' => 'home'])
+            ->assertRedirect('/admin')
+            ->assertSessionHas('success');
     }
 
-    public function test_dashboard_shows_the_latest_contapyme_run_diagnostics(): void
+    public function test_dashboard_says_when_the_synchronization_is_off(): void
     {
+        config(['contapyme.enabled' => false]);
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->get('/admin')
+            ->assertOk()
+            ->assertSee('La sincronización con ContaPyme está apagada');
+    }
+
+    public function test_dashboard_trusts_the_stock_only_after_a_recent_successful_run(): void
+    {
+        config(['contapyme.enabled' => true, 'contapyme.stock_stale_after' => 900]);
+        $admin = User::factory()->admin()->create();
+        $this->syncRun('completed', now()->subMinutes(5));
+        // The next run in progress, or one isolated failure, is not a problem.
+        $this->syncRun('running', null);
+        $this->syncRun('failed', now()->subMinute());
+
+        $this->actingAs($admin)->get('/admin')->assertSee('Existencias al día con ContaPyme');
+
+        $this->travel(20)->minutes();
+
+        $this->actingAs($admin)->get('/admin')
+            ->assertSee('ContaPyme no se sincroniza desde hace 25 minutos')
+            ->assertDontSee('Existencias al día con ContaPyme');
+    }
+
+    private function syncRun(string $status, ?Carbon $finishedAt): void
+    {
+        ContaPymeSyncRun::create([
+            'id' => (string) Str::uuid(),
+            'origin' => 'scheduled',
+            'mode' => 'full',
+            'status' => $status,
+            'started_at' => $finishedAt ?? now(),
+            'finished_at' => $finishedAt,
+        ]);
+    }
+
+    public function test_dashboard_explains_the_last_contapyme_failure(): void
+    {
+        config(['contapyme.enabled' => true]);
         $admin = User::factory()->admin()->create();
         $runId = (string) Str::uuid();
         ContaPymeSyncRun::create([
@@ -185,7 +226,7 @@ class AdminDashboardTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('ContaPyme no respondió durante la consulta masiva.');
-        $response->assertSee($runId);
-        $response->assertSee('Requiere atención');
+        $response->assertSee('ContaPyme nunca se ha sincronizado');
+        $response->assertDontSee($runId);
     }
 }

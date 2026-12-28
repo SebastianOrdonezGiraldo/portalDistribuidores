@@ -1,8 +1,8 @@
 @extends('emails.layouts.base')
 
-@section('title', 'Cuenta activada | Portal Distribuidores')
-@section('preheader', 'Tu cuenta fue activada y ya puedes ingresar al portal.')
-@section('heading', 'Tu cuenta ya está activa')
+@section('title', $reactivated ? 'Tu acceso está activo de nuevo | Portal Distribuidores' : 'Cuenta activada | Portal Distribuidores')
+@section('preheader', $reactivated ? 'Ya puedes volver a entrar al portal.' : 'Tu cuenta fue activada y ya puedes ingresar al portal.')
+@section('heading', $reactivated ? 'Tu acceso está activo de nuevo' : 'Tu cuenta ya está activa')
 
 @section('content')
     <p style="margin: 0 0 12px;">
@@ -10,7 +10,11 @@
     </p>
 
     <p style="margin: 0 0 12px;">
-        Tu cuenta asociada a <strong>{{ $distributor->name }}</strong> fue activada exitosamente.
+        @if($reactivated)
+            Reactivamos el acceso de <strong>{{ $distributor->name }}</strong>. Entra con el mismo usuario y contraseña de siempre.
+        @else
+            Tu cuenta asociada a <strong>{{ $distributor->name }}</strong> fue activada exitosamente.
+        @endif
     </p>
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 14px 0 18px; border: 1px solid #e2e8f0; border-radius: 10px;">

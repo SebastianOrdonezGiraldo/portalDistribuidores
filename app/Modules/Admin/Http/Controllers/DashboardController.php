@@ -26,12 +26,9 @@ class DashboardController extends Controller
      * @response 200 {"content":"Vista HTML con KPIs administrativos"}
      * @response 403 {"message":"No autorizado"}
      */
-    public function __invoke(ContaPymeSyncState $syncState): View
+    public function __invoke(): View
     {
-        return view('admin.dashboard', array_merge(
-            $this->dashboardData->getData(),
-            ['syncRunning' => $syncState->isRunning()],
-        ));
+        return view('admin.dashboard', $this->dashboardData->getData());
     }
 
     /**
@@ -52,23 +49,23 @@ class DashboardController extends Controller
             $message = 'La sincronización ContaPyme está deshabilitada en este entorno.';
             $syncState->block($message);
 
-            return $this->redirectToProducts($request)->with('error', $message);
+            return $this->redirectBack($request)->with('error', $message);
         }
 
         if (! $availability['can_run']) {
-            return $this->redirectToProducts($request)
+            return $this->redirectBack($request)
                 ->with('error', $this->syncUnavailableMessage($availability));
         }
 
         if (! $dispatcher->dispatchIfAvailable('manual')) {
             $availability = $syncState->availability();
 
-            return $this->redirectToProducts($request)
+            return $this->redirectBack($request)
                 ->with('error', $this->syncUnavailableMessage($availability));
         }
 
-        return $this->redirectToProducts($request)
-            ->with('success', 'Sincronización ContaPyme encolada. El resultado aparecerá al recargar el catálogo.');
+        return $this->redirectBack($request)
+            ->with('success', 'Sincronización ContaPyme encolada. El resultado aparecerá al recargar la página.');
     }
 
     /**
@@ -83,8 +80,12 @@ class DashboardController extends Controller
         return 'La sincronización ContaPyme no está disponible en este momento.';
     }
 
-    private function redirectToProducts(Request $request): RedirectResponse
+    private function redirectBack(Request $request): RedirectResponse
     {
+        if ($request->input('from') === 'home') {
+            return redirect()->route('admin.dashboard');
+        }
+
         return redirect()->route('admin.products.index', $request->only([
             'q',
             'category_id',

@@ -7,6 +7,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductPhoto;
 use App\Modules\Catalog\Security\SafeUploadValidator;
 use Illuminate\Http\UploadedFile;
+use RuntimeException;
 
 class UploadProductPhotoAction
 {
@@ -23,6 +24,10 @@ class UploadProductPhotoAction
         [$photoWidth, $photoHeight] = $this->extractDimensions($file);
 
         $path = $file->store('products/photos', 'public');
+
+        if (! is_string($path) || $path === '') {
+            throw new RuntimeException('No fue posible almacenar la foto.');
+        }
 
         $photo = $product->photos()->create([
             'path' => $path,

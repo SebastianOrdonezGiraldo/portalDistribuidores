@@ -48,8 +48,14 @@ Component contract:
         ?? ($isDistributorViewer ? $resolvedTier->pricingMode() : 'single');
 
     $calculator = app(DistributorPriceCalculator::class);
+    // Nobody buys at $0: until a price is set, the card sends the client to the advisor.
+    $priceTier = $isDistributorViewer ? $resolvedTier : null;
+    $pricedVariants = $activeVariants->filter(fn ($variant) => \App\Modules\Orders\Pricing\SalePrice::isSet($variant, $priceTier));
+    $needsQuote = $canViewPrices && ($hasVariants
+        ? $pricedVariants->isEmpty()
+        : ! \App\Modules\Orders\Pricing\SalePrice::isSet($product, $priceTier));
     $basePrices = $hasVariants
-        ? $activeVariants->map(fn ($variant) => [
+        ? ($pricedVariants->isEmpty() ? $activeVariants : $pricedVariants)->map(fn ($variant) => [
             'gold' => (string) $variant->price,
             'silver' => (string) $variant->silver_price,
         ])->all()
@@ -88,7 +94,7 @@ Component contract:
     $tierPriceLabel = (string) ($cardCopy['tier_price_label'] ?? 'Precio Oro');
     $formatMoney = static fn (float $amount): string => '$'.number_format($amount, 0, ',', '.');
     $savingsText = str_replace(':amount', $formatMoney($displaySavings), $savingsTemplate);
-    $showDual = $canViewPrices && in_array($mode, ['active-discount', 'locked-discount'], true) && $displaySavings > 0;
+    $showDual = $canViewPrices && in_array($mode, ['active-discount', 'locked-discount'], true) && $displaySavings > 0 && $minGold > 0 && ! $needsQuote;
     $isLocked = $mode === 'locked-discount';
     $categoryName = $product->category?->name;
     $metaLine = collect([$categoryName, $product->brand])->filter()->implode(' · ');
@@ -192,6 +198,8 @@ Component contract:
 
                 @if(! $canViewPrices)
                     <x-catalog.login-for-prices compact class="mt-1.5" />
+                @elseif($needsQuote)
+                    <p class="mt-1.5 text-sm font-semibold text-slate-700" data-ask-price>Consulta el precio con tu asesor</p>
                 @elseif($showDual)
                     <div class="mt-1.5 space-y-1">
                         <div class="flex flex-wrap items-end justify-between gap-2">
@@ -246,7 +254,7 @@ Component contract:
                     @endif
                 @endif
 
-                @if($canViewPrices)
+                @if($canViewPrices && ! $needsQuote)
                     <p class="mt-0.5 text-xs text-slate-500">{{ $vatLabel }}</p>
                 @endif
             </div>
@@ -258,6 +266,8 @@ Component contract:
                     <a href="{{ $detailUrl }}" class="relative z-10 inline-flex h-9 w-full items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus-ring">
                         Ver producto
                     </a>
+                @elseif($needsQuote)
+                    <x-catalog.ask-price-link :product="$product" :detail-url="$detailUrl" />
                 @elseif($hasVariants)
                     <a href="{{ $detailUrl }}" class="relative z-10 inline-flex h-9 w-full items-center justify-center rounded-md border border-brand-primary bg-brand-primary px-3 text-sm font-semibold text-white transition hover:bg-brand-hover focus-ring">
                         Elegir

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Models;
 
+use App\Modules\Catalog\Services\ProductPriceHistory;
 use App\Modules\Inventory\Models\ContaPymeInventoryMapping;
 use App\Modules\Inventory\Models\InventoryHold;
 use App\Modules\Orders\Models\CartItem;
@@ -18,6 +19,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class ProductVariant extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::created(ProductPriceHistory::record(...));
+        static::updated(ProductPriceHistory::record(...));
+    }
 
     protected static function newFactory(): Factory
     {

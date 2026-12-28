@@ -18,7 +18,7 @@ class ProductVariantSyncService
         $preserveContaPymeStock = $product->isStockManagedByContaPyme();
 
         if (! $hasVariants) {
-            $product->variants()->delete();
+            $this->retire($product);
 
             if ($product->variant_attribute_id !== null) {
                 $product->update(['variant_attribute_id' => null]);
@@ -30,7 +30,7 @@ class ProductVariantSyncService
         $rows = $this->normalizeRows((array) ($payload['variants'] ?? []));
 
         if ($rows->isEmpty()) {
-            $product->variants()->delete();
+            $this->retire($product);
             $product->update(['variant_attribute_id' => null]);
 
             return;
@@ -77,9 +77,7 @@ class ProductVariantSyncService
             $keptVariantIds[] = (int) $variant->id;
         }
 
-        $product->variants()
-            ->whereNotIn('id', $keptVariantIds)
-            ->delete();
+        $this->retire($product, $keptVariantIds);
 
         $minPrice = (float) ($rows->min('price') ?? 0);
         $minSilverPrice = (float) ($rows->min('silver_price') ?? 0);
@@ -100,6 +98,21 @@ class ProductVariantSyncService
         }
 
         $product->update($productPayload);
+    }
+
+    /**
+     * Options that were ordered stay, hidden, because orders and held units point at them.
+     *
+     * @param  list<int>  $except
+     */
+    private function retire(Product $product, array $except = []): void
+    {
+        $variants = ProductVariant::query()->where('product_id', $product->id)->whereNotIn('id', $except);
+
+        (clone $variants)
+            ->where(fn ($query) => $query->whereHas('orderItems')->orWhereHas('inventoryHolds'))
+            ->update(['is_active' => false]);
+        $variants->whereDoesntHave('orderItems')->whereDoesntHave('inventoryHolds')->delete();
     }
 
     private function resolveAttribute(array $payload): ProductAttribute

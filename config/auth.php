@@ -99,6 +99,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // First password of an account created by an admin: the client opens the email when they can.
+        'invitations' => [
+            'provider' => 'users',
+            'table' => 'account_invitations',
+            'expire' => 60 * 24 * 7,
+            'throttle' => 60,
+        ],
     ],
 
     /*

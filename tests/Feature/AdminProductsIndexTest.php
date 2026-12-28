@@ -305,7 +305,7 @@ class AdminProductsIndexTest extends TestCase
             return $products->getCollection()->first()?->id === $highPrice->id;
         });
 
-        $response->assertViewHas('metrics', fn (array $metrics) => (int) $metrics['total_products'] === 1);
+        $response->assertViewHas('products', fn ($products) => $products->total() === 1);
 
         // Prevent "unused variable" static warnings for explicit fixture readability.
         $this->assertNotNull($lowPrice->id);
@@ -487,7 +487,7 @@ class AdminProductsIndexTest extends TestCase
         $response->assertOk();
         $response->assertSee(route('admin.products.destroy', $product), false);
         $response->assertSee('aria-label="Eliminar '.$product->name.'"', false);
-        $response->assertSee('data-confirm="Eliminar '.$product->name.'? Esta accion no se puede deshacer."', false);
+        $response->assertSee('data-confirm="¿Eliminar '.$product->name.'? No se puede deshacer. Si ya está en pedidos, no se elimina."', false);
     }
 
     public function test_admin_products_index_renders_duplicate_action_for_each_product_with_context(): void
@@ -517,7 +517,7 @@ class AdminProductsIndexTest extends TestCase
         $response->assertOk();
         $response->assertSee(route('admin.products.duplicate', $product), false);
         $response->assertSee('aria-label="Duplicar '.$product->name.'"', false);
-        $response->assertSee('data-confirm="Duplicar '.$product->name.' como copia inactiva?"', false);
+        $response->assertSee('data-confirm="¿Duplicar '.$product->name.'? La copia queda inactiva hasta que la actives."', false);
         $response->assertSee('name="index_context[q]" value="TOKEN-DUPLICATE-ACTION"', false);
         $response->assertSee('name="index_context[status]" value="active"', false);
     }

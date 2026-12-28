@@ -70,7 +70,7 @@ class AdminDistributorTierUiTest extends TestCase
         $distributor = Distributor::factory()->silver()->create();
 
         $html = Blade::render(
-            '<x-admin.distributors.tier-change-form :distributor="$distributor" variant="menu" />',
+            '<x-admin.distributors.tier-change-form :distributor="$distributor" />',
             ['distributor' => $distributor],
         );
 
@@ -79,59 +79,6 @@ class AdminDistributorTierUiTest extends TestCase
         $this->assertStringContainsString('value="oro"', $html);
         $this->assertStringContainsString('Cambiar a ICM Oro', $html);
         $this->assertStringContainsString('utilizarán precios Oro', $html);
-    }
-
-    public function test_tier_change_form_card_uses_patch_route_with_selectable_tier(): void
-    {
-        $distributor = Distributor::factory()->gold()->create();
-
-        $html = Blade::render(
-            '<x-admin.distributors.tier-change-form :distributor="$distributor" variant="card" selectable />',
-            ['distributor' => $distributor],
-        );
-
-        $this->assertStringContainsString(route('admin.distributors.tier.update', $distributor), $html);
-        $this->assertStringContainsString('Actualizar nivel', $html);
-        $this->assertStringContainsString('distributor-tier-select', $html);
-        $this->assertStringContainsString('x-bind:data-confirm', $html);
-        $this->assertStringContainsString('precios hist', $html);
-    }
-
-    public function test_tier_card_shows_audit_information_when_present(): void
-    {
-        $admin = User::factory()->admin()->create();
-        $distributor = Distributor::factory()->gold()->create();
-        $distributor->forceFill([
-            'tier_changed_at' => now(),
-            'tier_changed_by_id' => $admin->id,
-        ])->save();
-        $distributor->load('tierChangedBy');
-
-        $html = Blade::render(
-            '<x-admin.distributors.tier-card :distributor="$distributor" />',
-            ['distributor' => $distributor],
-        );
-
-        $this->assertStringContainsString('Último cambio', $html);
-        $this->assertStringContainsString(e($admin->name), $html);
-        $this->assertStringContainsString(e($admin->email), $html);
-        $this->assertStringContainsString('ICM Oro', $html);
-    }
-
-    public function test_tier_card_shows_fallback_when_audit_is_missing(): void
-    {
-        $distributor = Distributor::factory()->silver()->create([
-            'tier_changed_at' => null,
-            'tier_changed_by_id' => null,
-        ]);
-
-        $html = Blade::render(
-            '<x-admin.distributors.tier-card :distributor="$distributor" />',
-            ['distributor' => $distributor],
-        );
-
-        $this->assertStringContainsString('Sin cambios registrados', $html);
-        $this->assertStringContainsString('Aún no aplica', $html);
     }
 
     public function test_index_lists_silver_and_gold_badges(): void
@@ -159,8 +106,7 @@ class AdminDistributorTierUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('Filtro Plata Dist');
         $response->assertDontSee('Filtro Oro Dist');
-        $response->assertViewHas('metrics', fn (array $metrics) => (int) $metrics['silver_distributors'] === 1
-            && (int) $metrics['gold_distributors'] === 0);
+        $response->assertViewHas('tabs', fn (array $tabs) => $tabs['gold']['count'] === 1 && ! $tabs['gold']['current']);
     }
 
     public function test_index_filters_by_gold_tier(): void
@@ -174,10 +120,10 @@ class AdminDistributorTierUiTest extends TestCase
         $response->assertOk();
         $response->assertSee('Gold Filter Oro');
         $response->assertDontSee('Gold Filter Plata');
-        $response->assertViewHas('metrics', fn (array $metrics) => (int) $metrics['gold_distributors'] === 1);
+        $response->assertViewHas('tabs', fn (array $tabs) => $tabs['gold']['count'] === 1 && $tabs['gold']['current']);
     }
 
-    public function test_edit_form_shows_tier_card_and_patch_route(): void
+    public function test_edit_form_includes_the_tier(): void
     {
         $admin = User::factory()->admin()->create();
         $distributor = Distributor::factory()->silver()->create(['name' => 'Edit Tier Dist']);
@@ -186,9 +132,7 @@ class AdminDistributorTierUiTest extends TestCase
             ->get(route('admin.distributors.edit', $distributor))
             ->assertOk()
             ->assertSee('Nivel comercial')
-            ->assertSee('Actualizar nivel')
-            ->assertSee(route('admin.distributors.tier.update', $distributor), false)
-            ->assertSee('Sin cambios registrados');
+            ->assertSee('name="tier"', false);
     }
 
     public function test_create_form_informs_default_silver_tier(): void
@@ -198,8 +142,8 @@ class AdminDistributorTierUiTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.distributors.create'))
             ->assertOk()
-            ->assertSee('El distribuidor será creado inicialmente como ICM Plata.')
-            ->assertDontSee('Actualizar nivel');
+            ->assertSee('Empieza en ICM Plata.')
+            ->assertDontSee('name="tier"', false);
     }
 
     public function test_index_quick_action_uses_tier_update_route(): void

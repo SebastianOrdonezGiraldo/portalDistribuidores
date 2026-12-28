@@ -4,6 +4,7 @@ namespace App\Modules\Orders\Models;
 
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Shared\Enums\DistributorTier;
 use Database\Factories\OrderItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -61,6 +62,32 @@ class OrderItem extends Model
             'is_vat_excluded_snapshot' => 'boolean',
             'vat_rate_snapshot' => 'decimal:4',
         ];
+    }
+
+    /**
+     * Oro and Plata unit prices this line was quoted with. Lines older than the price
+     * snapshots only know what they charged: that price stays, and the catalog fills the other.
+     *
+     * @return array{gold: string, silver: string}
+     */
+    public function quotedPrices(DistributorTier $tier): array
+    {
+        if ($this->base_unit_price !== null && $this->silver_unit_price !== null) {
+            return ['gold' => (string) $this->base_unit_price, 'silver' => (string) $this->silver_unit_price];
+        }
+
+        $charged = (string) $this->price_each;
+        $catalog = $this->productVariant ?? $this->product;
+
+        if ($tier === DistributorTier::Gold) {
+            $silver = (string) ($catalog->silver_price ?? $charged);
+
+            return ['gold' => $charged, 'silver' => (float) $silver > (float) $charged ? $silver : $charged];
+        }
+
+        $gold = (string) ($catalog->price ?? $charged);
+
+        return ['gold' => (float) $gold < (float) $charged ? $gold : $charged, 'silver' => $charged];
     }
 
     /** @return BelongsTo<Order, $this> */

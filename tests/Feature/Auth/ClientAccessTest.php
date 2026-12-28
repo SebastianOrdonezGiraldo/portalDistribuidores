@@ -56,7 +56,7 @@ class ClientAccessTest extends TestCase
         $advisor = CommercialAdvisor::factory()->create();
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->get(route('admin.dashboard'))->assertSee('1 empresa por aprobar');
+        $this->get(route('admin.dashboard'))->assertSeeInOrder(['>1<', 'empresa por aprobar'], false);
         $this->get(route('admin.distributors.index', ['status' => 'pending_review']))->assertSee('Por aprobar')->assertSee('Revisar solicitud');
         $this->get(route('admin.distributors.edit', $user->distributor))->assertSee('Pide acceso al portal');
 
@@ -67,17 +67,17 @@ class ClientAccessTest extends TestCase
         Mail::assertSent(DistributorAccountActivatedMail::class, 1);
     }
 
-    public function test_activating_from_the_company_form_also_tells_the_client(): void
+    public function test_saving_the_company_never_changes_its_status(): void
     {
         Mail::fake();
         $user = $this->client(DistributorStatus::PendingReview);
-        $data = ['name' => 'Fisio SAS', 'status' => 'active', 'commercial_advisor_id' => CommercialAdvisor::factory()->create()->id];
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->put(route('admin.distributors.update', $user->distributor), $data)->assertSessionHasNoErrors();
-        $this->put(route('admin.distributors.update', $user->distributor), $data);
+        $this->put(route('admin.distributors.update', $user->distributor), ['name' => 'Fisio SAS', 'status' => 'rejected'])->assertSessionHasNoErrors();
 
-        Mail::assertSent(DistributorAccountActivatedMail::class, 1);
+        $this->assertSame('Fisio SAS', $user->distributor->fresh()->name);
+        $this->assertSame(DistributorStatus::PendingReview, $user->distributor->fresh()->status);
+        Mail::assertNothingSent();
     }
 
     public function test_rejection_needs_a_reason_and_the_client_receives_it(): void

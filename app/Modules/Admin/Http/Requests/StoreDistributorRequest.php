@@ -2,93 +2,60 @@
 
 namespace App\Modules\Admin\Http\Requests;
 
-use App\Modules\AuthAccess\Models\Distributor;
+use App\Models\User;
 use App\Modules\Shared\Enums\DistributorStatus;
-use Illuminate\Foundation\Http\FormRequest;
+use Closure;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-class StoreDistributorRequest extends FormRequest
+/**
+ * New company and, with send_invitation, the account of its contact.
+ */
+class StoreDistributorRequest extends UpdateDistributorRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     public function rules(): array
     {
-        return [
-            'name' => ['required', 'string', 'max:120'],
-            'nit' => $this->nitRules(),
-            'status' => ['required', 'string', Rule::in(array_map(
-                static fn (DistributorStatus $status) => $status->value,
-                DistributorStatus::cases(),
-            ))],
-            // An active client always has someone attending it.
-            'commercial_advisor_id' => [
-                'nullable',
-                Rule::requiredIf($this->willBeActive()),
-                'integer',
-                Rule::exists('commercial_advisors', 'id')->where(function ($query): void {
-                    if ($this->willBeActive()) {
-                        $query->where('is_active', true);
-                    }
-                }),
-            ],
+        $rules = [
+            // Every company starts in Plata; the tier is changed later, with its history.
+            ...Arr::except(parent::rules(), 'tier'),
+            'status' => ['sometimes', 'required', Rule::in([DistributorStatus::Active->value, DistributorStatus::PendingReview->value])],
+            'send_invitation' => ['sometimes', 'boolean'],
         ];
+
+        if ($this->boolean('send_invitation')) {
+            $rules['status'][] = Rule::in([DistributorStatus::Active->value]);
+            $rules['contact_name'] = ['required', 'string', 'max:120'];
+            $rules['contact_email'] = ['required', 'string', 'email', 'max:120', function (string $attribute, mixed $value, Closure $fail): void {
+                if (User::query()->whereRaw('LOWER(email) = ?', [Str::lower(trim((string) $value))])->exists()) {
+                    $fail('Ese correo ya lo usa otra cuenta del portal.');
+                }
+            }];
+        }
+
+        return $rules;
     }
 
-    /** @return array<string, string> */
     public function messages(): array
     {
         return [
-            'nit.regex' => 'El NIT debe contener solo números.',
-            'nit.unique' => 'Otra empresa ya tiene ese NIT.',
-            'commercial_advisor_id.required' => 'Elige el asesor comercial: una empresa activa debe tener uno.',
-            'commercial_advisor_id.exists' => 'El asesor elegido no está disponible.',
+            ...parent::messages(),
+            'contact_name.required' => 'Escribe el nombre del contacto para invitarlo.',
+            'contact_email.required' => 'Escribe el correo del contacto para enviarle la invitación.',
         ];
     }
 
-    /**
-     * An unchanged NIT is accepted as it is: old records may have dashes.
-     *
-     * @return array<int, mixed>
-     */
-    private function nitRules(): array
+    protected function needsAdvisor(): bool
     {
-        $distributor = $this->route('distributor');
-        $current = $distributor instanceof Distributor ? $distributor : null;
-
-        if ($current !== null && $current->nit === $this->input('nit')) {
-            return ['sometimes', 'nullable', 'string'];
-        }
-
-        return ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^\d+$/', Rule::unique('distributors', 'nit')->ignore($current?->id)];
-    }
-
-    private function willBeActive(): bool
-    {
-        return $this->input('status') === DistributorStatus::Active->value;
+        return $this->input('status', DistributorStatus::Active->value) === DistributorStatus::Active->value;
     }
 
     public function bodyParameters(): array
     {
         return [
-            'name' => [
-                'description' => 'Nombre de la empresa distribuidora.',
-                'example' => 'Distribuciones Demo SAS',
-            ],
-            'nit' => [
-                'description' => 'NIT o cedula, solo numeros.',
-                'example' => '900123456',
-            ],
-            'status' => [
-                'description' => 'Estado operativo del distribuidor.',
-                'example' => DistributorStatus::Active->value,
-            ],
-            'commercial_advisor_id' => [
-                'description' => 'Asesor comercial asignado. Obligatorio cuando el estado es activo.',
-                'example' => 1,
-            ],
+            ...Arr::except(parent::bodyParameters(), 'tier'),
+            'status' => ['description' => 'active (por defecto) o pending_review.', 'example' => DistributorStatus::Active->value],
+            'send_invitation' => ['description' => 'Crea la cuenta del contacto y le envia el enlace para su contrasena.', 'example' => true],
         ];
     }
 }

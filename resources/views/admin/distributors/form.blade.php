@@ -1,34 +1,53 @@
+{{--
+View contract:
+- Source: App\Modules\Admin\Http\Controllers\DistributorAdminController::create/edit.
+- Expects: $distributor, $advisors, $listUrl, $invitationDays and, when editing, $identityRequest, $recentOrders,
+  $ordersCount, $ordersInProgress, $ordersTotal, $invitationSentAt, $history.
+- Owns: company data with a single save button; status, invitation and deletion are separate actions in the side column.
+- Styles: resources/css/admin/distributors.css.
+- Notes: the status never travels with the form, so the client is always told (DistributorStatusService).
+--}}
 <x-app-layout>
     @php
         $isEdit = $distributor->exists;
-        $statusValue = old('status', $distributor->status?->value ?? 'active');
+        $isPending = $isEdit && $distributor->status === \App\Modules\Shared\Enums\DistributorStatus::PendingReview;
+        $whatsappUrl = $distributor->whatsappUrl();
+        $dial = preg_replace('/[^\d+]/', '', (string) $distributor->phone);
+        $departments = collect(config('locations.colombia_departments', []))->push($distributor->department)->filter()->unique();
     @endphp
 
     <x-slot name="header">
-        <x-ui.page-header :title="$isEdit ? 'Editar empresa distribuidora' : 'Nueva empresa distribuidora'" subtitle="Configura el estado operativo, nivel comercial y perfil base de la empresa en el portal.">
-            <x-slot name="meta">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">Modo: {{ $isEdit ? 'Edición' : 'Creación' }}</span>
-                    @if($isEdit)
-                        <span class="stat-pill">Cuenta: {{ $distributor->user ? 'Vinculada' : 'Sin cuenta' }}</span>
-                        <span class="stat-pill">Pedidos: {{ number_format((int) ($distributor->orders_count ?? 0)) }}</span>
+        <x-ui.page-header :title="$isEdit ? $distributor->name : 'Nueva empresa distribuidora'">
+            @if($isEdit)
+                <x-slot name="meta">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-ui.status-badge :status="$distributor->status" />
                         <x-ui.tier-badge :tier="$distributor->tier" size="sm" />
-                    @endif
-                </div>
-            </x-slot>
+                        <span>En el portal desde {{ $distributor->created_at?->format('d/m/Y') }}</span>
+                    </div>
+                </x-slot>
+            @endif
             <x-slot name="actions">
-                <a href="{{ route('admin.distributors.index') }}" class="btn btn-secondary">Volver al listado</a>
+                <div class="flex flex-wrap gap-2">
+                    @if($whatsappUrl)
+                        <a href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary flex-1 justify-center gap-2"><x-ui.icon name="whatsapp" class="h-5 w-5" />WhatsApp</a>
+                    @endif
+                    @if(strlen($dial) >= 7)
+                        <a href="tel:{{ $dial }}" class="btn btn-secondary flex-1 justify-center gap-2"><x-ui.icon name="phone" class="h-5 w-5" />Llamar</a>
+                    @endif
+                    <a href="{{ $listUrl }}" class="btn btn-secondary flex-1 justify-center whitespace-nowrap">Volver a empresas</a>
+                </div>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
 
-    <div class="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
-        <div class="space-y-4">
-            @if($isEdit && $distributor->status->value === 'pending_review')
+    <div class="{{ $isEdit ? 'company-page' : 'max-w-3xl' }}">
+        <div class="min-w-0 space-y-4">
+            @if($isPending)
                 @include('admin.distributors.partials.access-request')
             @endif
 
-            @if($isEdit && $distributor->status->value === 'rejected' && $distributor->rejection_reason)
+            @if($isEdit && $distributor->status === \App\Modules\Shared\Enums\DistributorStatus::Rejected && $distributor->rejection_reason)
                 <x-ui.alert variant="warning" :dismissible="false"><strong>Motivo del rechazo:</strong> {{ $distributor->rejection_reason }}</x-ui.alert>
             @endif
 
@@ -46,138 +65,119 @@
                 @endif
 
                 <x-ui.card class="p-5">
-                    <h2 class="card-title">Información general</h2>
+                    <h2 class="card-title">Empresa</h2>
                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                        <div class="sm:col-span-2">
+                        <div>
                             <label class="form-label" for="distributor-name">Razón Social *</label>
-                            <x-ui.input id="distributor-name" name="name" :value="old('name', $distributor->name)" required />
+                            <x-ui.input id="distributor-name" name="name" :value="old('name', $distributor->name)" maxlength="120" required />
                             <x-input-error :messages="$errors->get('name')" />
                         </div>
-
-                        <div class="sm:col-span-2">
+                        <div>
                             <label class="form-label" for="distributor-nit">NIT</label>
-                            <x-ui.input id="distributor-nit" name="nit" :value="old('nit', $distributor->nit)" inputmode="numeric" maxlength="40" />
-                            <p class="form-help">Solo números. El cliente no puede cambiar su Razón Social ni su NIT: debe pedirte permiso.</p>
+                            <x-ui.input id="distributor-nit" name="nit" :value="old('nit', $distributor->nit)" maxlength="40" placeholder="900123456" />
                             <x-input-error :messages="$errors->get('nit')" />
                         </div>
-
+                        <div class="sm:col-span-2">
+                            <label class="form-label" for="distributor-address">Dirección</label>
+                            <x-ui.input id="distributor-address" name="address" :value="old('address', $distributor->address)" maxlength="180" />
+                            <x-input-error :messages="$errors->get('address')" />
+                        </div>
                         <div>
-                            <label class="form-label" for="distributor-status">Estado</label>
-                            <x-ui.select id="distributor-status" name="status">
-                                @foreach($statusOptions as $statusKey => $statusLabel)
-                                    <option value="{{ $statusKey }}" @selected($statusValue === $statusKey)>{{ $statusLabel }}</option>
+                            <label class="form-label" for="distributor-city">Ciudad</label>
+                            <x-ui.input id="distributor-city" name="city" :value="old('city', $distributor->city)" maxlength="120" />
+                            <x-input-error :messages="$errors->get('city')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="distributor-department">Departamento</label>
+                            <x-ui.select id="distributor-department" name="department">
+                                <option value="">Sin definir</option>
+                                @foreach($departments as $department)
+                                    <option value="{{ $department }}" @selected(old('department', $distributor->department) === $department)>{{ $department }}</option>
                                 @endforeach
                             </x-ui.select>
-                            <p class="form-help">Solo los distribuidores en estado activo pueden operar en el portal.</p>
-                            <x-input-error :messages="$errors->get('status')" />
+                            <x-input-error :messages="$errors->get('department')" />
                         </div>
+                    </div>
 
+                    <h2 class="card-title mt-6 border-t border-slate-200 pt-5">Contacto</h2>
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div>
-                            <label class="form-label" for="distributor-advisor">Asesor comercial</label>
+                            <label class="form-label" for="distributor-contact-name">Nombre</label>
+                            <x-ui.input id="distributor-contact-name" name="contact_name" :value="old('contact_name', $distributor->contact_name)" maxlength="120" />
+                            <x-input-error :messages="$errors->get('contact_name')" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="distributor-phone">Teléfono</label>
+                            <x-ui.input id="distributor-phone" type="tel" name="phone" :value="old('phone', $distributor->phone)" maxlength="40" />
+                            <x-input-error :messages="$errors->get('phone')" />
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="form-label" for="distributor-contact-email">Correo</label>
+                            <x-ui.input id="distributor-contact-email" type="email" name="contact_email" :value="old('contact_email', $distributor->contact_email)" maxlength="120" autocapitalize="none" />
+                            @if($isEdit && $distributor->user)
+                                <p class="form-help">Cambiarlo no cambia el correo con el que el cliente inicia sesión.</p>
+                            @endif
+                            <x-input-error :messages="$errors->get('contact_email')" />
+                        </div>
+                        @unless($isEdit)
+                            <div class="sm:col-span-2">
+                                <input type="hidden" name="send_invitation" value="0">
+                                <x-ui.checkbox name="send_invitation" value="1" :checked="(bool) old('send_invitation', true)" label="Crear su cuenta y enviarle la invitación" help="Recibirá en ese correo un enlace para escribir su propia contraseña. Sirve durante {{ $invitationDays }} días." />
+                            </div>
+                        @endunless
+                    </div>
+
+                    <h2 class="card-title mt-6 border-t border-slate-200 pt-5">Atención comercial</h2>
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="form-label" for="distributor-advisor">Asesor{{ $isEdit && ! $distributor->isActive() ? '' : ' *' }}</label>
                             <x-ui.select id="distributor-advisor" name="commercial_advisor_id">
                                 <option value="">Sin asesor</option>
                                 @foreach($advisors as $advisor)
                                     <option value="{{ $advisor->id }}" @selected((int) old('commercial_advisor_id', $distributor->commercial_advisor_id) === $advisor->id)>{{ $advisor->name }}{{ $advisor->is_active ? '' : ' (inactivo)' }}</option>
                                 @endforeach
                             </x-ui.select>
-                            <p class="form-help">Recibe los pedidos de esta empresa y la atiende por WhatsApp. No depende del nivel.</p>
+                            <p class="form-help">Recibe los pedidos de esta empresa. No depende del nivel.</p>
                             <x-input-error :messages="$errors->get('commercial_advisor_id')" />
                         </div>
+                        <div>
+                            @if($isEdit)
+                                <label class="form-label" for="distributor-tier">Nivel comercial</label>
+                                <x-ui.tier-select id="distributor-tier" name="tier" :value="$distributor->tier->value" />
+                                <p class="form-help">Cambia los precios de sus carritos abiertos y pedidos nuevos. Los pedidos ya hechos no cambian.</p>
+                                <x-input-error :messages="$errors->get('tier')" />
+                            @else
+                                <p class="form-label">Nivel comercial</p>
+                                <p class="text-sm text-slate-600">Empieza en ICM Plata. Puedes cambiarlo después de crearla.</p>
+                            @endif
+                        </div>
                     </div>
                 </x-ui.card>
 
-                @unless($isEdit)
-                    <x-ui.alert variant="info" :dismissible="false" class="mt-4">
-                        El distribuidor será creado inicialmente como ICM Plata.
-                    </x-ui.alert>
-                @endunless
-
-                <div class="sticky bottom-3 z-20 mt-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
-                    <div class="flex flex-wrap items-center justify-end gap-2">
-                        <a href="{{ route('admin.distributors.index') }}" class="btn btn-secondary">Cancelar</a>
-                        <button type="submit" name="after_save" value="stay" class="btn btn-secondary" data-loading-label="Guardando...">Guardar y seguir</button>
-                        <button type="submit" name="after_save" value="index" class="btn btn-primary" data-loading-label="Guardando...">Guardar y volver</button>
-                        <button type="submit" name="after_save" value="new" class="btn btn-secondary" data-loading-label="Guardando...">Guardar y nuevo</button>
-                    </div>
+                <div class="product-save">
+                    <p class="min-w-0 text-sm text-slate-600" data-unsaved-note hidden>Tienes cambios sin guardar</p>
+                    <button type="submit" class="btn btn-primary ml-auto justify-center" data-loading-label="Guardando…">{{ $isEdit ? 'Guardar cambios' : 'Crear empresa' }}</button>
                 </div>
             </form>
-
-            @if($isEdit)
-                <x-admin.distributors.tier-card :distributor="$distributor">
-                    <x-admin.distributors.tier-change-form :distributor="$distributor" variant="card" selectable />
-                    <x-input-error :messages="$errors->get('tier')" class="mt-2" />
-                </x-admin.distributors.tier-card>
-
-                <x-admin.distributors.linked-account-card :distributor="$distributor" />
-            @endif
         </div>
 
-        <aside class="space-y-4 xl:sticky xl:top-24 xl:self-start">
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Resumen</h2>
-                <div class="mt-3 space-y-2 text-sm">
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Modo</span>
-                        <span class="font-medium text-slate-900">{{ $isEdit ? 'Edición' : 'Creación' }}</span>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Estado</span>
-                        <x-ui.status-badge :status="$statusValue" />
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Nivel comercial</span>
-                        <x-ui.tier-badge :tier="$isEdit ? $distributor->tier : 'plata'" size="sm" />
-                    </div>
-                    @if($isEdit)
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500">Asesor comercial</span>
-                            <span class="font-medium text-slate-900">{{ $distributor->commercialAdvisor?->name ?? 'Sin asesor' }}</span>
-                        </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500">Cuenta vinculada</span>
-                            <span class="font-medium text-slate-900">{{ $distributor->user ? 'Sí' : 'No' }}</span>
-                        </div>
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500">Pedidos registrados</span>
-                            <span class="font-medium text-slate-900">{{ number_format((int) ($distributor->orders_count ?? 0)) }}</span>
-                        </div>
-                    @else
-                        <p class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                            El nivel inicial será ICM Plata. Podrás cambiarlo después desde la edición del distribuidor.
-                        </p>
-                    @endif
-                </div>
-            </x-ui.card>
+        @if($isEdit)
+            <aside class="min-w-0 space-y-4">
+                @include('admin.distributors.partials.orders')
+                @include('admin.distributors.partials.account')
+                @unless($isPending)
+                    @include('admin.distributors.partials.status')
+                @endunless
+                @include('admin.distributors.partials.history')
 
-            @if($isEdit && $distributor->status->value !== 'pending_review')
-                <x-ui.card class="p-5">
-                    <h2 class="card-title">Estado operativo</h2>
-                    <p class="mt-2 text-sm text-slate-600">Activa o suspende el acceso comercial del distribuidor en el portal.</p>
-                    <form method="POST"
-                          action="{{ route('admin.distributors.status', $distributor) }}"
-                          class="mt-4"
-                          data-confirm="{{ $distributor->status?->value === 'active' ? '¿Suspender este distribuidor?' : '¿Activar este distribuidor?' }}">
+                @if(! $distributor->user && $ordersCount === 0)
+                    <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" class="px-1" data-confirm="¿Eliminar {{ $distributor->name }}? No se puede deshacer.">
                         @csrf
-                        @method('PATCH')
-                        <input type="hidden" name="status" value="{{ $distributor->status?->value === 'active' ? 'suspended' : 'active' }}">
-                        <button type="submit" class="btn {{ $distributor->status?->value === 'active' ? 'btn-secondary' : 'btn-primary' }} w-full justify-center">
-                            {{ $distributor->status?->value === 'active' ? 'Suspender distribuidor' : 'Activar distribuidor' }}
-                        </button>
+                        @method('DELETE')
+                        <button type="submit" class="focus-ring rounded text-sm font-medium text-red-700 hover:underline">Eliminar empresa</button>
                     </form>
-                </x-ui.card>
-            @endif
-
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Recomendaciones</h2>
-                <ul class="mt-3 space-y-2 text-sm text-slate-600">
-                    <li>Usa nombres comerciales únicos para facilitar búsquedas.</li>
-                    <li>Desactiva en lugar de eliminar cuando exista historial de pedidos.</li>
-                    <li>Verifica usuarios vinculados antes de bloquear una cuenta.</li>
-                    @if($isEdit)
-                        <li>Los pedidos confirmados conservan el nivel comercial con el que fueron creados.</li>
-                    @endif
-                </ul>
-            </x-ui.card>
-        </aside>
+                @endif
+            </aside>
+        @endif
     </div>
 </x-app-layout>

@@ -1,820 +1,357 @@
 {{--
 View contract:
 - Source: App\Modules\Admin\Http\Controllers\ProductAdminController::index.
-- Expects: $products paginator, $filters, $indexContextQuery, option lists, $categories, $metrics, $activeFiltersCount.
-- Owns: admin product listing, import summary display, filters, KPIs, and row actions.
-- Notes: filtering, import, duplication, media persistence, and authorization stay in ProductAdminController/actions/policies.
+- Expects: $products paginator, $filters, $indexContextQuery, $tabs, option lists, $categories, $activeFiltersCount, ContaPyme sync status and availability.
+- Owns: admin product listing. Prices and manual stock are edited right in the row (data-quick-edit, resources/js/admin/quick-edit.js).
+- Styles: resources/css/admin/products.css turns each row into a short one on phones, where the row opens the editor.
+- Notes: rows with options are edited in the product editor.
 --}}
-@php
-    $contapymeSyncStatus = $contapymeSyncStatus ?? null;
-    $contapymeSyncAvailability = $contapymeSyncAvailability ?? [
-        'can_run' => true,
-        'reason' => 'available',
-        'available_at' => null,
-        'retry_after' => 0,
-    ];
-    $contapymeSyncState = $contapymeSyncStatus['state'] ?? null;
-    $contapymeSyncErrorCount = (int) ($contapymeSyncStatus['error_count'] ?? 0);
-    $contapymeSyncErrorGroups = is_array($contapymeSyncStatus['error_groups'] ?? null)
-        ? $contapymeSyncStatus['error_groups']
-        : [];
-    $contapymeSyncErrorDetails = is_array($contapymeSyncStatus['error_details'] ?? null)
-        ? $contapymeSyncStatus['error_details']
-        : [];
-    $contapymeSyncRemainingErrors = max(0, $contapymeSyncErrorCount - count($contapymeSyncErrorDetails));
-    $contapymeSyncUnmappedCount = (int) ($contapymeSyncStatus['unmapped_count'] ?? 0);
-    $contapymeSyncUnmappedDetails = is_array($contapymeSyncStatus['unmapped_details'] ?? null)
-        ? $contapymeSyncStatus['unmapped_details']
-        : [];
-    $contapymeSyncRemainingUnmapped = max(0, $contapymeSyncUnmappedCount - count($contapymeSyncUnmappedDetails));
-    $contapymeSyncCanRun = (bool) $contapymeSyncAvailability['can_run'];
-    $contapymeSyncIsBlocked = ! $contapymeSyncCanRun;
-    $contapymeSyncRetryAfter = (int) ($contapymeSyncAvailability['retry_after'] ?? 0);
-    $formatSyncRetryAfter = static function (int $seconds): string {
-        $seconds = max(1, $seconds);
-        $minutes = intdiv($seconds, 60);
-        $remainingSeconds = $seconds % 60;
-
-        if ($minutes === 0) {
-            return $seconds.' segundos';
-        }
-
-        if ($remainingSeconds === 0) {
-            return $minutes.' minutos';
-        }
-
-        return $minutes.' min '.$remainingSeconds.' s';
-    };
-    $contapymeSyncRetryLabel = $formatSyncRetryAfter($contapymeSyncRetryAfter);
-    $contapymeSyncVariant = match ($contapymeSyncState) {
-        'completed' => $contapymeSyncErrorCount > 0 ? 'warning' : 'success',
-        'failed', 'blocked' => 'danger',
-        default => 'info',
-    };
-    $contapymeSyncTitle = match ($contapymeSyncState) {
-        'queued' => 'Sincronización en cola',
-        'running' => 'Sincronización en curso',
-        'completed' => 'Última sincronización completada',
-        'failed' => 'Última sincronización falló',
-        'blocked' => 'Sincronización bloqueada',
-        default => 'Sincronización ContaPyme',
-    };
-    $contapymeSyncButtonLabel = match ($contapymeSyncAvailability['reason']) {
-        'running' => 'Sincronización en curso',
-        'disabled' => 'Sincronización deshabilitada',
-        default => 'Sincronizar stock ContaPyme',
-    };
-    $contapymeSyncAvailabilityMessage = match ($contapymeSyncAvailability['reason']) {
-        'running' => 'La sincronización está en curso. Disponible nuevamente en '.$contapymeSyncRetryLabel.'.',
-        'disabled' => 'La sincronización ContaPyme está deshabilitada en este entorno.',
-        default => null,
-    };
-@endphp
-
 <x-app-layout>
+    @php
+        $tabLabels = [
+            'all' => 'Todos',
+            'price_review' => 'Precios por revisar',
+            'active' => 'Activos',
+            'inactive' => 'Inactivos',
+            'no_stock' => 'Sin existencias',
+            'without_photo' => 'Sin foto',
+            'missing_contapyme' => 'No están en ContaPyme',
+        ];
+        $tabQuery = collect($indexContextQuery)->except(['page', 'status', 'media', 'stock', 'price'])->all();
+        $formFiltersCount = collect([$filters['q'], $filters['category_id'], $filters['media'], $filters['stock'], $filters['status']])->filter(fn ($value) => filled($value))->count();
+        $amount = static fn ($value): string => is_numeric($value)
+            ? number_format((float) $value, fmod((float) $value, 1.0) === 0.0 ? 0 : 2, ',', '.')
+            : '';
+        $canSync = (bool) $contapymeSyncAvailability['can_run'];
+        $syncNote = match ($contapymeSyncAvailability['reason']) {
+            'running' => 'La sincronización está en curso.',
+            'disabled' => 'La sincronización ContaPyme está deshabilitada en este entorno.',
+            default => null,
+        };
+        $blockedIds = (array) session('productsInOrders', []);
+        $blockedProducts = $blockedIds === [] ? collect() : \App\Modules\Catalog\Models\Product::query()->whereKey($blockedIds)->orderBy('name')->get(['id', 'name', 'sku', 'is_active']);
+        $toDeactivate = $blockedProducts->where('is_active', true);
+        $importErrors = (array) data_get(session('importReport'), 'errors', []);
+    @endphp
+
     <x-slot name="header">
-        <x-ui.page-header title="Catálogo de Productos" subtitle="Gestión de portafolio con filtros rápidos, disponibilidad y acceso a edición.">
-            <x-slot name="meta">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">Resultados: {{ number_format($metrics['total_products']) }}</span>
-                    <span class="stat-pill">Activos: {{ number_format($metrics['active_products']) }}</span>
-                    <span class="stat-pill">Inactivos: {{ number_format($metrics['inactive_products']) }}</span>
-                    <span class="stat-pill">Sin stock: {{ number_format($metrics['without_stock']) }}</span>
-                    <span class="stat-pill">Filtros activos: {{ $activeFiltersCount }}</span>
-                </div>
-            </x-slot>
+        <x-ui.page-header title="Productos">
             <x-slot name="actions">
-                <div class="flex flex-wrap items-center gap-2">
-                    <form action="{{ route('admin.contapyme.sync', $indexContextQuery) }}" method="POST"
-                          data-contapyme-sync-form
-                          data-contapyme-available-at="{{ $contapymeSyncAvailability['available_at'] ?? '' }}"
-                          onsubmit="var btn=this.querySelector('button'); if (btn) { btn.disabled=true; btn.textContent='Encolando...' }">
+                <div class="flex items-center gap-2">
+                <a href="{{ route('admin.products.create') }}" class="btn btn-primary flex-1 justify-center">Nuevo producto</a>
+                <x-ui.action-menu label="Más opciones">
+                    <a href="{{ route('admin.products.import.create') }}" class="action-item">Importar desde Excel (CSV)</a>
+                    <a href="{{ route('admin.products.inventory.pdf', $indexContextQuery) }}" class="action-item">Descargar existencias en PDF</a>
+                    <form method="POST" action="{{ route('admin.contapyme.sync') }}" data-loading-form data-contapyme-sync-form data-contapyme-available-at="{{ $contapymeSyncAvailability['available_at'] }}">
                         @csrf
-                        <button
-                            type="submit"
-                            class="btn btn-secondary w-full justify-center sm:w-auto"
-                            data-contapyme-sync-button
-                            @disabled($contapymeSyncIsBlocked)
-                            @if($contapymeSyncAvailabilityMessage) title="{{ $contapymeSyncAvailabilityMessage }}" @endif
-                        >
-                            {{ $contapymeSyncButtonLabel }}
+                        <button type="submit" class="action-item disabled:cursor-not-allowed disabled:opacity-60" data-contapyme-sync-button data-loading-label="Sincronizando…" @disabled(! $canSync)>
+                            {{ $contapymeSyncAvailability['reason'] === 'running' ? 'Sincronización en curso' : 'Sincronizar stock ContaPyme' }}
                         </button>
-                        @if($contapymeSyncAvailabilityMessage)
-                            <p
-                                id="contapyme-sync-feedback"
-                                class="mt-1 text-xs text-slate-500"
-                                data-contapyme-sync-feedback
-                            >
-                                {{ $contapymeSyncAvailabilityMessage }}
-                            </p>
+                        @if($syncNote)
+                            <p class="px-3 pb-2 text-xs text-slate-500" data-contapyme-sync-feedback aria-live="polite">{{ $syncNote }}</p>
                         @endif
                     </form>
-                    <a href="{{ route('admin.products.inventory.pdf', collect($indexContextQuery)->except('page')->all()) }}" class="btn btn-secondary w-full justify-center sm:w-auto">Descargar saldos PDF</a>
-                    <a href="{{ route('admin.products.import.template') }}" class="btn btn-secondary w-full justify-center sm:w-auto">Descargar plantilla CSV</a>
-                    <form action="{{ route('admin.products.import') }}" method="POST" enctype="multipart/form-data" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                        @csrf
-                        <input type="hidden" name="default_action" value="upsert">
-                        <input
-                            type="file"
-                            name="file"
-                            accept=".csv,text/csv,application/vnd.ms-excel"
-                            required
-                            class="block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30 sm:w-56"
-                        >
-                        <button type="submit" class="btn btn-secondary w-full justify-center sm:w-auto">Importar CSV</button>
-                    </form>
-                    <a href="{{ route('admin.products.create', $indexContextQuery) }}" class="btn btn-primary w-full justify-center sm:w-auto">Nuevo producto</a>
+                </x-ui.action-menu>
                 </div>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
 
-    @if(session('success'))
-        <x-ui.alert variant="success" title="Sync completado" class="mb-4">
-            <p>{{ session('success') }}</p>
-        </x-ui.alert>
-    @elseif(session('error'))
-        <x-ui.alert variant="danger" title="Sync falló" class="mb-4">
-            <p>{{ session('error') }}</p>
-        </x-ui.alert>
+    <nav class="order-tabs" aria-label="Filtrar productos">
+        @foreach($tabs as $key => $tab)
+            @continue($tab['count'] === 0 && ! $tab['current'] && $key !== 'all')
+            <a href="{{ route('admin.products.index', array_merge($tabQuery, $tab['filters'])) }}"
+               class="btn {{ $tab['current'] ? 'btn-primary' : 'btn-secondary'.($key === 'price_review' ? ' !border-amber-300 !bg-amber-50' : '') }} !px-3 !py-1.5 text-xs"
+               @if($tab['current']) aria-current="page" @endif>
+                {{ $tabLabels[$key] }} <span class="ml-1 opacity-80">{{ number_format($tab['count'], 0, ',', '.') }}</span>
+            </a>
+        @endforeach
+    </nav>
+
+    {{-- A sync that never finished says nothing once it can run again. --}}
+    @if(! $canSync || ! in_array($contapymeSyncStatus['state'] ?? null, ['queued', 'running'], true))
+        @include('admin.products._contapyme-sync')
     @endif
 
-    @if($contapymeSyncStatus)
-        <x-ui.alert :variant="$contapymeSyncVariant" :title="$contapymeSyncTitle" class="mb-4">
-            <p>{{ $contapymeSyncStatus['message'] }}</p>
-            @if($contapymeSyncStatus['summary'])
-                <p class="mt-1 text-xs font-semibold">{{ $contapymeSyncStatus['summary'] }}</p>
-            @endif
-
-            @if($contapymeSyncErrorCount > 0)
-                <div class="mt-3 rounded-xl border border-current/15 bg-white/50 p-3">
-                    <p class="text-xs font-semibold uppercase tracking-wide">
-                        Detalles del error: {{ $contapymeSyncErrorCount }}
-                        {{ $contapymeSyncErrorCount === 1 ? 'error' : 'errores' }}
-                    </p>
-
-                    @if($contapymeSyncErrorGroups !== [])
-                        <div class="mt-2 space-y-1 text-xs">
-                            @foreach($contapymeSyncErrorGroups as $errorGroup)
-                                <p>
-                                    <strong>{{ (int) ($errorGroup['count'] ?? 0) }}x</strong>
-                                    {{ $errorGroup['message'] ?? 'Error no especificado' }}
-                                </p>
-                            @endforeach
-                        </div>
-                    @endif
-
-                    @if($contapymeSyncErrorDetails !== [])
-                        <details class="mt-3 rounded-lg border border-current/15 bg-white/40 p-2">
-                            <summary class="cursor-pointer text-xs font-semibold">
-                                Ver primeros {{ count($contapymeSyncErrorDetails) }} errores
-                            </summary>
-                            <ul class="mt-2 space-y-1 text-xs">
-                                @foreach($contapymeSyncErrorDetails as $errorDetail)
-                                    @php
-                                        $errorPhase = match ($errorDetail['phase'] ?? 'desconocida') {
-                                            'consulta_masiva' => 'Consulta masiva',
-                                            'validacion_sku' => 'Validación de SKU',
-                                            'consulta_stock' => 'Consulta de stock',
-                                            'persistencia_local' => 'Guardado local',
-                                            'job' => 'Job de sincronización',
-                                            default => (string) ($errorDetail['phase'] ?? 'Fase desconocida'),
-                                        };
-                                    @endphp
-                                    <li>
-                                        <strong>{{ $errorPhase }}</strong>
-                                        @if(filled($errorDetail['sku'] ?? null))
-                                            · SKU {{ $errorDetail['sku'] }}
-                                        @endif
-                                        : {{ $errorDetail['message'] ?? 'Error no especificado' }}
-                                    </li>
-                                @endforeach
-                            </ul>
-                        </details>
-                    @endif
-
-                    @if($contapymeSyncRemainingErrors > 0)
-                        <p class="mt-2 text-xs">
-                            Se muestran los primeros {{ count($contapymeSyncErrorDetails) }}.
-                            Los otros {{ $contapymeSyncRemainingErrors }} quedaron registrados en los logs del sistema.
-                        </p>
-                    @else
-                        <p class="mt-2 text-xs">El detalle completo quedó registrado en los logs del sistema.</p>
-                    @endif
-                </div>
-            @endif
-
-            @if($contapymeSyncUnmappedCount > 0)
-                <div class="mt-3 rounded-xl border border-amber-300/60 bg-amber-50/70 p-3 text-amber-950">
-                    <p class="text-xs font-semibold uppercase tracking-wide">
-                        Productos sin mapeo ContaPyme: {{ $contapymeSyncUnmappedCount }}
-                    </p>
-                    <p class="mt-1 text-xs">No se modificó su stock porque no existe un <code>irecurso</code> explícito y validado.</p>
-                    @if($contapymeSyncUnmappedDetails !== [])
-                        <ul class="mt-2 space-y-1 text-xs">
-                            @foreach($contapymeSyncUnmappedDetails as $unmappedDetail)
-                                <li>
-                                    @if(filled($unmappedDetail['sku'] ?? null))
-                                        SKU {{ $unmappedDetail['sku'] }} ·
-                                    @endif
-                                    {{ $unmappedDetail['message'] ?? 'Mapeo pendiente de revisión.' }}
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
-                    @if($contapymeSyncRemainingUnmapped > 0)
-                        <p class="mt-2 text-xs">Los otros {{ $contapymeSyncRemainingUnmapped }} quedaron registrados en los logs del sistema.</p>
-                    @endif
-                </div>
+    @if($blockedProducts->isNotEmpty())
+        <x-ui.alert variant="warning" class="mt-3" :title="$blockedProducts->count() === 1 ? 'No se eliminó '.$blockedProducts->first()->name : 'No se eliminaron '.$blockedProducts->count().' productos'">
+            <p>{{ $blockedProducts->count() === 1 ? 'Ya está en pedidos y su historial se perdería.' : 'Ya están en pedidos y su historial se perdería: '.$blockedProducts->pluck('sku')->implode(', ').'.' }}
+                {{ $toDeactivate->isNotEmpty() ? 'Desactívalo para que los clientes no lo vean.' : 'Los clientes ya no lo ven porque está inactivo.' }}</p>
+            @if($toDeactivate->isNotEmpty())
+                <form action="{{ route('admin.products.bulk-action') }}" method="POST" class="mt-2" data-loading-form>
+                    @csrf
+                    <input type="hidden" name="action" value="deactivate">
+                    @foreach($toDeactivate as $blocked)
+                        <input type="hidden" name="product_ids[]" value="{{ $blocked->id }}">
+                    @endforeach
+                    @foreach($indexContextQuery as $key => $value)
+                        <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
+                    @endforeach
+                    <button type="submit" class="btn btn-secondary btn-sm" data-loading-label="Desactivando…">{{ $toDeactivate->count() === 1 ? 'Desactivar' : 'Desactivar los '.$toDeactivate->count() }}</button>
+                </form>
             @endif
         </x-ui.alert>
     @endif
 
-    @if(session('importReport'))
-        {{-- Import report is flashed by the CSV import action; this view only summarizes the result. --}}
-        @php
-            $importReport = session('importReport');
-        @endphp
-        <x-ui.card class="mb-4 border border-slate-200 bg-slate-50/70 p-4">
-            <p class="text-sm font-semibold text-slate-900">
-                Resumen de importación:
-                {{ (int) ($importReport['created'] ?? 0) }} creados,
-                {{ (int) ($importReport['updated'] ?? 0) }} actualizados,
-                {{ (int) ($importReport['skipped'] ?? 0) }} omitidos,
-                {{ count($importReport['errors'] ?? []) }} errores.
-            </p>
+    @if($importErrors !== [])
+        <x-ui.alert variant="warning" class="mt-3" :title="count($importErrors) === 1 ? 'Una fila no se importó' : count($importErrors).' filas no se importaron'">
+            <ul class="mt-1 space-y-1 text-xs">
+                @foreach(array_slice($importErrors, 0, 8) as $error)
+                    <li>Fila {{ $error['row'] ?? '-' }}{{ filled($error['sku'] ?? null) ? ' ('.$error['sku'].')' : '' }}: {{ $error['message'] ?? 'Error de validación' }}</li>
+                @endforeach
+            </ul>
+        </x-ui.alert>
+    @endif
 
-            @if(!empty($importReport['errors']))
-                <div class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3">
-                    <p class="text-xs font-semibold uppercase tracking-wide text-red-700">Primeros errores detectados</p>
-                    <ul class="mt-2 space-y-1 text-xs text-red-700">
-                        @foreach(array_slice($importReport['errors'], 0, 8) as $error)
-                            <li>
-                                Fila {{ $error['row'] ?? '-' }}{{ !empty($error['sku']) ? ' (SKU '.$error['sku'].')' : '' }}:
-                                {{ $error['message'] ?? 'Error de validación' }}
-                            </li>
+    <div x-data="{ open: false }" class="mt-3">
+        <button type="button" class="btn btn-secondary w-full justify-center xl:hidden" @click="open = ! open" :aria-expanded="open" aria-controls="products-filter-form">
+            Buscar y filtrar{{ $formFiltersCount > 0 ? ' ('.$formFiltersCount.')' : '' }}
+        </button>
+        <x-ui.filter-bar id="products-filter-form" method="GET" action="{{ route('admin.products.index') }}" class="mt-3 hidden !p-4 xl:mt-0 xl:block" x-bind:class="{ '!block': open }">
+            @if(filled($filters['price']))
+                <input type="hidden" name="price" value="{{ $filters['price'] }}">
+            @endif
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end">
+                <div class="sm:col-span-2 xl:col-span-1">
+                    <label class="form-label" for="products-q">Buscar</label>
+                    <x-ui.input id="products-q" name="q" :value="$filters['q']" placeholder="Nombre, marca, SKU o descripción" />
+                </div>
+                <div>
+                    <label class="form-label" for="products-category">Categoría</label>
+                    <x-ui.select id="products-category" name="category_id">
+                        <option value="">Todas</option>
+                        @foreach($categories as $category)
+                            <option value="{{ $category->id }}" @selected((string) $filters['category_id'] === (string) $category->id)>{{ $category->name }}</option>
                         @endforeach
-                    </ul>
+                    </x-ui.select>
                 </div>
-            @endif
-        </x-ui.card>
-    @endif
-
-    <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <x-ui.kpi-card
-            label="Productos Filtrados"
-            :value="number_format($metrics['total_products'])"
-            hint="Resultado del listado actual"
-        />
-        <x-ui.kpi-card
-            label="Activos"
-            :value="number_format($metrics['active_products'])"
-            hint="Visibles para distribuidores"
-        />
-        <x-ui.kpi-card
-            label="Con Foto"
-            :value="number_format($metrics['with_photo'])"
-            hint="Productos con imagen principal"
-        />
-        <x-ui.kpi-card
-            label="Inactivos"
-            :value="number_format($metrics['inactive_products'])"
-            hint="No visibles en catálogo"
-        />
-        <x-ui.kpi-card
-            label="Sin Stock"
-            :value="number_format($metrics['without_stock'])"
-            hint="Stock 0, negativo o no definido"
-        />
-    </section>
-
-    {{-- Status shortcut URLs and stock formatting are presentation-only helpers for the current listing. --}}
-    @php
-        $baseStatusQuery = collect($indexContextQuery)->except(['page', 'status'])->all();
-        $formatStock = static function ($value): string {
-            if (! is_numeric($value)) {
-                return 'Sin definir';
-            }
-
-            $numeric = (float) $value;
-
-            if (abs($numeric - round($numeric)) < 0.00001) {
-                return number_format((float) round($numeric), 0, ',', '.');
-            }
-
-            return number_format($numeric, 2, ',', '.');
-        };
-    @endphp
-
-    <x-ui.card class="mt-4 p-4">
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.products.index', $baseStatusQuery) }}"
-               class="btn {{ empty($filters['status']) ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Todos <span class="ml-1 text-xs opacity-80">{{ number_format($metrics['total_products']) }}</span>
-            </a>
-            <a href="{{ route('admin.products.index', array_merge($baseStatusQuery, ['status' => 'active'])) }}"
-               class="btn {{ $filters['status'] === 'active' ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Activos <span class="ml-1 text-xs opacity-80">{{ number_format($metrics['active_products']) }}</span>
-            </a>
-            <a href="{{ route('admin.products.index', array_merge($baseStatusQuery, ['status' => 'inactive'])) }}"
-               class="btn {{ $filters['status'] === 'inactive' ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Inactivos <span class="ml-1 text-xs opacity-80">{{ number_format($metrics['inactive_products']) }}</span>
-            </a>
-            <a href="{{ route('admin.products.index', array_merge($baseStatusQuery, ['media' => 'without_photo'])) }}"
-               class="btn {{ $filters['media'] === 'without_photo' ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Sin foto
-            </a>
-            <a href="{{ route('admin.products.index', array_merge($baseStatusQuery, ['stock' => 'no_stock'])) }}"
-               class="btn {{ $filters['stock'] === 'no_stock' ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs">
-                Sin stock
-            </a>
-        </div>
-    </x-ui.card>
-
-    <x-ui.filter-bar id="products-filter-form" method="GET" action="{{ route('admin.products.index') }}" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-8">
-        <div class="xl:col-span-2">
-            <label class="form-label" for="products-q">Buscar</label>
-            <x-ui.input id="products-q" name="q" :value="$filters['q']" placeholder="Producto, marca, SKU o descripción" />
-        </div>
-
-        <div>
-            <label class="form-label" for="products-category">Categoría</label>
-            <x-ui.select id="products-category" name="category_id">
-                <option value="">Todas</option>
-                @foreach($categories as $category)
-                    <option value="{{ $category->id }}" @selected((string) $filters['category_id'] === (string) $category->id)>{{ $category->name }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="products-status">Disponibilidad</label>
-            <x-ui.select id="products-status" name="status">
-                <option value="">Todos</option>
-                @foreach($statusOptions as $status)
-                    <option value="{{ $status }}" @selected($filters['status'] === $status)>{{ $status === 'active' ? 'Disponible' : 'Inactivo' }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="products-media">Media</label>
-            <x-ui.select id="products-media" name="media">
-                <option value="">Todos</option>
-                @foreach($mediaOptions as $mediaOption)
-                    <option value="{{ $mediaOption }}" @selected($filters['media'] === $mediaOption)>
-                        @if($mediaOption === 'with_photo') Con foto
-                        @elseif($mediaOption === 'without_photo') Sin foto
-                        @elseif($mediaOption === 'with_sheet') Con ficha técnica
-                        @else Con video
-                        @endif
-                    </option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="products-stock">Stock</label>
-            <x-ui.select id="products-stock" name="stock">
-                <option value="">Todos</option>
-                @foreach($stockOptions as $stockOption)
-                    <option value="{{ $stockOption }}" @selected($filters['stock'] === $stockOption)>
-                        @if($stockOption === 'in_stock') Con stock
-                        @elseif($stockOption === 'no_stock') Sin stock
-                        @else Sin definir
-                        @endif
-                    </option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="products-sort">Orden</label>
-            <x-ui.select id="products-sort" name="sort">
-                <option value="newest" @selected($filters['sort'] === 'newest')>Más recientes</option>
-                <option value="oldest" @selected($filters['sort'] === 'oldest')>Más antiguos</option>
-                <option value="name_asc" @selected($filters['sort'] === 'name_asc')>Nombre A-Z</option>
-                <option value="name_desc" @selected($filters['sort'] === 'name_desc')>Nombre Z-A</option>
-                <option value="price_desc" @selected($filters['sort'] === 'price_desc')>Mayor precio</option>
-                <option value="price_asc" @selected($filters['sort'] === 'price_asc')>Menor precio</option>
-                <option value="stock_desc" @selected($filters['sort'] === 'stock_desc')>Mayor stock</option>
-                <option value="stock_asc" @selected($filters['sort'] === 'stock_asc')>Menor stock</option>
-                <option value="most_awaited" @selected($filters['sort'] === 'most_awaited')>Más esperados por clientes</option>
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="products-per-page">Por página</label>
-            <x-ui.select id="products-per-page" name="per_page">
-                @foreach($perPageOptions as $option)
-                    <option value="{{ $option }}" @selected((int) $filters['per_page'] === $option)>{{ $option }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div class="xl:col-span-8 flex flex-col gap-3 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div class="text-xs text-slate-500">
-                Mostrando <strong class="text-slate-700">{{ $products->firstItem() ?? 0 }}-{{ $products->lastItem() ?? 0 }}</strong>
-                de <strong class="text-slate-700">{{ number_format($products->total()) }}</strong> productos
+                <div>
+                    <label class="form-label" for="products-sort">Orden</label>
+                    <x-ui.select id="products-sort" name="sort">
+                        @foreach([
+                            'newest' => 'Más recientes', 'oldest' => 'Más antiguos',
+                            'name_asc' => 'Nombre A-Z', 'name_desc' => 'Nombre Z-A',
+                            'price_desc' => 'Mayor precio', 'price_asc' => 'Menor precio',
+                            'stock_desc' => 'Más existencias', 'stock_asc' => 'Menos existencias',
+                            'most_awaited' => 'Más esperados por clientes',
+                        ] as $value => $label)
+                            <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
+                        @endforeach
+                    </x-ui.select>
+                </div>
+                <x-ui.button type="submit" variant="primary" class="w-full justify-center sm:col-span-2 xl:col-span-1 xl:w-auto">Buscar</x-ui.button>
             </div>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                <button type="submit" form="products-filter-form" class="btn btn-primary w-full justify-center sm:w-auto">Buscar</button>
-                <a href="{{ route('admin.products.index') }}" class="btn btn-secondary w-full justify-center sm:w-auto">Limpiar</a>
-            </div>
-        </div>
-    </x-ui.filter-bar>
 
-    <section class="mt-4">
+            <details class="mt-3" @if(filled($filters['media']) || filled($filters['stock']) || filled($filters['status'])) open @endif>
+                <summary class="focus-ring cursor-pointer rounded text-sm font-medium text-slate-700">Más filtros</summary>
+                <div class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div>
+                        <label class="form-label" for="products-status">Estado</label>
+                        <x-ui.select id="products-status" name="status">
+                            <option value="">Todos</option>
+                            @foreach($statusOptions as $status)
+                                <option value="{{ $status }}" @selected($filters['status'] === $status)>{{ $status === 'active' ? 'Activos' : 'Inactivos' }}</option>
+                            @endforeach
+                        </x-ui.select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="products-stock">Existencias</label>
+                        <x-ui.select id="products-stock" name="stock">
+                            <option value="">Todas</option>
+                            @foreach($stockOptions as $stockOption)
+                                <option value="{{ $stockOption }}" @selected($filters['stock'] === $stockOption)>{{ ['in_stock' => 'Con existencias', 'no_stock' => 'Sin existencias', 'missing_contapyme' => 'No están en ContaPyme'][$stockOption] ?? 'Sin definir' }}</option>
+                            @endforeach
+                        </x-ui.select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="products-media">Fotos y archivos</label>
+                        <x-ui.select id="products-media" name="media">
+                            <option value="">Todos</option>
+                            @foreach($mediaOptions as $mediaOption)
+                                <option value="{{ $mediaOption }}" @selected($filters['media'] === $mediaOption)>{{ ['with_photo' => 'Con foto', 'without_photo' => 'Sin foto', 'with_sheet' => 'Con ficha técnica'][$mediaOption] ?? 'Con video' }}</option>
+                            @endforeach
+                        </x-ui.select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="products-per-page">Por página</label>
+                        <x-ui.select id="products-per-page" name="per_page">
+                            @foreach($perPageOptions as $option)
+                                <option value="{{ $option }}" @selected((int) $filters['per_page'] === $option)>{{ $option }}</option>
+                            @endforeach
+                        </x-ui.select>
+                    </div>
+                </div>
+            </details>
+        </x-ui.filter-bar>
+    </div>
+
+    <p class="mt-4 text-sm text-slate-600">
+        <strong class="text-slate-900">{{ $products->total() === 1 ? '1 producto' : number_format($products->total(), 0, ',', '.').' productos' }}</strong>
+        @if($activeFiltersCount > 0)
+            · <a href="{{ route('admin.products.index') }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">Quitar filtros</a>
+        @endif
+    </p>
+
+    <section class="mt-3">
         @if($products->isEmpty())
-            <x-ui.empty-state title="No hay productos para este filtro" description="Prueba con otra combinación de categoría, estado o término de búsqueda.">
+            <x-ui.empty-state
+                :title="$filters['price'] === 'review' ? 'No hay precios por revisar' : 'No se encontraron productos'"
+                :description="$filters['price'] === 'review' ? 'Todos los productos activos tienen precio Oro y Plata.' : 'Prueba con otra búsqueda o quita los filtros.'"
+            >
                 <x-slot name="action">
-                    <a href="{{ route('admin.products.index') }}" class="btn btn-primary">Ver catálogo completo</a>
+                    <a href="{{ route('admin.products.index') }}" class="btn btn-primary">Ver todos los productos</a>
                 </x-slot>
             </x-ui.empty-state>
         @else
-            <form
-                action="{{ route('admin.products.bulk-action') }}"
-                method="POST"
-                class="mb-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3"
-                data-bulk-form
-                data-confirm="Aplicar accion en lote a los productos seleccionados?"
-            >
-                @csrf
-                <input type="hidden" name="action" value="" data-bulk-action-input>
-                <div data-bulk-selected-inputs></div>
-                @foreach($indexContextQuery as $key => $value)
-                    <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
-                @endforeach
-
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <p class="text-xs text-slate-600">
-                        Seleccionados: <strong data-bulk-count>0</strong>
-                    </p>
-                    <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                        <button
-                            type="submit"
-                            class="btn btn-secondary w-full justify-center sm:w-auto"
-                            data-bulk-action-trigger
-                            data-bulk-action-value="deactivate"
-                            data-bulk-confirm="Desactivar los productos seleccionados?"
-                            data-bulk-submit
-                            disabled
-                        >
-                            Desactivar seleccionados
-                        </button>
-                        <button
-                            type="submit"
-                            class="btn btn-secondary w-full justify-center sm:w-auto"
-                            data-bulk-action-trigger
-                            data-bulk-action-value="activate"
-                            data-bulk-confirm="Activar los productos seleccionados?"
-                            data-bulk-submit
-                            disabled
-                        >
-                            Activar seleccionados
-                        </button>
-                        <button
-                            type="submit"
-                            class="btn btn-danger w-full justify-center sm:w-auto"
-                            data-bulk-action-trigger
-                            data-bulk-action-value="delete"
-                            data-bulk-confirm="Eliminar los productos seleccionados? Esta accion no se puede deshacer."
-                            data-bulk-submit
-                            disabled
-                        >
-                            Eliminar seleccionados
-                        </button>
-                    </div>
-                </div>
-            </form>
-
-            <x-ui.table data-bulk-table>
-                <thead>
-                    <tr>
-                        <th class="w-10"><input type="checkbox" class="form-checkbox" data-bulk-master></th>
-                        <th>Producto</th>
-                        <th>Categoría</th>
-                        <th>Precio</th>
-                        <th>Stock</th>
-                        <th>Disponibilidad</th>
-                        <th>Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($products as $product)
-                        @php
-                            $hasActiveVariants = (int) ($product->active_variants_count ?? 0) > 0;
-                            $activeVariants = $product->variants ?? collect();
-
-                        @endphp
+            <div class="table-wrap product-list" data-bulk-table>
+                <table class="table-base">
+                    <thead>
                         <tr>
-                            <td data-label="Seleccionar">
-                                <input type="checkbox" class="form-checkbox" data-bulk-row value="{{ $product->id }}">
-                            </td>
-                            <td data-label="Producto" data-full="true">
-                                <div class="flex items-center gap-3">
+                            <th class="w-10"><input type="checkbox" class="form-checkbox" data-bulk-master aria-label="Seleccionar todos"></th>
+                            <th>Producto</th>
+                            <th><span class="product-prices__head"><span>Precio Oro</span><span>Precio Plata</span></span></th>
+                            <th>Existencias</th>
+                            <th>Activo</th>
+                            <th class="text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($products as $product)
+                            @php
+                                $options = $product->activeVariantsCollection();
+                                $hasOptions = $options->isNotEmpty();
+                                $editUrl = route('admin.products.edit', array_merge(['product' => $product], $indexContextQuery));
+                                $priceIssue = ! $product->is_active
+                                    ? null
+                                    : ($hasOptions
+                                        ? $options->map(fn ($option) => \App\Modules\Catalog\Support\PriceReview::issue($option))->filter()->first()
+                                        : \App\Modules\Catalog\Support\PriceReview::issue($product));
+                                $range = static function (string $field) use ($options, $product, $hasOptions, $amount): string {
+                                    $values = $hasOptions ? $options->pluck($field)->map(fn ($value) => (float) $value) : collect([(float) $product->{$field}]);
+
+                                    return '$'.$amount($values->min()).($values->min() === $values->max() ? '' : ' a $'.$amount($values->max()));
+                                };
+                                $available = $product->available_stock;
+                                $reserved = (float) $product->reserved_stock;
+                            @endphp
+                            <tr @class(['is-inactive' => ! $product->is_active])>
+                                <td class="product-list__select"><input type="checkbox" class="form-checkbox" data-bulk-row value="{{ $product->id }}" aria-label="Seleccionar {{ $product->name }}"></td>
+                                <td class="product-list__product">
                                     <x-ui.product-thumb :product="$product" size="sm" />
-                                    <div>
-                                        <p class="font-medium text-slate-900">{{ $product->name }}</p>
-                                        <p class="font-mono text-xs font-semibold text-slate-600">SKU: {{ $product->sku }}</p>
-                                        @if($product->brand)
-                                            <p class="text-xs text-slate-500">Marca: {{ $product->brand }}</p>
-                                        @endif
-                                        <p class="text-xs text-slate-500">{{ \Illuminate\Support\Str::limit((string) $product->description, 42) }}</p>
+                                    <div class="min-w-0">
+                                        <a href="{{ $editUrl }}" class="product-list__link focus-ring rounded font-medium text-slate-900 hover:underline">{{ $product->name }}</a>
+                                        <p class="text-xs text-slate-500"><span class="font-medium text-slate-700">{{ $product->sku }}</span>@if($product->category)<span class="product-list__category"> · {{ $product->category->name }}</span>@endif @if($product->is_vat_excluded)<span class="whitespace-nowrap">· Excluido de IVA</span>@endif</p>
                                     </div>
-                                </div>
-                            </td>
-                            <td data-label="Categoría">{{ $product->category?->name ?? '-' }}</td>
-                            <td data-label="Precio" class="font-medium text-slate-900">
-                                ${{ number_format((float) $product->price, 0, ',', '.') }}
-                                <span class="mt-1 block text-xs font-normal text-slate-500">
-                                    {{ $product->is_vat_excluded ? 'Excluido de IVA' : 'IVA incluido' }}
-                                </span>
-                            </td>
-                            <td data-label="Stock">
-                                @if($product->pending_stock_alerts_count > 0)
-                                    <p class="mb-1 text-xs font-semibold text-brand-dark">
-                                        {{ $product->pending_stock_alerts_count === 1 ? '1 cliente lo espera' : $product->pending_stock_alerts_count.' clientes lo esperan' }}
-                                    </p>
-                                @endif
-                                @if(! $hasActiveVariants)
-                                    @if($product->isStockManagedByContaPyme())
-                                        <div class="space-y-1">
-                                            <p class="font-semibold text-slate-800">Disponible: {{ $formatStock($product->available_stock) }}</p>
-                                            <p class="text-xs text-slate-500">Base: {{ $formatStock($product->stock) }} · HOLD: {{ $formatStock($product->reserved_stock) }}</p>
-                                            <p class="text-xs text-slate-500" title="Actualizado desde ContaPyme">
-                                                Gestionado por ContaPyme
-                                            </p>
-                                        </div>
+                                </td>
+                                <td class="product-list__prices">
+                                    @if($hasOptions)
+                                        <div class="product-prices tabular-nums text-slate-900"><span>{{ $range('price') }}</span><span>{{ $range('silver_price') }}</span></div>
+                                        <a href="{{ $editUrl }}#variantes-producto" class="product-list__desktop text-xs font-medium text-brand-dark hover:underline">{{ $options->count() === 1 ? '1 variante' : $options->count().' variantes' }}: cambiar precios</a>
                                     @else
-                                    <form
-                                        action="{{ route('admin.products.stock', $product) }}"
-                                        method="POST"
-                                        class="space-y-2"
-                                        data-loading-form
-                                    >
-                                        @csrf
-                                        @method('PATCH')
-                                        @foreach($indexContextQuery as $key => $value)
-                                            <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
-                                        @endforeach
-
-                                        <label class="sr-only" for="stock-product-{{ $product->id }}">
-                                            Stock de {{ $product->name }}
-                                        </label>
-                                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                            <x-ui.input
-                                                id="stock-product-{{ $product->id }}"
-                                                name="stock"
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
-                                                    inputmode="decimal"
-                                                    class="no-number-spinner w-full sm:w-28"
-                                                    :value="is_numeric($product->stock) ? rtrim(rtrim(number_format((float) $product->stock, 2, '.', ''), '0'), '.') : ''"
-                                                    placeholder="Sin definir"
-                                                />
-                                                <button
-                                                    type="submit"
-                                                    class="btn btn-secondary w-full justify-center sm:w-auto"
-                                                    data-loading-label="Guardando..."
-                                                >
-                                                    Guardar
-                                                </button>
+                                        <form action="{{ route('admin.products.prices', $product) }}" method="POST" class="product-list__desktop" data-quick-edit>
+                                            @csrf
+                                            @method('PATCH')
+                                            <div class="product-prices">
+                                                <input type="text" inputmode="decimal" name="price" value="{{ $amount($product->price ?? 0) }}" class="quick-input" aria-label="Precio Oro de {{ $product->name }}" autocomplete="off" required>
+                                                <input type="text" inputmode="decimal" name="silver_price" value="{{ $amount($product->silver_price ?? 0) }}" class="quick-input" aria-label="Precio Plata de {{ $product->name }}" autocomplete="off" required>
                                             </div>
-                                            <p class="text-xs text-slate-500">
-                                                Base: <span class="font-semibold text-slate-700">{{ $formatStock($product->stock) }}</span>
-                                                · HOLD: <span class="font-semibold text-slate-700">{{ $formatStock($product->reserved_stock) }}</span>
-                                                · Disponible: <span class="font-semibold text-slate-700">{{ $formatStock($product->available_stock) }}</span>
-                                            </p>
+                                            <div class="quick-actions"><button type="submit" class="btn btn-primary quick-save" data-quick-save hidden>Guardar</button><p class="text-xs" data-quick-message aria-live="polite"></p></div>
                                         </form>
+                                        <p class="product-list__phone">Oro {{ $range('price') }} · Plata {{ $range('silver_price') }}</p>
                                     @endif
-                                @else
-                                    <details class="rounded-xl border border-slate-200 bg-slate-50/70 p-2">
-                                        <summary class="cursor-pointer text-xs font-semibold text-slate-700">
-                                            Editar variantes ({{ $activeVariants->count() }})
-                                        </summary>
-
-                                        <div class="mt-2 space-y-2">
-                                            <p class="text-xs text-slate-500">
-                                                Base total: <span class="font-semibold text-slate-700">{{ $formatStock($product->stock) }}</span>
-                                                · HOLD: <span class="font-semibold text-slate-700">{{ $formatStock($product->reserved_stock) }}</span>
-                                                · Disponible: <span class="font-semibold text-slate-700">{{ $formatStock($product->available_stock) }}</span>
-                                            </p>
-                                            <p class="text-xs text-slate-500">
-                                                Atributo: <span class="font-semibold text-slate-700">{{ $product->variantAttribute?->name ?? 'Variante' }}</span>
-                                            </p>
-
-                                            <form
-                                                    action="{{ route('admin.products.variants.stock', $product) }}"
-                                                    method="POST"
-                                                    class="space-y-2"
-                                                    data-loading-form
-                                                >
-                                                    @csrf
-                                                    @method('PATCH')
-                                                    @foreach($indexContextQuery as $key => $value)
-                                                        <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
-                                                    @endforeach
-
-                                                    @foreach($activeVariants as $variantIndex => $variant)
-                                                        <input type="hidden" name="variants[{{ $variantIndex }}][id]" value="{{ $variant->id }}">
-                                                        <div class="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-2">
-                                                            <label class="text-xs text-slate-700" for="variant-stock-{{ $product->id }}-{{ $variant->id }}">
-                                                                {{ $variant->attributeValue?->value ?? 'Variante #'.$variant->id }}
-                                                            </label>
-                                                            <x-ui.input
-                                                                id="variant-stock-{{ $product->id }}-{{ $variant->id }}"
-                                                                name="variants[{{ $variantIndex }}][stock]"
-                                                                type="number"
-                                                                step="0.01"
-                                                                min="0"
-                                                                inputmode="decimal"
-                                                                class="no-number-spinner"
-                                                                :value="is_numeric($variant->stock) ? rtrim(rtrim(number_format((float) $variant->stock, 2, '.', ''), '0'), '.') : ''"
-                                                                placeholder="-"
-                                                            />
-                                                        </div>
-                                                    @endforeach
-
-                                                    <div class="flex flex-col gap-2 pt-1">
-                                                        <button
-                                                            type="submit"
-                                                            class="btn btn-secondary w-full justify-center"
-                                                            data-loading-label="Guardando..."
-                                                        >
-                                                            Guardar variantes
-                                                        </button>
-                                                        <a
-                                                            href="{{ route('admin.products.edit', array_merge(['product' => $product], $indexContextQuery)) }}"
-                                                            class="btn btn-ghost w-full justify-center"
-                                                        >
-                                                            Abrir editor completo
-                                                        </a>
-                                                    </div>
-                                                </form>
-                                        </div>
-                                    </details>
-                                @endif
-                            </td>
-                            <td data-label="Disponibilidad">
-                                <x-ui.status-badge :status="$product->is_active ? 'active' : 'inactive'" :label="$product->is_active ? 'Disponible' : 'Inactivo'" />
-                            </td>
-                            <td data-label="Acciones">
-                                <div class="product-row-actions">
-                                    <a
-                                        href="{{ route('admin.products.edit', array_merge(['product' => $product], $indexContextQuery)) }}"
-                                        class="product-row-action-icon"
-                                        title="Editar producto"
-                                        aria-label="Editar {{ $product->name }}"
-                                    >
-                                        <x-ui.icon name="edit" class="h-5 w-5" />
-                                    </a>
-
-                                    <form
-                                        action="{{ route('admin.products.duplicate', $product) }}"
-                                        method="POST"
-                                        data-confirm="Duplicar {{ $product->name }} como copia inactiva?"
-                                    >
-                                        @csrf
-                                        @foreach($indexContextQuery as $key => $value)
-                                            <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
-                                        @endforeach
-                                        <button
-                                            type="submit"
-                                            class="product-row-action-icon"
-                                            title="Duplicar producto"
-                                            aria-label="Duplicar {{ $product->name }}"
-                                        >
-                                            <x-ui.icon name="copy" class="h-5 w-5" />
-                                        </button>
-                                    </form>
-
-                                    @if($product->is_active)
-                                        <a
-                                            href="{{ route('products.show', $product) }}"
-                                            target="_blank"
-                                            rel="noopener"
-                                            class="product-row-action-icon"
-                                            title="Ver como distribuidor"
-                                            aria-label="Ver {{ $product->name }}"
-                                        >
-                                            <x-ui.icon name="eye" class="h-5 w-5" />
-                                        </a>
+                                    <p class="text-xs font-medium text-amber-800" data-price-issue @if(! $priceIssue) hidden @endif>{{ $priceIssue }}</p>
+                                </td>
+                                <td class="product-list__stock">
+                                    @if($hasOptions || $product->isStockManagedByContaPyme())
+                                        <span class="font-medium tabular-nums {{ $available !== null && $available <= 0 ? 'text-red-700' : 'text-slate-900' }}" @if(! $hasOptions) title="Gestionado por ContaPyme" @endif>{{ $available === null ? 'Sin definir' : ($available <= 0 ? 'Agotado' : $amount($available)) }}@if($available > 0)<span class="product-list__phone"> und.</span>@endif</span>
                                     @else
-                                        <span
-                                            class="product-row-action-icon is-disabled"
-                                            title="Activa el producto para previsualizarlo"
-                                            aria-hidden="true"
-                                        >
-                                            <x-ui.icon name="eye" class="h-5 w-5" />
-                                        </span>
+                                        <form action="{{ route('admin.products.stock', $product) }}" method="POST" class="product-list__desktop" data-quick-edit>
+                                            @csrf
+                                            @method('PATCH')
+                                            <input id="stock-product-{{ $product->id }}" type="text" inputmode="decimal" name="stock" value="{{ $amount($product->stock) }}" placeholder="Sin definir" class="quick-input" aria-label="Existencias de {{ $product->name }}" autocomplete="off">
+                                            <div class="quick-actions"><button type="submit" class="btn btn-primary quick-save" data-quick-save hidden>Guardar</button><p class="text-xs" data-quick-message aria-live="polite"></p></div>
+                                        </form>
+                                        <span class="product-list__phone tabular-nums {{ $available !== null && $available <= 0 ? 'text-red-700' : '' }}">{{ $available === null ? 'Sin definir' : ($available <= 0 ? 'Agotado' : $amount($available)) }}@if($available > 0)<span class="product-list__phone"> und.</span>@endif</span>
                                     @endif
-
-                                    <form action="{{ route('admin.products.status', $product) }}" method="POST">
+                                    @if($reserved > 0)
+                                        <p class="product-list__desktop text-xs text-slate-500">{{ $amount($reserved) }} {{ $reserved === 1.0 ? 'apartada en pedidos' : 'apartadas en pedidos' }}</p>
+                                    @endif
+                                    @if($product->pending_stock_alerts_count > 0)
+                                        <p class="product-list__desktop text-xs font-semibold text-brand-dark">{{ $product->pending_stock_alerts_count === 1 ? '1 cliente lo espera' : $product->pending_stock_alerts_count.' clientes lo esperan' }}</p>
+                                    @endif
+                                </td>
+                                <td class="product-list__active">
+                                    <form action="{{ route('admin.products.status', $product) }}" method="POST" class="product-list__desktop">
                                         @csrf
                                         @method('PATCH')
                                         <input type="hidden" name="is_active" value="{{ $product->is_active ? 0 : 1 }}">
-                                        <button
-                                            type="submit"
-                                            class="product-status-switch {{ $product->is_active ? 'is-on' : 'is-off' }}"
-                                            title="{{ $product->is_active ? 'Desactivar producto' : 'Activar producto' }}"
-                                            aria-label="{{ $product->is_active ? 'Desactivar '.$product->name : 'Activar '.$product->name }}"
-                                        >
+                                        <button type="submit" class="product-status-switch {{ $product->is_active ? 'is-on' : 'is-off' }}" title="{{ $product->is_active ? 'Los clientes lo ven. Clic para desactivarlo.' : 'Los clientes no lo ven. Clic para activarlo.' }}" aria-label="{{ $product->is_active ? 'Desactivar '.$product->name : 'Activar '.$product->name }}">
                                             <span class="product-status-switch-thumb"></span>
                                         </button>
                                     </form>
+                                    @if(! $product->is_active)
+                                        <span class="product-list__phone badge badge-neutral">Inactivo</span>
+                                    @endif
+                                </td>
+                                <td class="product-list__actions">
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a href="{{ $editUrl }}" class="product-list__desktop product-list__edit btn btn-secondary px-3 text-sm" aria-label="Editar {{ $product->name }}">Editar</a>
+                                        <details data-action-menu class="relative inline-block text-left">
+                                            <summary class="product-row-action-icon cursor-pointer" aria-label="Más acciones de {{ $product->name }}"><x-ui.icon name="more" class="h-5 w-5" /></summary>
+                                            <div class="absolute right-0 z-30 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-1 shadow-panel">
+                                                <a href="{{ $editUrl }}" class="action-item xl:hidden">Editar</a>
+                                                @if($product->is_active)
+                                                    <a href="{{ route('products.show', $product) }}" target="_blank" rel="noopener" class="action-item">Ver como cliente</a>
+                                                @endif
+                                                <form action="{{ route('admin.products.duplicate', $product) }}" method="POST" data-confirm="¿Duplicar {{ $product->name }}? La copia queda inactiva hasta que la actives.">
+                                                    @csrf
+                                                    @foreach($indexContextQuery as $key => $value)
+                                                        <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
+                                                    @endforeach
+                                                    <button type="submit" class="action-item" aria-label="Duplicar {{ $product->name }}">Duplicar</button>
+                                                </form>
+                                                <form action="{{ route('admin.products.status', $product) }}" method="POST" class="md:hidden">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <input type="hidden" name="is_active" value="{{ $product->is_active ? 0 : 1 }}">
+                                                    <button type="submit" class="action-item">{{ $product->is_active ? 'Desactivar' : 'Activar' }}</button>
+                                                </form>
+                                                <form action="{{ route('admin.products.destroy', $product) }}" method="POST" data-confirm="¿Eliminar {{ $product->name }}? No se puede deshacer. Si ya está en pedidos, no se elimina.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    @foreach($indexContextQuery as $key => $value)
+                                                        <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
+                                                    @endforeach
+                                                    <button type="submit" class="action-item action-item--danger" aria-label="Eliminar {{ $product->name }}">Eliminar</button>
+                                                </form>
+                                            </div>
+                                        </details>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
 
-                                    <form
-                                        action="{{ route('admin.products.destroy', $product) }}"
-                                        method="POST"
-                                        data-confirm="Eliminar {{ $product->name }}? Esta accion no se puede deshacer."
-                                    >
-                                        @csrf
-                                        @method('DELETE')
-                                        @foreach($indexContextQuery as $key => $value)
-                                            <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
-                                        @endforeach
-                                        <button
-                                            type="submit"
-                                            class="product-row-action-icon text-red-600 hover:text-red-700"
-                                            title="Eliminar producto"
-                                            aria-label="Eliminar {{ $product->name }}"
-                                        >
-                                            <x-ui.icon name="trash" class="h-5 w-5" />
-                                        </button>
-                                    </form>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </x-ui.table>
+            <form action="{{ route('admin.products.bulk-action') }}" method="POST" class="product-bulk" data-bulk-form data-confirm="¿Aplicar a los productos seleccionados?" hidden>
+                @csrf
+                <input type="hidden" name="action" value="" data-bulk-action-input>
+                <div class="hidden" data-bulk-selected-inputs></div>
+                @foreach($indexContextQuery as $key => $value)
+                    <input type="hidden" name="index_context[{{ $key }}]" value="{{ $value }}">
+                @endforeach
+                <p class="text-sm text-slate-700">Seleccionados: <strong data-bulk-count>0</strong></p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-secondary" data-bulk-action-trigger data-bulk-action-value="activate" data-bulk-confirm="¿Activar los productos seleccionados?" data-bulk-submit disabled>Activar</button>
+                    <button type="submit" class="btn btn-secondary" data-bulk-action-trigger data-bulk-action-value="deactivate" data-bulk-confirm="¿Desactivar los productos seleccionados? Los clientes dejarán de verlos." data-bulk-submit disabled>Desactivar</button>
+                    <button type="submit" class="btn btn-danger" data-bulk-action-trigger data-bulk-action-value="delete" data-bulk-confirm="¿Eliminar los productos seleccionados? No se puede deshacer. Los que ya están en pedidos no se eliminan." data-bulk-submit disabled>Eliminar</button>
+                </div>
+            </form>
 
             <div class="mt-4">
                 <x-ui.pagination :paginator="$products" />
             </div>
         @endif
     </section>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const form = document.querySelector('[data-contapyme-sync-form]');
-            const button = form?.querySelector('[data-contapyme-sync-button]');
-            const feedback = form?.querySelector('[data-contapyme-sync-feedback]');
-            const availableAt = form?.dataset.contapymeAvailableAt;
-
-            if (!form || !button || !availableAt) {
-                return;
-            }
-
-            const availableAtTimestamp = Date.parse(availableAt);
-
-            if (Number.isNaN(availableAtTimestamp)) {
-                return;
-            }
-
-            const formatRemaining = (seconds) => {
-                const minutes = Math.floor(seconds / 60);
-                const remainingSeconds = seconds % 60;
-
-                if (minutes === 0) {
-                    return `${remainingSeconds} s`;
-                }
-
-                return remainingSeconds === 0
-                    ? `${minutes} min`
-                    : `${minutes} min ${remainingSeconds} s`;
-            };
-
-            const updateAvailability = () => {
-                const secondsRemaining = Math.max(
-                    0,
-                    Math.ceil((availableAtTimestamp - Date.now()) / 1000),
-                );
-
-                if (secondsRemaining === 0) {
-                    button.disabled = false;
-                    button.textContent = 'Sincronizar stock ContaPyme';
-
-                    if (feedback) {
-                        feedback.textContent = 'La sincronización ya está disponible.';
-                    }
-
-                    window.clearInterval(timer);
-                    return;
-                }
-
-                const remaining = formatRemaining(secondsRemaining);
-                button.textContent = `Disponible en ${remaining}`;
-
-                if (feedback) {
-                    feedback.textContent = `Puedes volver a sincronizar en ${remaining}.`;
-                }
-            };
-
-            const timer = window.setInterval(updateAvailability, 1000);
-            updateAvailability();
-        });
-    </script>
 </x-app-layout>

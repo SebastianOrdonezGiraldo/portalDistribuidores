@@ -14,7 +14,7 @@ Component contract:
             </p>
             <ul class="mt-1 space-y-0.5">
                 @foreach($lines as $line)
-                    <li>{{ $line['name'] }} · SKU {{ $line['sku'] }} · {{ $line['qty'] }} {{ $line['qty'] === 1 ? 'unidad' : 'unidades' }}</li>
+                    <li>{{ $line['name'] }} · SKU {{ $line['sku'] }} · {{ $line['qty'] }} {{ $line['qty'] === 1 ? 'unidad' : 'unidades' }}@if($line['needs_quote']) · consulta el precio con tu asesor @endif</li>
                 @endforeach
             </ul>
         </div>

@@ -32,10 +32,14 @@ Route::middleware(['auth', 'verified', 'role:admin'])
             ->middleware(['throttle:api-endpoints', 'suspicious_automation'])
             ->name('products.check-sku');
         Route::get('products/import/template', [ProductImportController::class, 'downloadTemplate'])->name('products.import.template');
-        Route::post('products/import', [ProductImportController::class, 'import'])->name('products.import');
+        Route::get('products/import', [ProductImportController::class, 'create'])->name('products.import.create');
+        Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import');
+        Route::get('products/import/{token}', [ProductImportController::class, 'review'])->whereUuid('token')->name('products.import.review');
+        Route::post('products/import/{token}', [ProductImportController::class, 'apply'])->whereUuid('token')->name('products.import.apply');
         Route::post('products/bulk-action', [ProductAdminController::class, 'bulkAction'])->name('products.bulk-action');
         Route::get('products/inventory/pdf', [ProductAdminController::class, 'downloadInventoryPdf'])->name('products.inventory.pdf');
         Route::patch('products/{product}/status', [ProductAdminController::class, 'setStatus'])->name('products.status');
+        Route::patch('products/{product}/prices', [ProductAdminController::class, 'setPrices'])->name('products.prices');
         Route::patch('products/{product}/stock', [ProductAdminController::class, 'setStock'])->name('products.stock');
         Route::patch('products/{product}/variants/stock', [ProductAdminController::class, 'setVariantStocks'])->name('products.variants.stock');
         Route::post('products/{product}/duplicate', [ProductAdminController::class, 'duplicate'])->name('products.duplicate');
@@ -48,6 +52,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::patch('distributors/{distributor}/status', [DistributorAdminController::class, 'setStatus'])->name('distributors.status');
         Route::patch('distributors/{distributor}/tier', [DistributorAdminController::class, 'updateTier'])->name('distributors.tier.update');
         Route::patch('distributors/bulk/advisor', [DistributorAdminController::class, 'assignAdvisor'])->name('distributors.advisor.assign');
+        Route::post('distributors/{distributor}/invitation', [DistributorAdminController::class, 'invite'])->middleware('throttle:20,1')->name('distributors.invitation');
         Route::post('distributors/identity-requests/{identityRequest}/approve', [CompanyIdentityRequestAdminController::class, 'approve'])->name('distributors.identity-requests.approve');
         Route::post('distributors/identity-requests/{identityRequest}/reject', [CompanyIdentityRequestAdminController::class, 'reject'])->name('distributors.identity-requests.reject');
         Route::resource('distributors', DistributorAdminController::class)->except('show');
@@ -64,6 +69,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::put('orders/{order}', [OrderAdminController::class, 'update'])->name('orders.update');
         Route::get('orders/{order}', [OrderAdminController::class, 'show'])->name('orders.show');
         Route::patch('orders/{order}/status', [OrderAdminController::class, 'updateStatus'])->name('orders.status');
+        Route::patch('orders/{order}/shipping', [OrderAdminController::class, 'updateShipping'])->name('orders.shipping');
         Route::post('orders/{order}/reactivate', [OrderAdminController::class, 'reactivateQuote'])->name('orders.reactivate');
         Route::post('orders/{order}/payment/validate', [OrderAdminController::class, 'validatePayment'])->name('orders.payment.validate');
         Route::post('orders/{order}/payment/reject', [OrderAdminController::class, 'rejectPayment'])->name('orders.payment.reject');

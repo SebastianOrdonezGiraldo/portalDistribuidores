@@ -2,6 +2,7 @@
 
 namespace App\Modules\Catalog\Models;
 
+use App\Modules\Catalog\Services\ProductPriceHistory;
 use App\Modules\Categories\Models\Category;
 use App\Modules\Inventory\Models\ContaPymeInventoryMapping;
 use App\Modules\Inventory\Models\InventoryHold;
@@ -45,6 +46,12 @@ use Illuminate\Support\Facades\DB;
 class Product extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::created(ProductPriceHistory::record(...));
+        static::updated(ProductPriceHistory::record(...));
+    }
 
     protected static function newFactory(): Factory
     {
@@ -125,6 +132,12 @@ class Product extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(ProductDocument::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** @return HasMany<ProductPriceChange, $this> */
+    public function priceChanges(): HasMany
+    {
+        return $this->hasMany(ProductPriceChange::class)->latest('id');
     }
 
     /** @return HasMany<OrderItem, $this> */

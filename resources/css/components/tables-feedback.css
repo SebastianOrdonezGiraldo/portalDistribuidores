@@ -96,16 +96,8 @@
         }
     }
 
-    .product-row-actions {
-        @apply inline-flex items-center gap-2;
-    }
-
     .product-row-action-icon {
         @apply focus-ring inline-flex h-9 w-9 items-center justify-center rounded-xl border border-transparent text-slate-700 transition hover:bg-slate-100 hover:text-slate-900;
-    }
-
-    .product-row-action-icon.is-disabled {
-        @apply cursor-not-allowed text-slate-300 hover:bg-transparent hover:text-slate-300;
     }
 
     .product-status-switch {
