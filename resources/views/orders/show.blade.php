@@ -10,12 +10,10 @@ View contract:
     @php
         $timeline = $order->statusHistory
             ->map(function ($event) {
-                $status = \App\Modules\Shared\Enums\OrderStatus::tryFrom((string) $event->to_status);
-
                 return [
-                    'title' => 'Estado: '.($status?->label() ?? strtoupper((string) $event->to_status)),
+                    'title' => 'Estado: '.$event->title(),
                     'description' => $event->note ?: 'Cambio de estado registrado.',
-                    'status' => $event->to_status,
+                    'status' => $event->displayStatus(),
                     'at' => $event->created_at,
                 ];
             })
@@ -71,11 +69,12 @@ View contract:
     <section class="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
         <div class="min-w-0 space-y-4">
             @include('orders.partials.payment-panel')
+            @include('orders.partials.quote-validity')
 
             <x-ui.card class="p-5">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="card-title">Datos del pedido</h2>
-                    <x-ui.status-badge :status="$order->status" />
+                    <x-ui.status-badge :status="$order->displayStatus()" />
                 </div>
 
                 <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">

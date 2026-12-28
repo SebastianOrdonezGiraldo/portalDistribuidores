@@ -10,12 +10,14 @@ use App\Modules\Orders\Http\Requests\UpdateOrderRequest;
 use App\Modules\Orders\Jobs\GenerateOrderPdfJob;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPaymentReview;
+use App\Modules\Orders\Models\OrderStatusHistory;
 use App\Modules\Orders\Queries\OrderEditCatalogOptionsQuery;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderPdfGenerator;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
+use App\Modules\Orders\Services\QuoteExpiryService;
 use App\Modules\Shared\Enums\OrderEditor;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
@@ -208,7 +210,8 @@ class OrderAdminController extends Controller
             ->values();
 
         $timeline = $this->buildOrderTimeline($order);
-        $recommendedAction = $this->buildRecommendedAction($order->status, $nextStatuses);
+        // The next step of an expired quote is to reactivate it; selling it stays in the other actions.
+        $recommendedAction = $order->isQuoteExpired() ? null : $this->buildRecommendedAction($order->status, $nextStatuses);
         $secondaryActions = collect([
             [
                 'label' => 'Editar pedido',
@@ -336,11 +339,9 @@ class OrderAdminController extends Controller
     private function buildOrderTimeline(Order $order): Collection
     {
         $timeline = $order->statusHistory
-            ->map(function ($event): array {
-                $status = OrderStatus::tryFrom((string) $event->to_status);
-
+            ->map(function (OrderStatusHistory $event): array {
                 return [
-                    'title' => $status?->label() ?? strtoupper((string) $event->to_status),
+                    'title' => $event->title(),
                     'description' => $event->note,
                     'actor' => $event->actor->name ?? 'Automático',
                     'at' => $event->created_at,
@@ -538,6 +539,22 @@ class OrderAdminController extends Controller
      * @response 302 {"redirect":"back","message":"PDF en generacion"}
      * @response 403 {"message":"No autorizado"}
      */
+    public function reactivateQuote(Request $request, Order $order, QuoteExpiryService $quotes): RedirectResponse
+    {
+        $this->authorize('update', $order);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        try {
+            $quotes->reactivate($order, $actor);
+        } catch (DomainException $exception) {
+            return back()->withErrors($exception->getMessage());
+        }
+
+        return back()->with('status', "Cotización {$order->oc_number} reactivada por 1 día.");
+    }
+
     public function downloadPdf(Order $order, OrderPdfGenerator $pdfGenerator): StreamedResponse|RedirectResponse
     {
         $this->authorize('view', $order);

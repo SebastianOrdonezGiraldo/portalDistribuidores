@@ -83,7 +83,9 @@ class UpdateOrderAction
                 throw new DomainException('Esta cotización no puede editarse en su estado actual.');
             }
 
-            $statusConsumesInventory = $this->statusConsumesInventory($lockedOrder->status);
+            // An expired quote can be adjusted without units; reactivating it holds them again.
+            $statusConsumesInventory = $this->statusConsumesInventory($lockedOrder->status)
+                && ! $lockedOrder->isQuoteExpired();
 
             // Before writing items: lock every product/variant of the new lines and
             // of the HOLDs that will be readjusted, in the same order as checkout

@@ -24,7 +24,7 @@ View contract:
         <x-ui.page-header title="Pedido {{ $order->oc_number }}" subtitle="{{ $order->company_name }}">
             <x-slot name="meta">
                 <div class="flex flex-wrap items-center gap-2">
-                    <x-ui.status-badge :status="$order->status" />
+                    <x-ui.status-badge :status="$order->displayStatus()" />
                     <span class="stat-pill">Total: ${{ number_format((float) $order->total_amount, 0, ',', '.') }}</span>
                     <span class="stat-pill">Creado: {{ $order->created_at?->format('d/m/Y H:i') ?? '-' }}</span>
                 </div>
@@ -109,7 +109,7 @@ View contract:
                         </div>
                     @endif
                     @if($heldUnits > 0)
-                        <p class="mt-3 text-xs text-slate-600">Unidades apartadas para este pedido: {{ $formatQuantity($heldUnits) }}.</p>
+                        <p class="mt-3 text-xs text-slate-600">Unidades apartadas para este pedido: {{ $formatQuantity($heldUnits) }}@if($order->isQuoteHolding()), hasta {{ \App\Modules\Orders\Support\PaymentDeadline::quoteLabel($order) }}@endif.</p>
                     @endif
                 @endif
             </div>
@@ -176,7 +176,13 @@ View contract:
         <x-ui.card id="siguiente-paso" class="scroll-mt-24">
             <h2 class="card-title">Siguiente paso</h2>
 
-            @if($paymentBlocksProgress)
+            @if($order->isQuoteExpired())
+                <p class="mt-2 text-sm text-slate-700">Esta cotización venció y sus unidades volvieron al stock. Al reactivarla se apartan de nuevo por 1 día, si todavía hay.</p>
+                <form action="{{ route('admin.orders.reactivate', $order) }}" method="POST" class="mt-3" data-loading-form>
+                    @csrf
+                    <x-ui.button type="submit" variant="primary" class="w-full justify-center">Reactivar cotización</x-ui.button>
+                </form>
+            @elseif($paymentBlocksProgress)
                 <p class="mt-2 text-sm text-slate-700">
                     @if($order->hasPaymentToReview())
                         Primero valida el pago. Después podrás {{ $order->status === \App\Modules\Shared\Enums\OrderStatus::Sold ? 'despachar el pedido' : 'marcar el pedido como vendido' }}.
@@ -224,6 +230,9 @@ View contract:
                             @csrf
                             @method('PATCH')
                             <input type="hidden" name="status" value="{{ $option['value'] }}">
+                            @if($option['value'] === \App\Modules\Shared\Enums\OrderStatus::Sold->value)
+                                <p class="text-sm text-slate-700">Solo si el pedido ya está registrado en ContaPyme.</p>
+                            @endif
                             <label class="form-label" for="note-{{ $option['value'] }}">Nota {{ $option['requires_note'] ? '' : '(opcional)' }}</label>
                             <x-ui.input id="note-{{ $option['value'] }}" name="note" maxlength="500" :required="$option['requires_note']" />
                             <button type="submit" class="btn {{ $option['value'] === 'cancelled' ? 'btn-danger' : 'btn-secondary' }} w-full justify-center">{{ $option['cta'] }}</button>

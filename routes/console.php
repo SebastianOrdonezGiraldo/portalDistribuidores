@@ -39,6 +39,12 @@ Schedule::command('payments:expire-pending')
     ->onOneServer()
     ->withoutOverlapping(10);
 
+Schedule::command('quotes:expire')
+    ->everyFiveMinutes()
+    ->name('quotes-expire')
+    ->onOneServer()
+    ->withoutOverlapping(10);
+
 Schedule::command('payments:remind-review')
     ->everyTenMinutes()
     ->name('payments-remind-review')

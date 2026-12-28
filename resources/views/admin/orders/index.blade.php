@@ -155,7 +155,7 @@ View contract:
                                 <p class="font-medium text-slate-900">{{ $order->company_name }}</p>
                                 <p class="text-xs text-slate-500">{{ $order->contact_name }}</p>
                             </td>
-                            <td data-label="Estado"><x-ui.status-badge :status="$order->status" /></td>
+                            <td data-label="Estado"><x-ui.status-badge :status="$order->displayStatus()" /></td>
                             <td data-label="Pago">
                                 @if($order->requiresManualPayment())
                                     <span class="badge {{ $order->payment_status->badgeClass() }}">{{ $order->payment_status->label() }}</span>

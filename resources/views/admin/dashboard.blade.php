@@ -208,7 +208,7 @@
                                                 <p class="font-medium text-slate-900">{{ $order->company_name }}</p>
                                                 <p class="text-[0.7rem] text-slate-500">{{ $order->company_nit ?: ($order->distributor?->name ?? 'Sin NIT') }}</p>
                                             </td>
-                                            <td data-label="Estado"><x-ui.status-badge :status="$order->status" /></td>
+                                            <td data-label="Estado"><x-ui.status-badge :status="$order->displayStatus()" /></td>
                                             <td data-label="Total" class="font-medium tabular-nums text-slate-900">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</td>
                                             <td data-label="Fecha">
                                                 <p>{{ $order->created_at?->format('d/m/Y H:i') }}</p>

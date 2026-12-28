@@ -92,7 +92,7 @@ View contract:
                             <p class="text-xs text-slate-500">{{ $order->created_at?->format('d/m/Y') }} · {{ $order->items_count }} {{ $order->items_count === 1 ? 'producto' : 'productos' }}</p>
                         </div>
                         <p class="text-right font-semibold tabular-nums text-slate-900 md:order-3">{{ $money($order->total_amount) }}</p>
-                        <div class="md:order-2"><x-ui.status-badge :status="$order->status" /></div>
+                        <div class="md:order-2"><x-ui.status-badge :status="$order->displayStatus()" /></div>
                         <div class="flex justify-end gap-2 md:order-4">
                             <a href="{{ route('empresa.orders.show', $order) }}" class="btn btn-ghost" aria-label="Ver {{ $order->oc_number }}">Ver</a>
                             @if($canReorder && $order->items_count > 0)

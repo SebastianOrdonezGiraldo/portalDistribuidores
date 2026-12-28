@@ -47,7 +47,7 @@ View contract:
                         @if($order->contact_email)
                             <li>En unos minutos te llegará el PDF a <strong class="break-all">{{ $order->contact_email }}</strong>.</li>
                         @endif
-                        <li>La cotización tiene vigencia de <strong>1 día</strong>.</li>
+                        <li>La cotización tiene vigencia de <strong>1 día</strong>.@if($order->isQuoteHolding()) Apartamos tus unidades hasta {{ \App\Modules\Orders\Support\PaymentDeadline::quoteLabel($order) }}.@endif</li>
                         <li>Nuestro equipo comercial la revisará. Si quieres confirmarla o ajustarla, escríbele a tu asesor.</li>
                     </ul>
                     <div class="mt-4 flex flex-col gap-2 sm:flex-row">
