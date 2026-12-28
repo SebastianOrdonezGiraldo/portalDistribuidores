@@ -1,9 +1,11 @@
 {{--
 Partial of admin/products/index: result of the last ContaPyme sync.
-- Expects: $contapymeSyncStatus (ContaPymeSyncState::status()).
+- Expects: $contapymeSyncStatus (ContaPymeSyncState::status()) and $contapymeSyncHealth
+  (ContaPymeSyncHealth::summary() while the automatic sync runs, null otherwise).
 --}}
 @php
     $contapymeSyncStatus = $contapymeSyncStatus ?? null;
+    $contapymeSyncHealth = $contapymeSyncHealth ?? null;
     $contapymeSyncState = $contapymeSyncStatus['state'] ?? null;
     $contapymeSyncErrorCount = (int) ($contapymeSyncStatus['error_count'] ?? 0);
     $contapymeSyncErrorGroups = is_array($contapymeSyncStatus['error_groups'] ?? null)
@@ -33,16 +35,19 @@ Partial of admin/products/index: result of the last ContaPyme sync.
     };
     // All good: one line. Anything to look at: the full message.
     $contapymeSyncIsQuiet = $contapymeSyncState === 'completed' && $contapymeSyncErrorCount === 0;
+    $contapymeSyncMissing = $contapymeSyncHealth['missing'] ?? $contapymeSyncUnmappedCount;
+    $contapymeSyncLine = match (true) {
+        $contapymeSyncHealth !== null => $contapymeSyncHealth['healthy'] ? $contapymeSyncHealth['detail'] : $contapymeSyncHealth['title'].'.',
+        filled($contapymeSyncStatus['completed_at'] ?? null) => 'Última sincronización '.\Illuminate\Support\Carbon::parse($contapymeSyncStatus['completed_at'])->diffForHumans().'.',
+        default => $contapymeSyncStatus['message'] ?? '',
+    };
 @endphp
 
-@if($contapymeSyncStatus && $contapymeSyncIsQuiet)
-    <p class="mt-3 text-xs text-slate-500">
-        {{ $contapymeSyncStatus['message'] }}
-        @if($contapymeSyncStatus['completed_at'])
-            <span class="whitespace-nowrap">{{ \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Carbon::parse($contapymeSyncStatus['completed_at'])->diffForHumans()) }}.</span>
-        @endif
-        @if($contapymeSyncUnmappedCount > 0)
-            <a href="{{ route('admin.products.index', ['stock' => 'missing_contapyme']) }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">{{ $contapymeSyncUnmappedCount === 1 ? '1 producto no está en ContaPyme' : $contapymeSyncUnmappedCount.' productos no están en ContaPyme' }}</a>
+@if($contapymeSyncHealth || ($contapymeSyncStatus && $contapymeSyncIsQuiet))
+    <p class="mt-3 text-xs {{ ($contapymeSyncHealth['healthy'] ?? true) ? 'text-slate-500' : 'font-medium text-amber-800' }}">
+        {{ $contapymeSyncLine }}
+        @if($contapymeSyncMissing > 0)
+            <a href="{{ route('admin.products.index', ['stock' => 'missing_contapyme']) }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">{{ $contapymeSyncMissing === 1 ? '1 producto no está en ContaPyme' : $contapymeSyncMissing.' productos no están en ContaPyme' }}</a>
         @endif
     </p>
 @elseif($contapymeSyncStatus)

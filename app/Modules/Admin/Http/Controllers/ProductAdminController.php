@@ -24,6 +24,7 @@ use App\Modules\Catalog\Services\ProductStockService;
 use App\Modules\Catalog\Services\ProductVariantSyncService;
 use App\Modules\Catalog\Support\PriceReview;
 use App\Modules\Categories\Models\Category;
+use App\Modules\Inventory\Services\ContaPymeSyncHealth;
 use App\Modules\Inventory\Services\ContaPymeSyncState;
 use App\Modules\Shared\Enums\DocumentType;
 use App\Modules\Shared\Support\NumberInput;
@@ -76,7 +77,7 @@ class ProductAdminController extends Controller
      * @response 403 {"message":"No autorizado"}
      * @response 422 {"message":"Filtros invalidos"}
      */
-    public function index(Request $request, ContaPymeSyncState $syncState): View
+    public function index(Request $request, ContaPymeSyncState $syncState, ContaPymeSyncHealth $syncHealth): View
     {
         $this->authorize('viewAny', Product::class);
 
@@ -134,6 +135,7 @@ class ProductAdminController extends Controller
             'activeFiltersCount' => $activeFiltersCount,
             'contapymeSyncStatus' => $syncState->status(),
             'contapymeSyncAvailability' => $syncState->availability(),
+            'contapymeSyncHealth' => $syncState->isRunningAutomatically() ? $syncHealth->summary() : null,
         ]);
     }
 

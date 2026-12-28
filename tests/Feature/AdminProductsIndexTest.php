@@ -8,12 +8,14 @@ use App\Modules\Catalog\Models\ProductAttribute;
 use App\Modules\Catalog\Models\ProductAttributeValue;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Categories\Models\Category;
+use App\Modules\Inventory\Models\ContaPymeSyncRun;
 use App\Modules\Inventory\Services\ContaPymeSyncState;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfWrapper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
 
@@ -604,6 +606,36 @@ class AdminProductsIndexTest extends TestCase
         );
     }
 
+    public function test_automatic_sync_only_says_when_the_last_one_was(): void
+    {
+        $admin = User::factory()->admin()->create();
+        Cache::flush();
+        config(['contapyme.enabled' => true, 'contapyme.stock_stale_after' => 900]);
+
+        $run = ContaPymeSyncRun::query()->create([
+            'id' => (string) Str::uuid(),
+            'origin' => 'scheduled',
+            'mode' => 'full',
+            'status' => 'completed',
+            'finished_at' => now()->subMinutes(2),
+        ]);
+        $state = app(ContaPymeSyncState::class);
+        $state->queueWithContext('scheduled', (string) Str::uuid());
+        $state->markRunning();
+
+        $this->actingAs($admin)->get('/admin/products')
+            ->assertOk()
+            ->assertSee('Última sincronización '.$run->finished_at->diffForHumans().'.')
+            ->assertDontSee('Sincronización ContaPyme en curso.');
+
+        // Too long without a good one: it still has to be noticed.
+        $run->update(['finished_at' => now()->subHours(3)]);
+
+        $this->actingAs($admin)->get('/admin/products')
+            ->assertOk()
+            ->assertSee('ContaPyme no se sincroniza desde');
+    }
+
     public function test_products_page_enables_contapyme_sync_after_completion(): void
     {
         $admin = User::factory()->admin()->create();
@@ -619,7 +651,7 @@ class AdminProductsIndexTest extends TestCase
             ->get('/admin/products');
 
         $response->assertOk();
-        $response->assertSee('Sincronización ContaPyme completada.');
+        $response->assertSee('Última sincronización');
         $response->assertSee('Sincronizar stock ContaPyme');
         $this->assertDoesNotMatchRegularExpression(
             '/<button[^>]*data-contapyme-sync-button[^>]*disabled/',
