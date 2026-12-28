@@ -616,6 +616,7 @@ En producción, los archivos del disco público (fotos de productos, PDFs de cot
 Al subir una foto, la cola crea dos copias WebP (600 px para tarjetas y 1200 px para la ficha). La original nunca se modifica y se muestra mientras no exista la copia.
 
 ```bash
+cd /var/www/portalDistribuidores/current
 php artisan photos:generate-sizes --dry-run   # cuenta las pendientes
 php artisan photos:generate-sizes --limit=5   # genera unas pocas
 php artisan photos:generate-sizes             # genera el resto
@@ -661,6 +662,11 @@ sudo -u www-data php artisan tinker
 ---
 
 ## 12. Operación en producción
+
+> **Carpeta de los comandos en el VPS:** el código activo está en `current`. Antes de
+> cualquier `php artisan`, entra a `/var/www/portalDistribuidores/current` (producción) o
+> `/var/www/portalDistribuidores-staging/current` (staging). La carpeta de arriba conserva una
+> copia vieja del código y del `.env`: un comando corrido allí puede no hacer nada, sin avisar.
 
 ### Reiniciar servicios
 
@@ -715,7 +721,7 @@ sudo -u www-data php artisan event:cache
 
 ```bash
 # Logs diarios de Laravel
-tail -f /var/www/portal-distribuidores/storage/logs/laravel.log
+tail -f /var/www/portalDistribuidores/current/storage/logs/laravel*.log
 
 # Logs de acceso y errores de Nginx
 tail -f /var/log/nginx/portal-distribuidores.access.log
@@ -740,27 +746,10 @@ sudo -u www-data php artisan up
 
 ## 13. Flujo recomendado de deploy (actualizaciones)
 
-Para actualizar el código en producción, usar el script incluido en el repositorio:
-
-```bash
-cd /var/www/portalDistribuidores
-sudo bash deploy.sh
-```
-
-> Dar permiso de ejecución la primera vez: `chmod +x deploy.sh`
-
-El script ejecuta automáticamente los siguientes pasos:
-
-1. `git pull` desde la rama activa
-2. `composer install --no-dev --optimize-autoloader`
-3. `php artisan migrate --force`
-4. Limpieza y regeneración de cachés (config, route, view, event)
-5. `npm ci --omit=dev && npm run build`
-6. Ajuste de permisos en `storage/` y `bootstrap/cache/`
-7. Instalación/verificación de la unidad systemd y reinicio del worker correspondiente
-8. `systemctl reload php8.3-fpm`
-
-El script verifica previamente que existan PHP, Composer, npm y el archivo `.env`. Si alguna verificación falla, el proceso se detiene antes de realizar cambios.
+Los deploys salen de GitHub Actions, no del VPS: `develop` publica staging al unir un PR y producción se
+promueve a mano desde `master`. El VPS no ejecuta Git, Composer ni npm; recibe el artefacto probado en CI
+y cambia `current` al release nuevo. Ver [`STAGING.md`](./STAGING.md) y [`CI_CD_SETUP.md`](./CI_CD_SETUP.md);
+el uso manual de `deploy.sh` está en la sección 12 de [`DEPLOY.md`](./DEPLOY.md).
 
 ### Tareas programadas
 
@@ -771,8 +760,8 @@ en `routes/console.php` y usa el mismo dispatcher/job del botón manual.
 activo y confirma la tarea con `php artisan schedule:list`:
 
 ```bash
-* * * * * www-data cd /var/www/portalDistribuidores && /usr/bin/php artisan schedule:run >> /var/log/laravel/scheduler-production.log 2>&1
-* * * * * www-data cd /var/www/portalDistribuidores-staging && /usr/bin/php artisan schedule:run >> /var/log/laravel/scheduler-staging.log 2>&1
+* * * * * www-data cd /var/www/portalDistribuidores/current && /usr/bin/php artisan schedule:run >> /var/log/laravel/scheduler-production.log 2>&1
+* * * * * www-data cd /var/www/portalDistribuidores-staging/current && /usr/bin/php artisan schedule:run >> /var/log/laravel/scheduler-staging.log 2>&1
 ```
 
 Verificar la tarea registrada con:
@@ -811,11 +800,13 @@ tail -f /var/log/laravel/scheduler-staging.log
 
 ## 15. Troubleshooting
 
+> Los comandos se corren desde `current`: ver el aviso de la [sección 12](#12-operación-en-producción).
+
 ### La app muestra error 500
 
 ```bash
 # Revisar logs de Laravel
-tail -f /var/www/portal-distribuidores/storage/logs/laravel.log
+tail -f /var/www/portalDistribuidores/current/storage/logs/laravel*.log
 
 # Verificar permisos
 ls -la /var/www/portal-distribuidores/storage/

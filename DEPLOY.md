@@ -470,6 +470,11 @@ ls -la /var/www/portal-distribuidores/bootstrap/cache/
 
 ## 12. Actualizaciones futuras con artefactos atomicos
 
+> Las secciones 4 a 11 son para la primera instalacion. Desde el primer deploy atomico, el codigo
+> activo esta en `/var/www/portalDistribuidores/current` (staging:
+> `/var/www/portalDistribuidores-staging/current`) y todo `php artisan` se corre desde alli. La carpeta
+> de arriba conserva una copia vieja del codigo y del `.env`.
+
 Los workflows construyen las dependencias y assets una sola vez. El VPS recibe
 `portal.tar.gz`, `manifest.json` y `SHA256SUMS`; no ejecuta Git, Composer ni npm.
 El uso manual de bajo nivel es:
@@ -496,7 +501,7 @@ Si el smoke check falla:
 
 1. Revisar el log del job de deploy en GitHub Actions
 2. Revisar logs del VPS:
-   - `tail -f storage/logs/laravel.log`
+   - `tail -f /var/www/portalDistribuidores/current/storage/logs/laravel*.log` (o `portalDistribuidores-staging`)
    - `systemctl status laravel-queue-staging` o `systemctl status laravel-queue`
    - `systemctl status php8.3-fpm`
 3. Confirmar respuesta manual:
@@ -655,6 +660,7 @@ en `/etc/cron.d`, activa `cron.service`, prepara el log y valida que
 cat /etc/cron.d/portal-distribuidores-production
 cat /etc/cron.d/portal-distribuidores-staging
 systemctl status cron
+cd /var/www/portalDistribuidores/current
 sudo -u www-data php artisan schedule:list
 tail -f /var/log/laravel/scheduler-production.log
 tail -f /var/log/laravel/scheduler-staging.log
@@ -672,6 +678,7 @@ ejecuciones que llevan al menos 15 minutos en `queued` sin haber iniciado y
 libera únicamente el estado operativo de ContaPyme:
 
 ```bash
+cd /var/www/portalDistribuidores/current   # o portalDistribuidores-staging/current
 sudo -u www-data php artisan contapyme:recover-sync-state --older-than=15 --force
 ```
 
