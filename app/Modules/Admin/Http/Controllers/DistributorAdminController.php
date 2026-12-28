@@ -8,23 +8,24 @@ use App\Modules\Admin\Http\Requests\AssignAdvisorRequest;
 use App\Modules\Admin\Http\Requests\StoreDistributorRequest;
 use App\Modules\Admin\Http\Requests\UpdateDistributorRequest;
 use App\Modules\Admin\Http\Requests\UpdateDistributorTierRequest;
-use App\Modules\AuthAccess\Mail\DistributorAccountActivatedMail;
-use App\Modules\AuthAccess\Mail\DistributorRejectedMail;
+use App\Modules\AuthAccess\Enums\NoticeResult;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\AuthAccess\Queries\DistributorSearch;
+use App\Modules\AuthAccess\Services\AccountInvitationService;
+use App\Modules\AuthAccess\Services\DistributorStatusService;
 use App\Modules\AuthAccess\Services\DistributorTierService;
 use App\Modules\Company\Models\CompanyIdentityRequest;
 use App\Modules\Orders\Models\CommercialAdvisor;
-use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Enums\OrderStatus;
+use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -32,7 +33,22 @@ class DistributorAdminController extends Controller
 {
     private const RECENT_ORDERS_LIMIT = 5;
 
+    private const HISTORY_LIMIT = 20;
+
     private const WITHOUT_ADVISOR = 'none';
+
+    /** Remembers the list the admin came from, so "Volver" keeps its search. */
+    private const LIST_SESSION_KEY = 'admin.distributors.list';
+
+    /** Tabs of the list: the filters each one stands for. */
+    private const INDEX_TABS = [
+        'all' => [],
+        'pending' => ['status' => 'pending_review'],
+        'without_advisor' => ['status' => 'active', 'advisor' => self::WITHOUT_ADVISOR],
+        'active' => ['status' => 'active'],
+        'suspended' => ['status' => 'suspended'],
+        'gold' => ['tier' => 'oro'],
+    ];
 
     /**
      * Listar distribuidores.
@@ -41,9 +57,8 @@ class DistributorAdminController extends Controller
      *
      * @authenticated
      *
-     * @queryParam q string Busqueda por nombre. Example: Distribuciones
+     * @queryParam q string Nombre, NIT, contacto, correo, telefono o ciudad. Example: Distribuciones
      * @queryParam status string Estado exacto. Example: active
-     * @queryParam status_group string Grupo de estado. Example: non_active
      * @queryParam relation string with_users, without_users, with_orders, without_orders. Example: with_users
      * @queryParam advisor string ID del asesor, o none para empresas sin asesor. Example: 1
      * @queryParam sort string Orden. Example: newest
@@ -59,8 +74,7 @@ class DistributorAdminController extends Controller
 
         $statusOptions = $this->statusLabels();
         $relationOptions = ['with_users', 'without_users', 'with_orders', 'without_orders'];
-        $statusGroupOptions = ['non_active'];
-        $sortOptions = ['newest', 'oldest', 'name_asc', 'name_desc', 'users_desc', 'orders_desc'];
+        $sortOptions = ['newest', 'oldest', 'name_asc', 'name_desc', 'orders_desc'];
         $perPageOptions = [15, 30, 60];
         $tierOptions = $this->tierLabels();
         $advisors = CommercialAdvisor::query()->orderBy('name')->get();
@@ -68,7 +82,6 @@ class DistributorAdminController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', Rule::in(array_keys($statusOptions))],
-            'status_group' => ['nullable', 'string', Rule::in($statusGroupOptions)],
             'relation' => ['nullable', 'string', Rule::in($relationOptions)],
             'tier' => ['nullable', 'string', Rule::enum(DistributorTier::class)],
             'advisor' => ['nullable', 'string', Rule::in([self::WITHOUT_ADVISOR, ...$advisors->modelKeys()])],
@@ -79,7 +92,6 @@ class DistributorAdminController extends Controller
         $filters = array_merge([
             'q' => null,
             'status' => null,
-            'status_group' => null,
             'relation' => null,
             'tier' => null,
             'advisor' => null,
@@ -87,55 +99,33 @@ class DistributorAdminController extends Controller
             'per_page' => 15,
         ], $filters);
 
-        $filteredQuery = Distributor::query()
-            ->when(! empty($filters['q']), function ($query) use ($filters) {
-                $term = trim((string) $filters['q']);
-
-                $query->where('name', 'like', "%{$term}%");
-            })
+        $distributors = Distributor::query()
+            ->when(filled($filters['q']), fn ($query) => DistributorSearch::apply($query, (string) $filters['q']))
             ->when(! empty($filters['status']), fn ($query) => $query->where('status', $filters['status']))
-            ->when($filters['status_group'] === 'non_active', fn ($query) => $query->where('status', '!=', DistributorStatus::Active->value))
             ->when($filters['relation'] === 'with_users', fn ($query) => $query->has('user'))
             ->when($filters['relation'] === 'without_users', fn ($query) => $query->doesntHave('user'))
             ->when($filters['relation'] === 'with_orders', fn ($query) => $query->has('orders'))
             ->when($filters['relation'] === 'without_orders', fn ($query) => $query->doesntHave('orders'))
             ->when(! empty($filters['tier']), fn ($query) => $query->where('tier', $filters['tier']))
             ->when($filters['advisor'] === self::WITHOUT_ADVISOR, fn ($query) => $query->whereNull('commercial_advisor_id'))
-            ->when(is_numeric($filters['advisor']), fn ($query) => $query->where('commercial_advisor_id', (int) $filters['advisor']));
-
-        $distributors = (clone $filteredQuery)
-            ->withCount(['user', 'orders'])
-            ->with(['user:id,distributor_id,name,email,role,email_verified_at,created_at', 'commercialAdvisor'])
-            ->withSum('orders as orders_total_amount', 'total_amount')
+            ->when(is_numeric($filters['advisor']), fn ($query) => $query->where('commercial_advisor_id', (int) $filters['advisor']))
+            ->withCount('orders')
             ->withMax('orders as latest_order_at', 'created_at')
+            ->with(['user:id,distributor_id,name,email,email_verified_at', 'commercialAdvisor'])
             ->when($filters['sort'] === 'newest', fn ($query) => $query->latest())
             ->when($filters['sort'] === 'oldest', fn ($query) => $query->oldest())
             ->when($filters['sort'] === 'name_asc', fn ($query) => $query->orderBy('name'))
             ->when($filters['sort'] === 'name_desc', fn ($query) => $query->orderByDesc('name'))
-            ->when($filters['sort'] === 'users_desc', fn ($query) => $query->orderByDesc('user_count')->orderBy('name'))
             ->when($filters['sort'] === 'orders_desc', fn ($query) => $query->orderByDesc('orders_count')->orderBy('name'))
+            ->orderBy('id')
             ->paginate((int) $filters['per_page'])
             ->withQueryString();
 
-        /** @var EloquentCollection<int, Distributor> $paginatedItems */
-        $paginatedItems = $distributors->getCollection();
-        $this->hydrateRecentOrders($paginatedItems);
-
-        $metrics = [
-            'total_distributors' => (clone $filteredQuery)->count(),
-            'active_distributors' => (clone $filteredQuery)->where('status', DistributorStatus::Active->value)->count(),
-            'inactive_distributors' => (clone $filteredQuery)->where('status', '!=', DistributorStatus::Active->value)->count(),
-            'pending_distributors' => (clone $filteredQuery)->where('status', DistributorStatus::PendingReview->value)->count(),
-            'with_users' => (clone $filteredQuery)->has('user')->count(),
-            'with_orders' => (clone $filteredQuery)->has('orders')->count(),
-            'silver_distributors' => (clone $filteredQuery)->where('tier', DistributorTier::Silver->value)->count(),
-            'gold_distributors' => (clone $filteredQuery)->where('tier', DistributorTier::Gold->value)->count(),
-        ];
+        $request->session()->put(self::LIST_SESSION_KEY, $request->query());
 
         $activeFiltersCount = collect([
             $filters['q'],
             $filters['status'],
-            $filters['status_group'],
             $filters['relation'],
             $filters['tier'],
             $filters['advisor'],
@@ -151,66 +141,37 @@ class DistributorAdminController extends Controller
             'advisors' => $advisors,
             'sortOptions' => $sortOptions,
             'perPageOptions' => $perPageOptions,
-            'metrics' => $metrics,
+            'tabs' => $this->indexTabs($filters),
             'identityRequests' => CompanyIdentityRequest::query()->pending()->oldest('id')->get(),
             'activeFiltersCount' => $activeFiltersCount,
-            'recentOrdersLimit' => self::RECENT_ORDERS_LIMIT,
         ]);
     }
 
     /**
-     * @param  EloquentCollection<int, Distributor>  $distributors
+     * The counts are always of every company, whatever the search or the open tab.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, array{filters: array<string, string>, count: int, current: bool}>
      */
-    private function hydrateRecentOrders(EloquentCollection $distributors): void
+    private function indexTabs(array $filters): array
     {
-        if ($distributors->isEmpty()) {
-            return;
-        }
+        $groups = Distributor::query()->toBase()
+            ->selectRaw('status, tier, case when commercial_advisor_id is null then 1 else 0 end as without_advisor, count(*) as total')
+            ->groupByRaw('status, tier, case when commercial_advisor_id is null then 1 else 0 end')
+            ->get();
 
-        $distributorIds = $distributors->pluck('id')->all();
+        $applied = array_filter(Arr::only($filters, ['status', 'tier', 'advisor', 'relation']));
+        ksort($applied);
 
-        $recentOrderIds = DB::query()
-            ->fromSub(
-                Order::query()
-                    ->select(['id', 'distributor_id'])
-                    ->selectRaw('ROW_NUMBER() OVER (PARTITION BY distributor_id ORDER BY created_at DESC, id DESC) as row_num')
-                    ->whereIn('distributor_id', $distributorIds),
-                'ranked_orders'
-            )
-            ->where('row_num', '<=', self::RECENT_ORDERS_LIMIT)
-            ->pluck('id');
+        return collect(self::INDEX_TABS)->map(function (array $tab) use ($groups, $applied): array {
+            $matches = $groups
+                ->when(isset($tab['status']), fn ($rows) => $rows->where('status', $tab['status'] ?? null))
+                ->when(isset($tab['tier']), fn ($rows) => $rows->where('tier', $tab['tier'] ?? null))
+                ->when(isset($tab['advisor']), fn ($rows) => $rows->where('without_advisor', 1));
+            ksort($tab);
 
-        $recentOrders = Order::query()
-            ->with(['user', 'items'])
-            ->withCount('items')
-            ->whereIn('id', $recentOrderIds)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('distributor_id');
-
-        $statusSummary = Order::query()
-            ->selectRaw('distributor_id, status, COUNT(*) as total')
-            ->whereIn('distributor_id', $distributorIds)
-            ->groupBy('distributor_id', 'status')
-            ->get()
-            ->groupBy('distributor_id')
-            ->map(function (Collection $rows): array {
-                $counts = $rows->mapWithKeys(function ($row): array {
-                    $status = $row->status->value;
-
-                    return [$status => (int) $row->total];
-                });
-
-                return collect(OrderStatus::cases())
-                    ->mapWithKeys(fn (OrderStatus $status) => [$status->value => (int) ($counts[$status->value] ?? 0)])
-                    ->all();
-            });
-
-        $distributors->each(function (Distributor $distributor) use ($recentOrders, $statusSummary): void {
-            $distributor->setRelation('recent_orders', $recentOrders->get($distributor->id, collect()));
-            $distributor->setAttribute('order_status_summary', $statusSummary->get($distributor->id, []));
-        });
+            return ['filters' => $tab, 'count' => (int) $matches->sum('total'), 'current' => $tab === $applied];
+        })->all();
     }
 
     public function create(): View
@@ -219,49 +180,73 @@ class DistributorAdminController extends Controller
 
         return view('admin.distributors.form', [
             'distributor' => new Distributor,
-            'statusOptions' => $this->statusLabels(),
-            'tierOptions' => $this->tierLabels(),
             'advisors' => $this->selectableAdvisors(),
+            'listUrl' => $this->listUrl(),
+            'invitationDays' => AccountInvitationService::daysValid(),
         ]);
     }
 
     /**
      * Crear distribuidor.
      *
+     * Con send_invitation crea tambien la cuenta del contacto y le envia el enlace para su contrasena.
+     *
      * @group Admin
      *
      * @authenticated
      *
-     * @bodyParam name string required Nombre. Example: Distribuciones Medicas SAS
-     * @bodyParam status string required Estado. Example: active
-     *
-     * @response 302 {"redirect":"admin.distributors.index|admin.distributors.edit|admin.distributors.create"}
+     * @response 302 {"redirect":"admin.distributors.edit"}
      * @response 403 {"message":"No autorizado"}
      * @response 422 {"message":"Datos invalidos"}
      */
-    public function store(StoreDistributorRequest $request): RedirectResponse
+    public function store(StoreDistributorRequest $request, AccountInvitationService $invitations): RedirectResponse
     {
         $this->authorize('create', Distributor::class);
-        $distributor = Distributor::create($request->validated());
+        $data = $request->safe()->except('send_invitation');
 
-        return $this->redirectAfterSave($request, $distributor, true);
+        [$distributor, $account] = DB::transaction(function () use ($data, $request, $invitations): array {
+            $distributor = Distributor::create(['status' => DistributorStatus::Active, ...$data]);
+
+            return [$distributor, $request->boolean('send_invitation') ? $invitations->createAccount($distributor) : null];
+        });
+
+        $redirect = redirect()->route('admin.distributors.edit', $distributor);
+
+        return $account === null
+            ? $redirect->with('status', 'Empresa creada. Todavía no tiene cuenta de acceso.')
+            : $this->withInvitationResult($redirect, $invitations->send($account), $account, 'Empresa creada. ');
     }
 
-    public function edit(Distributor $distributor): View
+    public function edit(Distributor $distributor, AccountInvitationService $invitations): View
     {
         $this->authorize('update', $distributor);
+        $distributor->load(['user', 'commercialAdvisor']);
+        $account = $distributor->user;
 
         return view('admin.distributors.form', [
-            'distributor' => $distributor->loadCount(['user', 'orders'])->load(['tierChangedBy', 'user']),
+            'distributor' => $distributor,
             'identityRequest' => $distributor->identityRequests()->pending()->latest('id')->first(),
-            'statusOptions' => $this->statusLabels(),
-            'tierOptions' => $this->tierLabels(),
             'advisors' => $this->selectableAdvisors($distributor),
+            'listUrl' => $this->listUrl(),
+            'recentOrders' => $distributor->orders()->latest()->latest('id')->limit(self::RECENT_ORDERS_LIMIT)
+                ->get(['id', 'oc_number', 'status', 'quote_expired_at', 'total_amount', 'created_at']),
+            'ordersCount' => $distributor->orders()->count(),
+            'ordersInProgress' => $distributor->orders()->inProgress()->count(),
+            // Orders that are worth money: neither cancelled, rejected, in review nor expired quotes.
+            'ordersTotal' => (float) $distributor->orders()
+                ->whereIn('status', OrderStatus::commerciallyCounted())
+                ->where(fn ($query) => $query->where('status', '!=', OrderStatus::Submitted->value)->orWhereNull('quote_expired_at'))
+                ->sum('total_amount'),
+            'invitationSentAt' => $account !== null && $account->email_verified_at === null ? $invitations->sentAt($account) : null,
+            'invitationDays' => AccountInvitationService::daysValid(),
+            'history' => $distributor->history()->latest('id')->limit(self::HISTORY_LIMIT)->get(),
         ]);
     }
 
     /**
      * Actualizar distribuidor.
+     *
+     * El estado no se cambia aqui: usa el endpoint de estado.
      *
      * @group Admin
      *
@@ -269,24 +254,80 @@ class DistributorAdminController extends Controller
      *
      * @urlParam distributor integer required ID de distribuidor. Example: 7
      *
-     * @bodyParam name string required Nombre. Example: Distribuciones Medicas SAS
-     * @bodyParam status string required Estado. Example: active
-     *
-     * @response 302 {"redirect":"admin.distributors.index|admin.distributors.edit|admin.distributors.create"}
+     * @response 302 {"redirect":"admin.distributors.edit"}
      * @response 403 {"message":"No autorizado"}
      * @response 404 {"message":"Distribuidor no encontrado"}
      * @response 422 {"message":"Datos invalidos"}
      */
-    public function update(UpdateDistributorRequest $request, Distributor $distributor): RedirectResponse
+    public function update(UpdateDistributorRequest $request, Distributor $distributor, DistributorTierService $tierService): RedirectResponse
     {
         $this->authorize('update', $distributor);
-        $previousAdvisorId = $distributor->commercial_advisor_id;
-        $previousStatus = $distributor->status;
-        $distributor->update($request->validated());
-        $this->statusChanged($distributor, $previousStatus);
-        $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
+        $tier = DistributorTier::tryFrom((string) $request->validated('tier'));
 
-        return $this->redirectAfterSave($request, $distributor, false);
+        if ($tier !== null && $tier !== $distributor->tier) {
+            $this->authorize('updateTier', $distributor);
+        }
+
+        DB::transaction(function () use ($request, $distributor, $tierService, $tier): void {
+            $distributor->update($request->safe()->except('tier'));
+
+            if ($tier !== null) {
+                /** @var User $admin */
+                $admin = $request->user();
+                $tierService->changeTier($distributor, $tier, $admin);
+            }
+        });
+
+        return redirect()->route('admin.distributors.edit', $distributor)->with('status', 'Cambios guardados.');
+    }
+
+    /**
+     * Invitar al contacto de una empresa.
+     *
+     * Crea la cuenta si no existe y envia el enlace para que el cliente escriba su contrasena.
+     *
+     * @group Admin
+     *
+     * @authenticated
+     *
+     * @urlParam distributor integer required ID de distribuidor. Example: 7
+     *
+     * @response 302 {"redirect":"admin.distributors.edit"}
+     * @response 403 {"message":"No autorizado"}
+     */
+    public function invite(Distributor $distributor, AccountInvitationService $invitations): RedirectResponse
+    {
+        $this->authorize('update', $distributor);
+        $redirect = redirect()->route('admin.distributors.edit', $distributor);
+
+        if (! $distributor->isActive()) {
+            return $redirect->with('error', 'Activa la empresa antes de invitar a su contacto.');
+        }
+
+        $account = $distributor->user;
+
+        if ($account?->email_verified_at !== null) {
+            return $redirect->with('error', 'El cliente ya usa su cuenta. Si olvidó la contraseña, puede recuperarla desde el inicio de sesión.');
+        }
+
+        if ($account !== null && ! $account->is_active) {
+            return $redirect->with('error', 'La cuenta está desactivada. Actívala antes de enviar la invitación.');
+        }
+
+        try {
+            $account ??= $invitations->createAccount($distributor);
+        } catch (DomainException $exception) {
+            return $redirect->with('error', $exception->getMessage());
+        }
+
+        return $this->withInvitationResult($redirect, $invitations->send($account), $account);
+    }
+
+    private function withInvitationResult(RedirectResponse $redirect, NoticeResult $result, User $account, string $prefix = ''): RedirectResponse
+    {
+        return $result === NoticeResult::Sent
+            ? $redirect->with('status', "{$prefix}Enviamos la invitación a {$account->email}.")
+            : $redirect->with('warning', "{$prefix}La cuenta existe, pero el correo a {$account->email} no salió. Vuelve a enviar la invitación.");
     }
 
     /**
@@ -308,7 +349,7 @@ class DistributorAdminController extends Controller
         $this->authorize('delete', $distributor);
 
         if ($distributor->user()->exists()) {
-            return back()->with('error', 'No se puede eliminar el distribuidor porque tiene un usuario asociado. Desactívalo o elimina ese usuario primero.');
+            return back()->with('error', 'No se puede eliminar: la empresa tiene una cuenta de acceso. Suspéndela para quitarle el acceso.');
         }
 
         $ordersCount = $distributor->orders()->count();
@@ -316,18 +357,18 @@ class DistributorAdminController extends Controller
         if ($ordersCount > 0) {
             $label = $ordersCount === 1 ? 'pedido asociado' : 'pedidos asociados';
 
-            return back()->with('error', "No se puede eliminar el distribuidor porque tiene {$ordersCount} {$label}. Conserva el historial comercial y desactívalo.");
+            return back()->with('error', "No se puede eliminar: la empresa tiene {$ordersCount} {$label}. Suspéndela para quitarle el acceso.");
         }
 
         $distributor->delete();
 
-        return redirect()->route('admin.distributors.index')->with('status', 'Distribuidor eliminado.');
+        return redirect()->route('admin.distributors.index')->with('status', 'Empresa eliminada.');
     }
 
     /**
      * Cambiar estado de distribuidor.
      *
-     * Al activar, intenta notificar al usuario asociado.
+     * Aprobar, reactivar y rechazar avisan al cliente por correo; suspender no.
      *
      * @group Admin
      *
@@ -335,56 +376,56 @@ class DistributorAdminController extends Controller
      *
      * @urlParam distributor integer required ID de distribuidor. Example: 7
      *
-     * @bodyParam status string required Nuevo estado. Example: active
+     * @bodyParam status string required active, rejected o suspended. Example: active
+     * @bodyParam commercial_advisor_id integer Asesor, al aprobar. Example: 1
+     * @bodyParam rejection_reason string Motivo que recibe el cliente. Obligatorio al rechazar. Example: Falta el RUT
+     * @bodyParam suspension_note string Motivo interno de la suspension. Example: Cartera vencida
      *
      * @response 302 {"redirect":"back"}
      * @response 403 {"message":"No autorizado"}
      * @response 422 {"message":"Estado invalido"}
      */
-    public function setStatus(Request $request, Distributor $distributor): RedirectResponse
+    public function setStatus(Request $request, Distributor $distributor, DistributorStatusService $statusService): RedirectResponse
     {
         $this->authorize('update', $distributor);
 
         $payload = $request->validate([
-            'status' => ['required', 'string', Rule::in($this->statusValues())],
+            'status' => ['required', 'string', Rule::enum(DistributorStatus::class)],
             // Approving a request chooses the advisor in the same step.
             'commercial_advisor_id' => ['sometimes', 'required', 'integer', Rule::exists('commercial_advisors', 'id')->where('is_active', true)],
             'rejection_reason' => ['nullable', 'required_if:status,'.DistributorStatus::Rejected->value, 'string', 'max:500'],
+            'suspension_note' => ['nullable', 'string', 'max:500'],
         ], [
             'commercial_advisor_id.*' => 'Elige el asesor que atenderá a esta empresa.',
             'rejection_reason.required_if' => 'Escribe el motivo: el cliente lo recibirá por correo.',
         ]);
 
-        $previousStatus = $distributor->status;
-        $previousAdvisorId = $distributor->commercial_advisor_id;
         $status = DistributorStatus::from($payload['status']);
 
-        if (isset($payload['commercial_advisor_id'])) {
-            $distributor->update(['commercial_advisor_id' => $payload['commercial_advisor_id']]);
-            $distributor->unsetRelation('commercialAdvisor');
-            $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
-        }
-
-        if ($status === DistributorStatus::Active && ! $distributor->commercialAdvisor?->is_active) {
+        try {
+            $notice = $statusService->change($distributor, $status, $payload['commercial_advisor_id'] ?? null, match ($status) {
+                DistributorStatus::Rejected => $payload['rejection_reason'],
+                DistributorStatus::Suspended => $payload['suspension_note'] ?? null,
+                default => null,
+            });
+        } catch (DomainException $exception) {
             return redirect()
                 ->route('admin.distributors.edit', $distributor)
-                ->withErrors(['commercial_advisor_id' => 'Elige el asesor comercial antes de activar esta empresa.']);
+                ->withErrors([$status === DistributorStatus::Active ? 'commercial_advisor_id' : 'status' => $exception->getMessage()]);
         }
 
-        $distributor->update([
-            'status' => $status,
-            'rejection_reason' => $status === DistributorStatus::Rejected ? $payload['rejection_reason'] : null,
-        ]);
-        $this->statusChanged($distributor, $previousStatus);
-
         $message = match ($status) {
-            DistributorStatus::Active => 'Distribuidor activado.',
-            DistributorStatus::PendingReview => 'Distribuidor marcado como pendiente de revisión.',
-            DistributorStatus::Rejected => 'Distribuidor rechazado.',
-            DistributorStatus::Suspended => 'Distribuidor suspendido.',
+            DistributorStatus::Active => 'Empresa activa.',
+            DistributorStatus::Rejected => 'Solicitud rechazada.',
+            default => 'Empresa suspendida.',
         };
 
-        return back()->with('status', $message);
+        return match ($notice) {
+            NoticeResult::Sent => back()->with('status', "{$message} Le avisamos al cliente por correo."),
+            NoticeResult::NoAccount => back()->with('status', "{$message} No tiene una cuenta activa, así que nadie recibió correo."),
+            NoticeResult::Failed => back()->with('warning', "{$message} El correo al cliente no salió: avísale tú."),
+            NoticeResult::NotNeeded => back()->with('status', $message),
+        };
     }
 
     /**
@@ -419,7 +460,7 @@ class DistributorAdminController extends Controller
         $tierService->changeTier($distributor, $tier, $admin);
 
         if ($previousTier === $tier) {
-            return back()->with('status', "El distribuidor ya estaba en nivel {$tier->label()}.");
+            return back()->with('status', "La empresa ya estaba en {$tier->label()}.");
         }
 
         return back()->with('status', "Nivel comercial actualizado a {$tier->label()}.");
@@ -435,23 +476,25 @@ class DistributorAdminController extends Controller
      * @bodyParam distributor_ids integer[] required Empresas seleccionadas. Example: [7, 9]
      * @bodyParam assign_advisor_id integer required Asesor activo. Example: 1
      *
+     * @response 200 {"message":"Asignada a Ana"}
      * @response 302 {"redirect":"back"}
      * @response 403 {"message":"No autorizado"}
      * @response 422 {"message":"Seleccion invalida"}
      */
-    public function assignAdvisor(AssignAdvisorRequest $request): RedirectResponse
+    public function assignAdvisor(AssignAdvisorRequest $request): JsonResponse|RedirectResponse
     {
         $advisor = CommercialAdvisor::query()->findOrFail($request->integer('assign_advisor_id'));
         $distributors = Distributor::query()->whereKey($request->validated('distributor_ids'))->get();
         $distributors->each(fn (Distributor $distributor) => $this->authorize('update', $distributor));
 
-        DB::transaction(function () use ($distributors, $advisor, $request): void {
-            foreach ($distributors as $distributor) {
-                $previousAdvisorId = $distributor->commercial_advisor_id;
-                $distributor->update(['commercial_advisor_id' => $advisor->id]);
-                $this->logAdvisorChange($request, $distributor, $previousAdvisorId);
-            }
+        DB::transaction(function () use ($distributors, $advisor): void {
+            $distributors->each(fn (Distributor $distributor) => $distributor->update(['commercial_advisor_id' => $advisor->id]));
         });
+
+        // Changed in the row of the list.
+        if ($request->expectsJson()) {
+            return response()->json(['message' => "Asignada a {$advisor->name}"]);
+        }
 
         $count = $distributors->count();
 
@@ -474,23 +517,9 @@ class DistributorAdminController extends Controller
             ->get();
     }
 
-    private function logAdvisorChange(Request $request, Distributor $distributor, ?int $previousAdvisorId): void
+    private function listUrl(): string
     {
-        if ($distributor->commercial_advisor_id === $previousAdvisorId) {
-            return;
-        }
-
-        Log::info('distributor.advisor_changed', [
-            'distributor_id' => $distributor->id,
-            'from_advisor_id' => $previousAdvisorId,
-            'to_advisor_id' => $distributor->commercial_advisor_id,
-            'changed_by_id' => $request->user()?->id,
-        ]);
-    }
-
-    private function statusValues(): array
-    {
-        return array_keys($this->statusLabels());
+        return route('admin.distributors.index', (array) session(self::LIST_SESSION_KEY, []));
     }
 
     /**
@@ -511,58 +540,5 @@ class DistributorAdminController extends Controller
         return collect(DistributorTier::cases())
             ->mapWithKeys(fn (DistributorTier $tier) => [$tier->value => $tier->label()])
             ->all();
-    }
-
-    private function redirectAfterSave(Request $request, Distributor $distributor, bool $created): RedirectResponse
-    {
-        $status = $created ? 'Distribuidor creado.' : 'Distribuidor actualizado.';
-        $afterSave = (string) $request->input('after_save', 'index');
-
-        if ($afterSave === 'stay') {
-            return redirect()->route('admin.distributors.edit', $distributor)->with('status', $status);
-        }
-
-        if ($afterSave === 'new') {
-            return redirect()->route('admin.distributors.create')->with('status', $status.' Puedes crear otro.');
-        }
-
-        return redirect()->route('admin.distributors.index')->with('status', $status);
-    }
-
-    /** The client hears about every approval and rejection, wherever the admin made it. */
-    private function statusChanged(Distributor $distributor, DistributorStatus $previous): void
-    {
-        if ($distributor->status === $previous) {
-            return;
-        }
-
-        if ($distributor->status === DistributorStatus::Active) {
-            $distributor->update(['rejection_reason' => null]);
-            $this->notifyUser($distributor, DistributorAccountActivatedMail::class);
-        }
-
-        if ($distributor->status === DistributorStatus::Rejected) {
-            $this->notifyUser($distributor, DistributorRejectedMail::class);
-        }
-    }
-
-    /** @param  class-string<DistributorAccountActivatedMail|DistributorRejectedMail>  $mail */
-    private function notifyUser(Distributor $distributor, string $mail): void
-    {
-        $user = $distributor->user()->where('is_active', true)->first(['id', 'name', 'email', 'distributor_id']);
-
-        if (! $user || ! filter_var((string) $user->email, FILTER_VALIDATE_EMAIL)) {
-            return;
-        }
-
-        try {
-            Mail::to($user->email)->send(new $mail($user, $distributor));
-        } catch (\Throwable $exception) {
-            Log::error('distributor.status_email.failed', [
-                'distributor_id' => $distributor->id,
-                'user_id' => $user->id,
-                'error' => $exception->getMessage(),
-            ]);
-        }
     }
 }

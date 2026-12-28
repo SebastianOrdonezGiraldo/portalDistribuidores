@@ -1038,8 +1038,8 @@ class AdminProductEditorTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin/products/'.$product->id.'/edit')
             ->assertOk()
-            ->assertSee('Producto excluido de IVA')
-            ->assertSee('Excluido de IVA');
+            ->assertSee('Producto excluido de IVA');
+        $this->get('/admin/products')->assertOk()->assertSee('· Excluido de IVA');
     }
 
     public function test_admin_update_replaces_existing_manual_document(): void

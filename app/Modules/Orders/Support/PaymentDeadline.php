@@ -19,9 +19,9 @@ final class PaymentDeadline
         return self::format($order->payment_reservation_expires_at, $withDate);
     }
 
-    public static function quoteLabel(Order $order): ?string
+    public static function quoteLabel(Order $order, bool $withDate = true): ?string
     {
-        return self::format($order->quote_expires_at, true);
+        return self::format($order->quote_expires_at, $withDate);
     }
 
     private static function format(?CarbonInterface $deadline, bool $withDate): ?string

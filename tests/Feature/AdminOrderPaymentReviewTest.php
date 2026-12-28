@@ -187,7 +187,7 @@ class AdminOrderPaymentReviewTest extends TestCase
             ->assertSeeInOrder([$old->oc_number, $recent->oc_number])
             ->assertDontSee('CTC-CANCELADO');
 
-        $this->get(route('admin.dashboard'))->assertSee('2 comprobantes por revisar');
+        $this->get(route('admin.dashboard'))->assertSeeInOrder(['>2<', 'comprobantes por revisar'], false);
     }
 
     public function test_search_ignores_case_and_finds_by_nit(): void

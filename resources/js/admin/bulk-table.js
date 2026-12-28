@@ -34,6 +34,10 @@ export function initBulkTable() {
                     .join('');
             }
 
+            if (bulkForm) {
+                bulkForm.hidden = selected.length === 0;
+            }
+
             bulkButtons.forEach((button) => {
                 button.disabled = selected.length === 0;
             });
@@ -63,11 +67,13 @@ export function initBulkTable() {
                 return;
             }
 
+            const label = copyButton.textContent;
+
             try {
                 await navigator.clipboard.writeText(codes);
                 copyButton.textContent = 'Copiado';
                 window.setTimeout(() => {
-                    copyButton.textContent = 'Copiar CTC';
+                    copyButton.textContent = label;
                 }, 1400);
             } catch (error) {
                 copyButton.textContent = 'No disponible';

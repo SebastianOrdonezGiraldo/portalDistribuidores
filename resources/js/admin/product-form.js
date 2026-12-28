@@ -1,36 +1,33 @@
+import { formatAmountField, parseAmount } from '../lib/amount';
+
+/** Same reasons as App\Modules\Catalog\Support\PriceReview. */
+function priceIssue(gold, silver) {
+    if (gold === null || silver === null) {
+        return '';
+    }
+
+    if (gold <= 0 && silver <= 0) {
+        return 'Sin precio: los clientes no lo podrán pedir.';
+    }
+
+    if (silver <= 0) {
+        return 'Falta el precio Plata: los clientes no lo podrán pedir.';
+    }
+
+    if (gold <= 0) {
+        return 'Falta el precio Oro: los clientes Oro no lo podrán pedir.';
+    }
+
+    return silver < gold ? 'Plata está más barato que Oro. ¿Está bien?' : '';
+}
+
 /**
- * Admin product editor: live price/stock previews, variants and unsaved-changes guard.
+ * Admin product editor: amounts, price warnings, photo order, uploads, variants and unsaved-changes guard.
  */
 export function initProductForm({ showInlineToast }) {
     const productForm = document.querySelector('form[data-product-form]');
 
     if (productForm) {
-        const formatMoney = (value) => {
-            const parsed = Number(value);
-            if (Number.isNaN(parsed)) {
-                return '$0';
-            }
-
-            return `$${parsed.toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
-        };
-
-        const formatStock = (value) => {
-            if (value === '' || value === null || value === undefined) {
-                return 'Sin definir';
-            }
-
-            const parsed = Number(value);
-            if (Number.isNaN(parsed)) {
-                return 'Sin definir';
-            }
-
-            if (Math.abs(parsed - Math.round(parsed)) < 0.00001) {
-                return `${Math.round(parsed).toLocaleString('es-CO')}`;
-            }
-
-            return parsed.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        };
-
         const formatFileSize = (bytes) => {
             if (!Number.isFinite(bytes) || bytes <= 0) {
                 return '0 MB';
@@ -45,21 +42,8 @@ export function initProductForm({ showInlineToast }) {
             })} MB`;
         };
 
-        const goldPriceInput = productForm.querySelector('[data-live-gold-price]');
-        const silverPriceInput = productForm.querySelector('[data-live-silver-price]');
-        const stockInput = productForm.querySelector('[data-live-stock]');
-        // The summary column sits next to the form, not inside it.
-        const goldPriceOutputs = document.querySelectorAll('[data-live-gold-price-output], [data-live-gold-price-output-sidebar]');
-        const silverPriceOutputs = document.querySelectorAll('[data-live-silver-price-output], [data-live-silver-price-output-sidebar]');
-        const stockOutputs = document.querySelectorAll('[data-live-stock-output], [data-live-stock-output-sidebar]');
-        const previewNameInput = productForm.querySelector('[data-preview-name]');
-        const previewBrandInput = productForm.querySelector('[data-preview-brand]');
-        const previewCategoryInput = productForm.querySelector('[data-preview-category]');
-        const previewDescriptionInput = productForm.querySelector('[data-preview-description]');
-        const previewNameOutput = document.querySelector('[data-preview-name-output]');
-        const previewBrandOutput = document.querySelector('[data-preview-brand-output]');
-        const previewCategoryOutput = document.querySelector('[data-preview-category-output]');
-        const previewDescriptionOutput = document.querySelector('[data-preview-description-output]');
+        const goldPriceInput = productForm.querySelector('#price');
+        const silverPriceInput = productForm.querySelector('#silver_price');
         const mediaSection = document.getElementById('media-documentos');
         const uploadFeedback = productForm.querySelector('[data-upload-feedback]');
         const uploadFeedbackMessage = productForm.querySelector('[data-upload-feedback-message]');
@@ -175,53 +159,57 @@ export function initProductForm({ showInlineToast }) {
             return true;
         };
 
-        const refreshProductPreview = () => {
-            const currentGoldPrice = goldPriceInput?.value ?? '';
-            const currentSilverPrice = silverPriceInput?.value ?? '';
-            const currentStock = stockInput?.value ?? '';
-            const currentName = previewNameInput?.value?.trim() || 'Nombre del producto';
-            const currentBrand = previewBrandInput?.value?.trim() || 'Sin marca';
-            const categoryOption = previewCategoryInput?.selectedOptions?.[0];
-            const currentCategory = categoryOption?.textContent?.trim() || 'Sin categoría seleccionada';
-            const currentDescription = previewDescriptionInput?.value?.trim() || 'Sin descripción comercial';
+        // Amounts are written and shown with thousands separators; new variant rows included.
+        const refreshPriceNotice = (pair) => {
+            const notice = pair?.querySelector('[data-price-notice]');
 
-            goldPriceOutputs.forEach((output) => {
-                output.textContent = formatMoney(currentGoldPrice);
-            });
-
-            silverPriceOutputs.forEach((output) => {
-                output.textContent = formatMoney(currentSilverPrice);
-            });
-
-            stockOutputs.forEach((output) => {
-                output.textContent = formatStock(currentStock);
-            });
-
-            if (previewNameOutput) {
-                previewNameOutput.textContent = currentName;
+            if (!notice) {
+                return;
             }
 
-            if (previewBrandOutput) {
-                previewBrandOutput.textContent = currentBrand;
-            }
-
-            if (previewCategoryOutput) {
-                previewCategoryOutput.textContent = currentCategory;
-            }
-
-            if (previewDescriptionOutput) {
-                previewDescriptionOutput.textContent = currentDescription.slice(0, 140);
-            }
+            notice.textContent = priceIssue(
+                parseAmount(pair.querySelector('[data-gold-price]')?.value),
+                parseAmount(pair.querySelector('[data-silver-price]')?.value),
+            );
+            notice.hidden = notice.textContent === '';
         };
 
-        [goldPriceInput, silverPriceInput, stockInput, previewNameInput, previewBrandInput, previewCategoryInput, previewDescriptionInput]
-            .filter(Boolean)
-            .forEach((field) => {
-                field.addEventListener('input', refreshProductPreview);
-                field.addEventListener('change', refreshProductPreview);
-            });
+        productForm.addEventListener('input', (event) => {
+            if (event.target.matches?.('[data-amount]')) {
+                const unreadable = event.target.value.trim() !== '' && parseAmount(event.target.value) === null;
+                event.target.setCustomValidity(unreadable ? 'Escribe solo el número, por ejemplo 45.000' : '');
+                refreshPriceNotice(event.target.closest('[data-price-pair]'));
+            }
+        });
+        productForm.addEventListener('focusout', (event) => {
+            if (event.target.matches?.('[data-amount]')) {
+                formatAmountField(event.target);
+            }
+        });
+        productForm.querySelectorAll('[data-price-pair]').forEach(refreshPriceNotice);
 
-        refreshProductPreview();
+        // The order travels in photo_order[] with the rest of the form.
+        const photoList = productForm.querySelector('[data-photo-list]');
+
+        photoList?.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-photo-move]');
+            const photo = button?.closest('[data-photo]');
+            const other = Number(button?.dataset.photoMove) < 0 ? photo?.previousElementSibling : photo?.nextElementSibling;
+
+            if (!other) {
+                return;
+            }
+
+            if (Number(button.dataset.photoMove) < 0) {
+                other.before(photo);
+            } else {
+                other.after(photo);
+            }
+
+            button.focus();
+            photoList.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
         productForm.codexBeforeSubmit = () => validateProductUploads({ notify: true });
 
         photosInput?.addEventListener('change', () => {
@@ -316,6 +304,9 @@ export function initProductForm({ showInlineToast }) {
                 variantSection.classList.toggle('hidden', !enabled);
             }
 
+            productForm.querySelector('[data-simple-prices]')?.classList.toggle('hidden', enabled);
+            productForm.querySelector('[data-variant-prices-note]')?.toggleAttribute('hidden', !enabled);
+
             if (enabled && variantRowsContainer && variantRowsContainer.querySelectorAll('[data-variant-row]').length === 0) {
                 appendVariantRow();
             }
@@ -391,7 +382,7 @@ export function initProductForm({ showInlineToast }) {
 
             if (!value) {
                 skuInput.setCustomValidity('');
-                setSkuFeedback('Escribe un SKU único para evitar conflictos en catálogo y pedidos.', 'neutral');
+                setSkuFeedback('', 'neutral');
                 return;
             }
 
@@ -450,6 +441,8 @@ export function initProductForm({ showInlineToast }) {
 
             const markDirty = () => {
                 hasChanges = true;
+                form.dataset.dirty = '1';
+                form.querySelector('[data-unsaved-note]')?.removeAttribute('hidden');
             };
 
             form.addEventListener('input', markDirty);

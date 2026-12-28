@@ -12,6 +12,7 @@ use App\Modules\Catalog\Support\StockLevel;
 use App\Modules\Documents\Services\TechSheetDownloadService;
 use App\Modules\Orders\Pricing\DistributorPriceCalculator;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
+use App\Modules\Orders\Pricing\SalePrice;
 use App\Modules\Orders\Support\OrderLineVat;
 use App\Modules\Shared\Enums\DistributorTier;
 use App\Modules\Shared\Enums\DocumentType;
@@ -301,6 +302,7 @@ class ProductController extends Controller
      * @param  Collection<int, mixed>  $activeVariants
      * @param  callable(float): string  $formatMoney
      * @return array{
+     *   needsQuote: bool,
      *   showDualPricing: bool,
      *   isLockedDiscount: bool,
      *   priceBadge: string,
@@ -319,7 +321,7 @@ class ProductController extends Controller
      *   formattedGold: string,
      *   formattedSilver: string,
      *   formattedEffective: string,
-     *   variantPriceMap: array<int, array{gold: float, silver: float, effective: float}>
+     *   variantPriceMap: array<int, array{gold: float, silver: float, effective: float, priced: bool}>
      * }
      */
     private function buildPricingSnapshot(
@@ -331,8 +333,11 @@ class ProductController extends Controller
         DistributorPriceCalculator $priceCalculator,
         callable $formatMoney,
     ): array {
+        $priceTier = $isDistributor ? $tier : null;
+        $pricedVariants = $activeVariants->filter(fn ($variant): bool => SalePrice::isSet($variant, $priceTier));
+        $needsQuote = $hasVariants ? $pricedVariants->isEmpty() : ! SalePrice::isSet($product, $priceTier);
         $basePrices = $hasVariants
-            ? $activeVariants->map(fn ($variant) => [
+            ? ($pricedVariants->isEmpty() ? $activeVariants : $pricedVariants)->map(fn ($variant) => [
                 'gold' => (string) $variant->price,
                 'silver' => (string) $variant->silver_price,
             ])->all()
@@ -371,7 +376,8 @@ class ProductController extends Controller
         $savingsText = str_replace(':amount', $formatMoney($displaySavings), $savingsTemplate);
         $showDualPricing = $isDistributor
             && in_array($mode, ['active-discount', 'locked-discount'], true)
-            && $displaySavings > 0;
+            && $displaySavings > 0
+            && $minGold > 0;
         $isLockedDiscount = $mode === 'locked-discount';
 
         $formatRange = static function (float $min, float $max) use ($formatMoney, $isRangePrice): string {
@@ -401,11 +407,13 @@ class ProductController extends Controller
                     'gold' => $gold,
                     'silver' => $silver,
                     'effective' => $effective,
+                    'priced' => SalePrice::isSet($variant, $priceTier),
                 ];
             }
         }
 
         return [
+            'needsQuote' => $needsQuote,
             'showDualPricing' => $showDualPricing,
             'isLockedDiscount' => $isLockedDiscount,
             'priceBadge' => $priceBadge,

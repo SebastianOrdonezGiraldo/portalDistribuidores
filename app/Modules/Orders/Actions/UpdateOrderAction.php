@@ -8,6 +8,7 @@ use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Inventory\Models\InventoryHold;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderItem;
+use App\Modules\Orders\Models\OrderStatusHistory;
 use App\Modules\Orders\Pricing\CommercePricingRules;
 use App\Modules\Orders\Pricing\CommercePricingRulesProvider;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
@@ -32,6 +33,8 @@ use Illuminate\Support\Facades\DB;
  */
 class UpdateOrderAction
 {
+    private const ITEMS_LOCKED = 'El cliente ya envió su comprobante por este valor: no se pueden cambiar los productos ni las cantidades. Si el pedido cambió, rechaza el comprobante primero.';
+
     public function __construct(
         private readonly OrderInventoryService $orderInventoryService,
         private readonly OrderPricingCalculator $orderPricingCalculator,
@@ -49,6 +52,10 @@ class UpdateOrderAction
         ?User $actor = null,
         OrderEditor $editor = OrderEditor::Company,
     ): Order {
+        if ($order->paymentLocksItems()) {
+            return $this->updateContactOnly($order, $payload, $actor, $editor);
+        }
+
         $tier = $this->resolveCommercialTier($order);
         $pricingTier = $tier ?? DistributorTier::Silver;
         $lineSpecs = $this->resolveFinalLineSpecs(
@@ -83,6 +90,12 @@ class UpdateOrderAction
                 throw new DomainException('Esta cotización no puede editarse en su estado actual.');
             }
 
+            if ($lockedOrder->paymentLocksItems()) {
+                throw new DomainException(self::ITEMS_LOCKED);
+            }
+
+            $previousTotal = (float) $lockedOrder->total_amount;
+
             // An expired quote can be adjusted without units; reactivating it holds them again.
             $statusConsumesInventory = $this->statusConsumesInventory($lockedOrder->status)
                 && ! $lockedOrder->isQuoteExpired();
@@ -105,31 +118,12 @@ class UpdateOrderAction
                 $lockedOrder->items()->create($itemData);
             }
 
-            $lockedOrder->update(array_merge([
-                'contact_name' => $payload['contact_name'],
-                'contact_email' => $payload['contact_email'],
-                'phone' => $payload['phone'],
-                'company_name' => $payload['company_name'],
-                'company_nit' => $payload['company_nit'],
-                'company_address' => $payload['company_address'],
-                'city' => $payload['city'],
-                'department' => $payload['department'],
-                'notes' => $payload['notes'] ?? null,
+            $lockedOrder->update(array_merge($this->contactAttributes($payload), [
                 'distributor_tier_snapshot' => $pricingTier,
                 'total_amount' => $pricing->effectiveTotalDecimal(),
-                'pdf_path' => null,
             ], $this->snapshotMapper->headerAttributes($pricing)));
 
-            $lockedOrder->statusHistory()->create([
-                'from_status' => $lockedOrder->status->value,
-                'to_status' => $lockedOrder->status->value,
-                'changed_by_user_id' => $actor?->id,
-                'note' => $editor->historyNote(),
-                'metadata' => [
-                    'type' => 'order_updated',
-                    'scope' => $editor->value,
-                ],
-            ]);
+            $this->recordUpdate($lockedOrder, $actor, $editor, $previousTotal);
 
             if ($statusConsumesInventory) {
                 $this->orderInventoryService->adjustForEditedOrder($lockedOrder, $actor);
@@ -150,6 +144,93 @@ class UpdateOrderAction
 
             return $lockedOrder->refresh();
         });
+    }
+
+    /**
+     * The receipt was sent for these products and this total: only the contact and delivery
+     * data can still be corrected.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function updateContactOnly(Order $order, array $payload, ?User $actor, OrderEditor $editor): Order
+    {
+        return DB::transaction(function () use ($order, $payload, $actor, $editor): Order {
+            /** @var Order $lockedOrder */
+            $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $editor->canEdit($lockedOrder->status)) {
+                throw new DomainException('Esta cotización no puede editarse en su estado actual.');
+            }
+
+            // Also stops a form that was open before the receipt arrived.
+            if (! $lockedOrder->paymentLocksItems() || $this->changesItems($lockedOrder, $payload)) {
+                throw new DomainException(self::ITEMS_LOCKED);
+            }
+
+            $lockedOrder->update($this->contactAttributes($payload));
+            $this->recordUpdate($lockedOrder, $actor, $editor, (float) $lockedOrder->total_amount);
+
+            return $lockedOrder->refresh();
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function changesItems(Order $order, array $payload): bool
+    {
+        $hasNewItems = collect($payload['new_items'] ?? [])
+            ->contains(fn (mixed $row): bool => filled($row['catalog_ref'] ?? null) && (int) ($row['qty'] ?? 0) > 0);
+
+        if ($hasNewItems) {
+            return true;
+        }
+
+        $sent = collect($payload['items'] ?? [])->mapWithKeys(fn (array $row): array => [(int) $row['id'] => (int) $row['qty']]);
+
+        return $sent->isNotEmpty()
+            && $sent->sortKeys()->all() !== $order->items()->pluck('qty', 'id')->map(fn ($qty): int => (int) $qty)->sortKeys()->all();
+    }
+
+    /**
+     * The stored PDF shows this data, so it is made again.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function contactAttributes(array $payload): array
+    {
+        return [
+            'contact_name' => $payload['contact_name'],
+            'contact_email' => $payload['contact_email'],
+            'phone' => $payload['phone'],
+            'company_name' => $payload['company_name'],
+            'company_nit' => $payload['company_nit'],
+            'company_address' => $payload['company_address'],
+            'city' => $payload['city'],
+            'department' => $payload['department'],
+            'notes' => $payload['notes'] ?? null,
+            'pdf_path' => null,
+        ];
+    }
+
+    private function recordUpdate(Order $order, ?User $actor, OrderEditor $editor, float $previousTotal): void
+    {
+        $total = (float) $order->total_amount;
+        $money = fn (float $amount): string => '$'.number_format($amount, 0, ',', '.');
+
+        $order->statusHistory()->create([
+            'from_status' => $order->status->value,
+            'to_status' => $order->status->value,
+            'changed_by_user_id' => $actor?->id,
+            'note' => $editor->historyNote().(abs($total - $previousTotal) < 0.01
+                ? ''
+                : " El total pasó de {$money($previousTotal)} a {$money($total)}."),
+            'metadata' => [
+                'type' => OrderStatusHistory::ORDER_UPDATED,
+                'scope' => $editor->value,
+            ],
+        ]);
     }
 
     /**
@@ -210,7 +291,8 @@ class UpdateOrderAction
      *   variant_attribute_snapshot: string|null,
      *   variant_value_snapshot: string|null,
      *   is_vat_excluded_snapshot: bool,
-     *   vat_rate_snapshot: float
+     *   vat_rate_snapshot: float,
+     *   quoted_prices?: array{gold: string, silver: string}
      * }>
      */
     private function resolveFinalLineSpecs(Order $order, mixed $rawItems, mixed $rawNewItems): array
@@ -220,7 +302,8 @@ class UpdateOrderAction
         }
 
         /** @var Collection<int, OrderItem> $existingItems */
-        $existingItems = $order->items()->get()->keyBy('id');
+        $existingItems = $order->items()->with('product', 'productVariant')->get()->keyBy('id');
+        $tier = $this->resolveCommercialTier($order) ?? DistributorTier::Silver;
         $kept = [];
         $seen = [];
         $productIds = [];
@@ -294,6 +377,7 @@ class UpdateOrderAction
                 'variant_value_snapshot' => $existing->variant_value_snapshot,
                 'is_vat_excluded_snapshot' => (bool) ($existing->is_vat_excluded_snapshot ?? false),
                 'vat_rate_snapshot' => (float) ($existing->vat_rate_snapshot ?? OrderLineVat::DEFAULT_RATE),
+                'quoted_prices' => $existing->quotedPrices($tier),
             ];
         }
 
@@ -451,8 +535,10 @@ class UpdateOrderAction
     }
 
     /**
-     * @param  list<array{product: Product, variant: ProductVariant|null, qty: int, unit_label: string}>  $specs
-     * @return list<array{product: Product, variant: ProductVariant|null, qty: int, unit_label: string}>
+     * Lines already in the order keep the prices they were quoted with; new ones take today's.
+     *
+     * @param  list<array{product: Product, variant: ProductVariant|null, qty: int, unit_label: string, quoted_prices?: array{gold: string, silver: string}}>  $specs
+     * @return list<array{product: Product, variant: ProductVariant|null, qty: int, unit_label: string, gold_price?: string, silver_price?: string}>
      */
     private function toCalculatorInput(array $specs): array
     {
@@ -461,6 +547,10 @@ class UpdateOrderAction
             'variant' => $spec['variant'],
             'qty' => $spec['qty'],
             'unit_label' => $spec['unit_label'],
+            ...(isset($spec['quoted_prices']) ? [
+                'gold_price' => $spec['quoted_prices']['gold'],
+                'silver_price' => $spec['quoted_prices']['silver'],
+            ] : []),
         ], $specs);
     }
 
@@ -479,6 +569,11 @@ class UpdateOrderAction
         foreach ($pricing->lines->values() as $index => $line) {
             /** @var OrderPricingLine $line */
             $spec = $specs[$index];
+
+            if (! isset($spec['quoted_prices']) && $line->effectiveUnitPriceCents <= 0) {
+                throw new DomainException("El producto {$spec['sku_snapshot']} todavía no tiene precio publicado y no se puede agregar.");
+            }
+
             $prepared[] = array_merge([
                 'product_id' => $line->product->id,
                 'product_variant_id' => $line->variant?->id,

@@ -120,8 +120,10 @@ class CreateOrderAction
         // Guests/admins can be priced as Plata without having an advisor.
         $advisor = $this->advisorProvider->forUser($user);
 
-        if ($pricing->effectiveTotalCents <= 0) {
-            throw new DomainException('El carrito no puede generar una orden vacía.');
+        $unpriced = $pricing->lines->first(fn (OrderPricingLine $line): bool => $line->effectiveUnitPriceCents <= 0);
+
+        if ($unpriced !== null) {
+            throw new DomainException("{$unpriced->product->name} todavía no tiene precio publicado. Quítalo del carrito y consúltalo con tu asesor.");
         }
 
         if (! $pricing->checkoutAllowed()) {

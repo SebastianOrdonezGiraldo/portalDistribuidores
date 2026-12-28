@@ -56,6 +56,10 @@ ContaPyme durante una visita publica.
   `missing_contapyme`).
 - El scheduler ejecuta el mismo `ContaPymeStockSyncJob` que el boton manual cada
   dos minutos.
+- `ContaPymeSyncHealth` avisa en el Inicio del administrador si la ultima
+  sincronizacion correcta supera `CONTAPYME_STOCK_STALE_AFTER` (900 segundos).
+- `php artisan contapyme:prune-runs` corre a diario y conserva 30 dias de
+  historial. `--dry-run` solo cuenta.
 - `php artisan contapyme:diagnose --json` valida `GetAuth` y `Test` sin modificar
   inventario ni mostrar `keyagente`.
 - Un timeout o respuesta HTTP/JSON/DataSnap invalida no escribe stock local.

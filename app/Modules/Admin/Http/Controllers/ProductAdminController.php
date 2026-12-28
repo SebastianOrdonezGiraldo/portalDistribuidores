@@ -12,17 +12,24 @@ use App\Modules\Catalog\Actions\CreateProductAction;
 use App\Modules\Catalog\Actions\DuplicateProductAction;
 use App\Modules\Catalog\Actions\UpdateProductAction;
 use App\Modules\Catalog\Actions\UploadProductPhotoAction;
+use App\Modules\Catalog\Enums\PriceChangeSource;
 use App\Modules\Catalog\Http\Requests\StoreProductRequest;
 use App\Modules\Catalog\Http\Requests\UpdateProductRequest;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductAttribute;
+use App\Modules\Catalog\Models\ProductPhoto;
+use App\Modules\Catalog\Services\ProductPriceHistory;
+use App\Modules\Catalog\Services\ProductRemover;
 use App\Modules\Catalog\Services\ProductStockService;
 use App\Modules\Catalog\Services\ProductVariantSyncService;
+use App\Modules\Catalog\Support\PriceReview;
 use App\Modules\Categories\Models\Category;
 use App\Modules\Inventory\Services\ContaPymeSyncState;
 use App\Modules\Shared\Enums\DocumentType;
+use App\Modules\Shared\Support\NumberInput;
 use App\Modules\StockAlerts\Enums\StockAlertStatus;
 use App\Modules\StockAlerts\Models\StockAlert;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +44,19 @@ use Throwable;
 
 class ProductAdminController extends Controller
 {
+    /** Filters the tabs of the list turn on, one tab at a time. */
+    private const NO_TAB = ['status' => null, 'media' => null, 'stock' => null, 'price' => null];
+
+    private const INDEX_TABS = [
+        'all' => [],
+        'price_review' => ['price' => 'review'],
+        'active' => ['status' => 'active'],
+        'inactive' => ['status' => 'inactive'],
+        'no_stock' => ['stock' => 'no_stock'],
+        'without_photo' => ['media' => 'without_photo'],
+        'missing_contapyme' => ['stock' => 'missing_contapyme'],
+    ];
+
     /**
      * Listar productos.
      *
@@ -73,15 +93,9 @@ class ProductAdminController extends Controller
                     'category',
                     'primaryPhoto',
                     'photos',
-                    'variantAttribute',
-                    'variants' => fn ($query) => $query
-                        ->where('is_active', true)
-                        ->with('attributeValue'),
+                    'variants' => fn ($query) => $query->where('is_active', true),
                 ])
                 ->withCount([
-                    'photos',
-                    'videos',
-                    'documents',
                     'pendingStockAlerts',
                     'variants as active_variants_count' => fn ($query) => $query->where('is_active', true),
                 ]),
@@ -90,15 +104,12 @@ class ProductAdminController extends Controller
             ->paginate((int) $filters['per_page'], ['*'], 'page', (int) $indexContext['page'])
             ->withQueryString();
 
-        $metrics = [
-            'total_products' => (clone $filteredQuery)->count(),
-            'active_products' => (clone $filteredQuery)->active()->count(),
-            'inactive_products' => (clone $filteredQuery)->where('is_active', false)->count(),
-            'with_photo' => (clone $filteredQuery)->whereHas('photos')->count(),
-            'without_stock' => (clone $filteredQuery)->where(function ($query) {
-                $query->whereNull('stock')->orWhereRaw('(stock - reserved_stock) <= 0');
-            })->count(),
-        ];
+        // Each tab counts what it would show, whatever tab is open now.
+        $tabs = collect(self::INDEX_TABS)->map(fn (array $tab): array => [
+            'filters' => $tab,
+            'count' => $this->buildFilteredQuery(array_merge($filters, self::NO_TAB, $tab))->count(),
+            'current' => array_intersect_key($filters, self::NO_TAB) === array_merge(self::NO_TAB, $tab),
+        ]);
 
         $activeFiltersCount = collect([
             $filters['q'],
@@ -106,6 +117,7 @@ class ProductAdminController extends Controller
             $filters['status'],
             $filters['media'],
             $filters['stock'],
+            $filters['price'],
         ])->filter(fn ($value) => filled($value))->count();
 
         return view('admin.products.index', [
@@ -118,7 +130,7 @@ class ProductAdminController extends Controller
             'sortOptions' => $indexOptions['sort'],
             'perPageOptions' => $indexOptions['per_page'],
             'categories' => Category::active()->orderBy('name')->get(['id', 'name']),
-            'metrics' => $metrics,
+            'tabs' => $tabs,
             'activeFiltersCount' => $activeFiltersCount,
             'contapymeSyncStatus' => $syncState->status(),
             'contapymeSyncAvailability' => $syncState->availability(),
@@ -239,9 +251,9 @@ class ProductAdminController extends Controller
             return $createdProduct->refresh();
         });
 
-        $this->attachMedia($request, $product, $uploadPhotoAction, $attachTechSheetAction, $attachManualAction, $attachProtectedProductDocumentAction, $addVideoAction);
+        $failedFiles = $this->attachMedia($request, $product, $uploadPhotoAction, $attachTechSheetAction, $attachManualAction, $attachProtectedProductDocumentAction, $addVideoAction);
 
-        return $this->redirectAfterSave($request, $product, true);
+        return $this->redirectAfterSave($request, $product, true, $failedFiles);
     }
 
     public function edit(Request $request, Product $product): View
@@ -250,7 +262,8 @@ class ProductAdminController extends Controller
 
         return view('admin.products.form', array_merge(
             [
-                'product' => $product->load('photos', 'videos', 'documents', 'category', 'variantAttribute', 'variants.attributeValue'),
+                'product' => $product->load('photos', 'videos', 'documents', 'variants.attributeValue'),
+                'priceChanges' => $product->priceChanges()->limit(30)->get(),
                 'indexContextQuery' => $this->resolveIndexQuery($request->query(), true),
             ],
             $this->formViewData(),
@@ -314,16 +327,20 @@ class ProductAdminController extends Controller
             $updatedProduct = $updateAction->execute($product, $productPayload);
             $variantSyncService->sync($updatedProduct, $validatedPayload);
 
+            $this->sortPhotos($updatedProduct, (array) ($validatedPayload['photo_order'] ?? []));
+
             return $updatedProduct->refresh();
         });
 
-        $this->attachMedia($request, $product, $uploadPhotoAction, $attachTechSheetAction, $attachManualAction, $attachProtectedProductDocumentAction, $addVideoAction);
+        $failedFiles = $this->attachMedia($request, $product, $uploadPhotoAction, $attachTechSheetAction, $attachManualAction, $attachProtectedProductDocumentAction, $addVideoAction);
 
-        return $this->redirectAfterSave($request, $product, false);
+        return $this->redirectAfterSave($request, $product, false, $failedFiles);
     }
 
     /**
      * Eliminar producto.
+     *
+     * Solo se elimina si nunca se ha pedido; si no, se ofrece desactivarlo.
      *
      * @group Admin
      *
@@ -335,7 +352,7 @@ class ProductAdminController extends Controller
      * @response 403 {"message":"No autorizado"}
      * @response 404 {"message":"Producto no encontrado"}
      */
-    public function destroy(Request $request, Product $product): RedirectResponse
+    public function destroy(Request $request, Product $product, ProductRemover $remover): RedirectResponse
     {
         $this->authorize('delete', $product);
 
@@ -343,7 +360,11 @@ class ProductAdminController extends Controller
         $indexContext = $this->resolveIndexContext($indexContextInput, true);
         $indexContextQuery = $this->resolveIndexQuery($indexContextInput, true);
 
-        $product->delete();
+        if (! $remover->remove($product)) {
+            return redirect()
+                ->route('admin.products.index', $indexContextQuery)
+                ->with('productsInOrders', [$product->id]);
+        }
 
         return redirect()
             ->route('admin.products.index', $this->resolveDeleteIndexQuery($indexContext, $indexContextQuery))
@@ -441,6 +462,47 @@ class ProductAdminController extends Controller
     }
 
     /**
+     * Actualizar precios de un producto desde el listado.
+     *
+     * @group Admin
+     *
+     * @authenticated
+     *
+     * @urlParam product integer required ID de producto. Example: 10
+     *
+     * @bodyParam price string required Precio Oro. Example: 45.000
+     * @bodyParam silver_price string required Precio Plata. Example: 50.000
+     *
+     * @response 200 {"message":"Precios guardados.","issue":null}
+     * @response 403 {"message":"No autorizado"}
+     * @response 422 {"message":"Datos invalidos o producto con opciones"}
+     */
+    public function setPrices(Request $request, Product $product): JsonResponse|RedirectResponse
+    {
+        $this->authorize('update', $product);
+
+        $request->merge(array_map(NumberInput::normalize(...), $request->only(['price', 'silver_price'])));
+        $prices = $request->validate([
+            'price' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'silver_price' => ['required', 'numeric', 'min:0', 'max:9999999'],
+        ], [], ['price' => 'Precio Oro', 'silver_price' => 'Precio Plata']);
+
+        DB::transaction(function () use ($product, $prices): void {
+            $locked = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->hasConfigurableVariants()) {
+                throw ValidationException::withMessages(['price' => 'Este producto tiene opciones: cambia sus precios al editarlo.']);
+            }
+
+            ProductPriceHistory::from(PriceChangeSource::QuickEdit, fn () => $locked->update($prices));
+        });
+
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Precios guardados.', 'issue' => PriceReview::issue($product->refresh())])
+            : back()->with('status', 'Precios guardados.');
+    }
+
+    /**
      * Actualizar stock de producto simple.
      *
      * @group Admin
@@ -459,9 +521,10 @@ class ProductAdminController extends Controller
         Request $request,
         Product $product,
         ProductStockService $stockService,
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         $this->authorize('update', $product);
 
+        $request->merge(array_map(NumberInput::normalize(...), $request->only('stock')));
         $payload = $request->validate([
             'stock' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ]);
@@ -472,6 +535,10 @@ class ProductAdminController extends Controller
             : null;
 
         $updated = $stockService->updateSimpleProductStock($product, $stock);
+
+        if ($updated && $request->expectsJson()) {
+            return response()->json(['message' => 'Stock guardado.', 'issue' => null]);
+        }
 
         if (! $updated) {
             return redirect()
@@ -565,7 +632,7 @@ class ProductAdminController extends Controller
      * @response 403 {"message":"No autorizado"}
      * @response 422 {"message":"Datos invalidos"}
      */
-    public function bulkAction(Request $request): RedirectResponse
+    public function bulkAction(Request $request, ProductRemover $remover): RedirectResponse
     {
         $this->authorize('viewAny', Product::class);
 
@@ -597,37 +664,60 @@ class ProductAdminController extends Controller
         $ability = $action === 'delete' ? 'delete' : 'update';
         $products->each(fn (Product $product) => $this->authorize($ability, $product));
 
-        $affectedRows = 0;
-        DB::transaction(function () use ($action, $productIds, &$affectedRows): void {
-            if ($action === 'activate') {
-                $affectedRows = Product::query()->whereKey($productIds)->update(['is_active' => true]);
+        $inOrders = [];
 
-                return;
-            }
-
-            if ($action === 'deactivate') {
-                $affectedRows = Product::query()->whereKey($productIds)->update(['is_active' => false]);
-
-                return;
-            }
-
-            $affectedRows = Product::query()->whereKey($productIds)->delete();
-        });
+        if ($action === 'delete') {
+            // One by one: a product with orders stays, the others still go.
+            $inOrders = $products->reject(fn (Product $product): bool => $remover->remove($product))->modelKeys();
+            $affectedRows = $products->count() - count($inOrders);
+        } else {
+            $affectedRows = Product::query()->whereKey($productIds)->update(['is_active' => $action === 'activate']);
+        }
 
         $indexQuery = $action === 'delete'
             ? $this->resolveDeleteIndexQuery($indexContext, $indexContextQuery)
             : $indexContextQuery;
 
-        $noun = $affectedRows === 1 ? 'producto' : 'productos';
-        $status = match ($action) {
-            'activate' => "{$affectedRows} {$noun} activado(s).",
-            'deactivate' => "{$affectedRows} {$noun} desactivado(s).",
-            default => "{$affectedRows} {$noun} eliminado(s).",
+        $done = match ($action) {
+            'activate' => ['activado', 'activados'],
+            'deactivate' => ['desactivado', 'desactivados'],
+            default => ['eliminado', 'eliminados'],
         };
+        $response = redirect()->route('admin.products.index', $indexQuery);
 
-        return redirect()->route('admin.products.index', $indexQuery)->with('status', $status);
+        if ($inOrders !== []) {
+            $response->with('productsInOrders', $inOrders);
+        }
+
+        return $affectedRows > 0
+            ? $response->with('status', $affectedRows === 1 ? "1 producto {$done[0]}." : "{$affectedRows} productos {$done[1]}.")
+            : $response;
     }
 
+    /**
+     * The first photo is the main one.
+     *
+     * @param  array<int, int|string>  $photoIds
+     */
+    private function sortPhotos(Product $product, array $photoIds): void
+    {
+        if ($photoIds === []) {
+            return;
+        }
+
+        $position = array_flip(array_map(intval(...), array_values($photoIds)));
+
+        $product->photos()->orderBy('id')->get()
+            ->sortBy(fn (ProductPhoto $photo): int => $position[$photo->id] ?? PHP_INT_MAX)
+            ->values()
+            ->each(fn (ProductPhoto $photo, int $index) => $photo->update(['sort_order' => $index, 'is_primary' => $index === 0]));
+    }
+
+    /**
+     * The product is saved by now, so a file that fails must not undo or repeat it.
+     *
+     * @return list<string> what could not be saved
+     */
     private function attachMedia(
         StoreProductRequest|UpdateProductRequest $request,
         Product $product,
@@ -636,45 +726,60 @@ class ProductAdminController extends Controller
         AttachManualAction $attachManualAction,
         AttachProtectedProductDocumentAction $attachProtectedProductDocumentAction,
         AddVideoAction $addVideoAction,
-    ): void {
-        if ($request->hasFile('photos')) {
-            $existingSortOrder = $product->photos()->max('sort_order') ?? -1;
-
-            foreach ($request->file('photos') as $index => $photo) {
-                $uploadPhotoAction->execute($product, $photo, $existingSortOrder + $index + 1);
+    ): array {
+        $failed = [];
+        $attempt = function (string $label, Closure $save) use (&$failed): void {
+            try {
+                $save();
+            } catch (ValidationException $exception) {
+                $failed[] = $label.' ('.rtrim($exception->getMessage(), '.').')';
+            } catch (Throwable $exception) {
+                report($exception);
+                $failed[] = $label;
             }
+        };
+        $nextPosition = (int) ($product->photos()->max('sort_order') ?? -1) + 1;
+
+        foreach ((array) $request->file('photos', []) as $index => $photo) {
+            $attempt(
+                'la foto «'.$photo->getClientOriginalName().'»',
+                fn () => $uploadPhotoAction->execute($product, $photo, $nextPosition + $index),
+            );
         }
 
         if ($request->filled('video_url')) {
-            $addVideoAction->execute($product, $request->string('video_url')->toString(), $product->videos()->count() + 1);
+            $attempt('el video', fn () => $addVideoAction->execute($product, $request->string('video_url')->toString(), $product->videos()->count() + 1));
         }
 
-        if ($request->hasFile('tech_sheet')) {
-            $attachTechSheetAction->execute($product, $request->file('tech_sheet'));
+        $documents = [
+            'tech_sheet' => ['la ficha técnica', fn ($file) => $attachTechSheetAction->execute($product, $file)],
+            'manual' => ['el manual', fn ($file) => $attachManualAction->execute($product, $file)],
+            'invima' => ['el INVIMA', fn ($file) => $attachProtectedProductDocumentAction->execute($product, $file, DocumentType::Invima, 'invima')],
+            'quick_guide' => ['la guía rápida', fn ($file) => $attachProtectedProductDocumentAction->execute($product, $file, DocumentType::QuickGuide, 'quick_guide')],
+            'calibration_document' => ['el documento de calibración', fn ($file) => $attachProtectedProductDocumentAction->execute($product, $file, DocumentType::CalibrationDocument, 'calibration_document')],
+        ];
+
+        foreach ($documents as $input => [$label, $save]) {
+            if ($request->hasFile($input)) {
+                $attempt($label, fn () => $save($request->file($input)));
+            }
         }
 
-        if ($request->hasFile('manual')) {
-            $attachManualAction->execute($product, $request->file('manual'));
-        }
-
-        if ($request->hasFile('invima')) {
-            $attachProtectedProductDocumentAction->execute($product, $request->file('invima'), DocumentType::Invima, 'invima');
-        }
-
-        if ($request->hasFile('quick_guide')) {
-            $attachProtectedProductDocumentAction->execute($product, $request->file('quick_guide'), DocumentType::QuickGuide, 'quick_guide');
-        }
-
-        if ($request->hasFile('calibration_document')) {
-            $attachProtectedProductDocumentAction->execute($product, $request->file('calibration_document'), DocumentType::CalibrationDocument, 'calibration_document');
-        }
+        return $failed;
     }
 
-    private function redirectAfterSave(Request $request, Product $product, bool $created): RedirectResponse
+    /** @param list<string> $failedFiles */
+    private function redirectAfterSave(Request $request, Product $product, bool $created, array $failedFiles): RedirectResponse
     {
         $status = $created ? 'Producto creado.' : 'Producto actualizado.';
         $afterSave = (string) $request->input('after_save', 'save');
         $indexContextQuery = $this->resolveIndexQuery((array) $request->input('index_context', []), true);
+
+        if ($failedFiles !== []) {
+            return redirect()
+                ->route('admin.products.edit', array_merge(['product' => $product], $indexContextQuery))
+                ->with('warning', $status.' Pero no se pudo guardar: '.implode(', ', $failedFiles).'. Súbelo de nuevo desde aquí.');
+        }
 
         if ($afterSave === 'index') {
             return redirect()->route('admin.products.index', $indexContextQuery)->with('status', $status);
@@ -780,21 +885,22 @@ class ProductAdminController extends Controller
     }
 
     /**
-     * @return array{status: list<string>, media: list<string>, stock: list<string>, sort: list<string>, per_page: list<int>}
+     * @return array{status: list<string>, media: list<string>, stock: list<string>, price: list<string>, sort: list<string>, per_page: list<int>}
      */
     private function indexFilterOptions(): array
     {
         return [
             'status' => ['active', 'inactive'],
             'media' => ['with_photo', 'without_photo', 'with_sheet', 'with_video'],
-            'stock' => ['in_stock', 'no_stock', 'unknown'],
+            'stock' => ['in_stock', 'no_stock', 'unknown', 'missing_contapyme'],
+            'price' => ['review'],
             'sort' => ['newest', 'oldest', 'name_asc', 'name_desc', 'price_desc', 'price_asc', 'stock_desc', 'stock_asc', 'most_awaited'],
             'per_page' => [15, 30, 60],
         ];
     }
 
     /**
-     * @param  array{status: list<string>, media: list<string>, stock: list<string>, sort: list<string>, per_page: list<int>}  $options
+     * @param  array{status: list<string>, media: list<string>, stock: list<string>, price: list<string>, sort: list<string>, per_page: list<int>}  $options
      * @return array<string, mixed>
      */
     private function indexContextRules(array $options, bool $includePage = false): array
@@ -805,6 +911,7 @@ class ProductAdminController extends Controller
             'status' => ['nullable', 'string', Rule::in($options['status'])],
             'media' => ['nullable', 'string', Rule::in($options['media'])],
             'stock' => ['nullable', 'string', Rule::in($options['stock'])],
+            'price' => ['nullable', 'string', Rule::in($options['price'])],
             'sort' => ['nullable', 'string', Rule::in($options['sort'])],
             'per_page' => ['nullable', 'integer', Rule::in($options['per_page'])],
         ];
@@ -817,7 +924,7 @@ class ProductAdminController extends Controller
     }
 
     /**
-     * @return array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int, page: int}
+     * @return array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int, page: int}
      */
     private function defaultIndexContext(): array
     {
@@ -827,6 +934,7 @@ class ProductAdminController extends Controller
             'status' => null,
             'media' => null,
             'stock' => null,
+            'price' => null,
             'sort' => 'newest',
             'per_page' => 15,
             'page' => 1,
@@ -835,8 +943,8 @@ class ProductAdminController extends Controller
 
     /**
      * @param  array<string, mixed>  $input
-     * @param  array{status: list<string>, media: list<string>, stock: list<string>, sort: list<string>, per_page: list<int>}|null  $options
-     * @return array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int, page: int}
+     * @param  array{status: list<string>, media: list<string>, stock: list<string>, price: list<string>, sort: list<string>, per_page: list<int>}|null  $options
+     * @return array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int, page: int}
      */
     private function resolveIndexContext(array $input, bool $includePage = false, ?array $options = null): array
     {
@@ -848,7 +956,7 @@ class ProductAdminController extends Controller
             unset($defaults['page']);
         }
 
-        /** @var array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int, page: int} $context */
+        /** @var array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int, page: int} $context */
         $context = array_merge($defaults, $validated);
 
         return $context;
@@ -856,7 +964,7 @@ class ProductAdminController extends Controller
 
     /**
      * @param  array<string, mixed>  $input
-     * @param  array{status: list<string>, media: list<string>, stock: list<string>, sort: list<string>, per_page: list<int>}|null  $options
+     * @param  array{status: list<string>, media: list<string>, stock: list<string>, price: list<string>, sort: list<string>, per_page: list<int>}|null  $options
      * @return array<string, int|string>
      */
     private function resolveIndexQuery(array $input, bool $includePage = false, ?array $options = null): array
@@ -870,8 +978,8 @@ class ProductAdminController extends Controller
     }
 
     /**
-     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int, page: int}  $context
-     * @return array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int}
+     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int, page: int}  $context
+     * @return array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int}
      */
     private function extractFiltersFromContext(array $context): array
     {
@@ -881,7 +989,7 @@ class ProductAdminController extends Controller
     }
 
     /**
-     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int}  $filters
+     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int}  $filters
      * @return Builder<Product>
      */
     private function buildFilteredQuery(array $filters): Builder
@@ -896,7 +1004,9 @@ class ProductAdminController extends Controller
             ->when($filters['media'] === 'with_video', fn ($query) => $query->whereHas('videos'))
             ->when($filters['stock'] === 'in_stock', fn ($query) => $query->whereNotNull('stock')->whereRaw('(stock - reserved_stock) > 0'))
             ->when($filters['stock'] === 'no_stock', fn ($query) => $query->whereNotNull('stock')->whereRaw('(stock - reserved_stock) <= 0'))
-            ->when($filters['stock'] === 'unknown', fn ($query) => $query->whereNull('stock'));
+            ->when($filters['stock'] === 'unknown', fn ($query) => $query->whereNull('stock'))
+            ->when($filters['stock'] === 'missing_contapyme', fn ($query) => $query->where('stock_sync_status', 'missing_contapyme'))
+            ->when($filters['price'] === 'review', fn ($query) => PriceReview::apply($query));
     }
 
     /**
@@ -923,7 +1033,7 @@ class ProductAdminController extends Controller
     }
 
     /**
-     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int}  $filters
+     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int}  $filters
      * @return list<string>
      */
     private function resolveInventoryAppliedFilters(array $filters): array
@@ -965,8 +1075,13 @@ class ProductAdminController extends Controller
                 'in_stock' => 'Con stock',
                 'no_stock' => 'Sin stock',
                 'unknown' => 'Sin definir',
+                'missing_contapyme' => 'No existe en ContaPyme',
                 default => (string) $filters['stock'],
             };
+        }
+
+        if ($filters['price'] === 'review') {
+            $summary[] = 'Precios por revisar';
         }
 
         $summary[] = 'Orden: '.match ((string) $filters['sort']) {
@@ -986,7 +1101,7 @@ class ProductAdminController extends Controller
     }
 
     /**
-     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, sort: string, per_page: int, page: int}  $context
+     * @param  array{q: ?string, category_id: ?int, status: ?string, media: ?string, stock: ?string, price: ?string, sort: string, per_page: int, page: int}  $context
      * @param  array<string, int|string>  $query
      * @return array<string, int|string>
      */

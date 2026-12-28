@@ -113,6 +113,8 @@ class SanitizeStagingData extends Command
             'stock_movements',
             'stock_alerts',
             'company_identity_requests',
+            'distributor_changes',
+            'account_invitations',
             'contapyme_sync_runs',
         ] as $table) {
             if (Schema::hasTable($table)) {

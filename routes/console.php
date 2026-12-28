@@ -45,6 +45,12 @@ Schedule::command('quotes:expire')
     ->onOneServer()
     ->withoutOverlapping(10);
 
+Schedule::command('contapyme:prune-runs')
+    ->dailyAt('03:30')
+    ->name('contapyme-prune-runs')
+    ->onOneServer()
+    ->withoutOverlapping(30);
+
 Schedule::command('payments:remind-review')
     ->everyTenMinutes()
     ->name('payments-remind-review')

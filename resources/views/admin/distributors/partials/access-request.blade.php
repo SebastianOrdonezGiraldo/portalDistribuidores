@@ -31,7 +31,7 @@
                     <option value="{{ $advisor->id }}" @selected($distributor->commercial_advisor_id === $advisor->id)>{{ $advisor->name }}</option>
                 @endforeach
             </x-ui.select>
-            <button type="submit" class="btn btn-primary w-full justify-center" data-loading-label="Aprobando...">Aprobar y avisar al cliente</button>
+            <button type="submit" class="btn btn-primary w-full justify-center" data-loading-label="Aprobando...">{{ $distributor->user?->is_active ? 'Aprobar y avisar al cliente' : 'Aprobar' }}</button>
         </form>
         <details @if($errors->has('rejection_reason')) open @endif>
             <summary class="btn btn-secondary w-full cursor-pointer justify-center">Rechazar</summary>

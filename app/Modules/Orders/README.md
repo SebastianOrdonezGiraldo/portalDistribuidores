@@ -77,5 +77,17 @@ estados, inventario asociado, PDF de cotizacion y notificaciones por correo.
   solas. `php artisan quotes:old` las lista; `--release=CTC-000123` libera una.
 - `submitted -> sold` confirma que la FVE ya fue registrada, libera el HOLD local
   y no consulta ContaPyme. La sincronización de stock es independiente.
+
+## Edicion, despacho y avisos
+
+- Al editar, lo cotizado conserva su precio (`OrderItem::quotedPrices()`) y lo nuevo
+  entra al precio de hoy. La nota del historial dice si el total cambio.
+- Con comprobante enviado o validado (`Order::paymentLocksItems()`) solo se corrigen
+  contacto y entrega. `UpdateOrderAction` lo verifica con el pedido bloqueado.
+- Despachar exige numero de guia o una nota. La guia se corrige despues con
+  `OrderStatusTransitionService::updateShipping()`. El cliente la ve cuando
+  `OrderStatus::hasLeftWarehouse()`.
+- `SendOrderStatusNoticeJob` le escribe al cliente cuando el admin despacha, cancela o
+  corrige la guia. El contacto es el asesor asignado hoy, no el del dia del pedido.
 - Detalle de pedido sin login: solo sesion `orders.guest_access`. El magic
   link de comprobante es la puerta publica cross-device (token hasheado).

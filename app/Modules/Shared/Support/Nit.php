@@ -36,11 +36,14 @@ final class Nit
     }
 
     /** Also finds companies saved in the past with their check digit. */
-    public static function isTaken(string $nit): bool
+    public static function isTaken(string $nit, ?int $exceptDistributorId = null): bool
     {
         $digit = self::checkDigit($nit);
 
-        return Distributor::query()->whereIn('nit', [$nit, $nit.$digit, "{$nit}-{$digit}"])->exists();
+        return Distributor::query()
+            ->whereIn('nit', [$nit, $nit.$digit, "{$nit}-{$digit}"])
+            ->when($exceptDistributorId, fn ($query, int $id) => $query->whereKeyNot($id))
+            ->exists();
     }
 
     public static function checkDigit(string $nit): int

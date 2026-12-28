@@ -17,7 +17,7 @@ Component contract:
     name="_method"
     value="DELETE"
     formnovalidate
-    onclick="return confirm('{{ $confirm }}');"
+    onclick="return confirm('{{ $confirm }}' + (this.form?.dataset.dirty ? ' También se perderán los cambios que no has guardado.' : ''));"
     {{ $attributes->merge(['class' => 'text-xs font-semibold text-red-700 hover:text-red-800']) }}
 >
     {{ $label }}

@@ -46,12 +46,25 @@ para compra.
 - `Services/ProductStockService.php`
 - `Services/ProductVariantSyncService.php`
 - `Services/ProductBulkImportService.php`
+- `Services/ProductPriceHistory.php`
+- `Services/ProductRemover.php`
 - `Actions/DuplicateProductAction.php`
 - `Security/SafeUploadValidator.php`
 
 ## Notas actuales
 
 - El stock operativo es manual/portal-owned en productos y variantes.
+- Un precio en $0 significa "sin publicar", nunca gratis. `Orders\Pricing\SalePrice`
+  decide si se puede pedir; `Support/PriceReview` arma la lista "Precios por revisar".
+- Cada cambio de precio queda en `product_price_changes` desde los eventos del modelo.
+  Un `update()` directo por query builder no deja historial: usa el modelo.
+- `ProductRemover` solo elimina productos que nunca se pidieron; los demas se desactivan.
+  Lo mismo hace `ProductVariantSyncService` con las variantes.
+- La importacion CSV cambia solo las columnas que trae el archivo, muestra los cambios
+  antes de aplicarlos y no toca el stock que administra ContaPyme.
+- Los montos se escriben como "45.000": `Shared\Support\NumberInput` en el servidor y
+  `resources/js/lib/amount.js` en el navegador siguen las mismas reglas.
+- La primera foto (`sort_order`) es la principal. El orden llega en `photo_order[]`.
 - La etiqueta `NUEVO` se controla con `products.is_new` y la fecha opcional
   `products.new_until`. `Product::isCurrentlyNew()` es la unica fuente de
   verdad: una fecha igual al dia actual sigue vigente usando
