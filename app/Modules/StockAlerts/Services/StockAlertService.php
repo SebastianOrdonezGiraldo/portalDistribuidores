@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class StockAlertService
 {
-    /** @var array<int, array<string, true>> */
+    /** @var array<int, array<string, bool>> */
     private array $pendingByUser = [];
 
     public function __construct(private readonly WhatsAppTemplateSender $whatsapp) {}
