@@ -409,7 +409,7 @@ class OrderAdminController extends Controller
             OrderStatus::PendingApproval => 'Reingresar a revisión',
             OrderStatus::Cancelled => 'Cancelar pedido',
             OrderStatus::Rejected => 'Rechazar pedido',
-            default => 'Actualizar estado',
+            default => 'Marcar como '.mb_strtolower($targetStatus->label()),
         };
     }
 

@@ -33,9 +33,8 @@ Partial of admin/products/index: result of the last ContaPyme sync.
         'blocked' => 'Sincronización bloqueada',
         default => 'Sincronización ContaPyme',
     };
-    // All good: one line. Anything to look at: the full message.
+    // All good: one line (the products missing in ContaPyme have their own tab). Anything to look at: the full message.
     $contapymeSyncIsQuiet = $contapymeSyncState === 'completed' && $contapymeSyncErrorCount === 0;
-    $contapymeSyncMissing = $contapymeSyncHealth['missing'] ?? $contapymeSyncUnmappedCount;
     $contapymeSyncLine = match (true) {
         $contapymeSyncHealth !== null => $contapymeSyncHealth['healthy'] ? $contapymeSyncHealth['detail'] : $contapymeSyncHealth['title'].'.',
         filled($contapymeSyncStatus['completed_at'] ?? null) => 'Última sincronización '.\Illuminate\Support\Carbon::parse($contapymeSyncStatus['completed_at'])->diffForHumans().'.',
@@ -46,9 +45,6 @@ Partial of admin/products/index: result of the last ContaPyme sync.
 @if($contapymeSyncHealth || ($contapymeSyncStatus && $contapymeSyncIsQuiet))
     <p class="mt-3 text-xs {{ ($contapymeSyncHealth['healthy'] ?? true) ? 'text-slate-500' : 'font-medium text-amber-800' }}">
         {{ $contapymeSyncLine }}
-        @if($contapymeSyncMissing > 0)
-            <a href="{{ route('admin.products.index', ['stock' => 'missing_contapyme']) }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">{{ $contapymeSyncMissing === 1 ? '1 producto no está en ContaPyme' : $contapymeSyncMissing.' productos no están en ContaPyme' }}</a>
-        @endif
     </p>
 @elseif($contapymeSyncStatus)
         <x-ui.alert :variant="$contapymeSyncVariant" :title="$contapymeSyncTitle" class="mt-3">
