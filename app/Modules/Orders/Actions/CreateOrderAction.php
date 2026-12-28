@@ -22,6 +22,7 @@ use App\Modules\Orders\Services\OrderAdvisorResolver;
 use App\Modules\Orders\Services\OrderInventoryService;
 use App\Modules\Orders\Services\OrderStatusTransitionService;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
+use App\Modules\Orders\Services\QuoteExpiryService;
 use App\Modules\Orders\Support\ConsumedCheckoutKeys;
 use App\Modules\Orders\Support\OrderLineVat;
 use App\Modules\Shared\Enums\DistributorTier;
@@ -262,6 +263,7 @@ class CreateOrderAction
                 'payment_status' => $paymentStatus,
                 'payment_method' => $isPay ? $data->paymentMethod : null,
                 'payment_reservation_expires_at' => $reservationExpiresAt,
+                'quote_expires_at' => ! $isPay && $status === OrderStatus::Submitted ? QuoteExpiryService::newDeadline() : null,
                 'distributor_tier_snapshot' => $pricingTier,
                 'total_amount' => 0,
             ], $this->snapshotMapper->headerAttributes($pricing), $this->orderAdvisorResolver->snapshotAttributes($advisor)));

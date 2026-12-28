@@ -26,7 +26,7 @@ View contract:
                     <h2 class="card-title">Datos comerciales</h2>
                     <p class="mt-1 text-xs text-slate-500">Estado actual: {{ $order->status->label() }}</p>
                 </div>
-                <x-ui.status-badge :status="$order->status" />
+                <x-ui.status-badge :status="$order->displayStatus()" />
             </div>
         @else
             <h2 class="card-title">Datos comerciales</h2>

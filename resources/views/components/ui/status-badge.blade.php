@@ -15,6 +15,7 @@ Component contract:
         'pending_review'   => ['class' => 'status-pending',    'label' => 'Pendiente de revisión', 'tone' => 'warning'],
         'pending'          => ['class' => 'status-pending',    'label' => 'Pendiente', 'tone' => 'warning'],
         'submitted'        => ['class' => 'status-processing', 'label' => 'Registrado', 'tone' => 'info'],
+        'quote_expired'    => ['class' => 'status-pending',    'label' => 'Vencida', 'tone' => 'warning'],
         'sold'             => ['class' => 'status-processing', 'label' => 'Vendido', 'tone' => 'info'],
         'dispatched'       => ['class' => 'status-processing', 'label' => 'Despachado', 'tone' => 'info'],
         'approved'         => ['class' => 'status-delivered',  'label' => 'Aprobado', 'tone' => 'success'],

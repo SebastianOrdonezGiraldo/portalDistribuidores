@@ -5,6 +5,7 @@ namespace App\Modules\Orders\Services;
 use App\Models\User;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Shared\Enums\OrderStatus;
+use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -73,6 +74,11 @@ class OrderStatusTransitionService
             if ($toStatus === OrderStatus::Cancelled) {
                 // Nothing left to pay: the expiry command must not mail the customer about it.
                 $updates['payment_reservation_expires_at'] = null;
+            }
+
+            if ($toStatus === OrderStatus::Submitted && $lockedOrder->payment_status === PaymentStatus::NotApplicable) {
+                $updates['quote_expires_at'] = QuoteExpiryService::newDeadline();
+                $updates['quote_expired_at'] = null;
             }
 
             if ($toStatus === OrderStatus::Sold) {
@@ -169,7 +175,9 @@ class OrderStatusTransitionService
 
             $this->assertPaymentAllows($locked, OrderStatus::Sold);
 
-            if (! $this->orderInventoryService->hasActiveHold($locked)) {
+            // An expired quote has no units left to release: ContaPyme may already have
+            // discounted them with the invoice, so holding them again could fail.
+            if (! $locked->isQuoteExpired() && ! $this->orderInventoryService->hasActiveHold($locked)) {
                 throw new DomainException('El pedido Registrado no tiene un HOLD activo. Corrige la reserva antes de vender.');
             }
 

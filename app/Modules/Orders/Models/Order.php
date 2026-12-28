@@ -27,6 +27,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $payment_receipt_filename
  * @property Carbon|null $payment_receipt_uploaded_at
  * @property Carbon|null $payment_reservation_expires_at
+ * @property Carbon|null $quote_expires_at
+ * @property Carbon|null $quote_expired_at
  * @property DistributorTier|null $distributor_tier_snapshot
  * @property string|null $advisor_name_snapshot
  * @property string|null $advisor_email_snapshot
@@ -91,6 +93,8 @@ class Order extends Model
         'payment_receipt_uploaded_at',
         'payment_reservation_expires_at',
         'payment_review_reminded_at',
+        'quote_expires_at',
+        'quote_expired_at',
         'distributor_tier_snapshot',
         'advisor_name_snapshot',
         'advisor_email_snapshot',
@@ -129,6 +133,8 @@ class Order extends Model
             'payment_receipt_uploaded_at' => 'datetime',
             'payment_review_reminded_at' => 'datetime',
             'payment_reservation_expires_at' => 'datetime',
+            'quote_expires_at' => 'datetime',
+            'quote_expired_at' => 'datetime',
             'distributor_tier_snapshot' => DistributorTier::class,
             'minimum_order_enabled_snapshot' => 'boolean',
             'minimum_order_amount_snapshot' => 'integer',
@@ -217,6 +223,33 @@ class Order extends Model
             && $this->acceptsPaymentReceipt()
             && ($this->payment_reservation_expires_at === null
                 || $this->payment_reservation_expires_at->isFuture());
+    }
+
+    /**
+     * The quote is still registered, but its units went back to the available stock.
+     */
+    public function isQuoteExpired(): bool
+    {
+        return $this->status === OrderStatus::Submitted && $this->quote_expired_at !== null;
+    }
+
+    /**
+     * The quote still holds its units, until quote_expires_at.
+     */
+    public function isQuoteHolding(): bool
+    {
+        return $this->status === OrderStatus::Submitted
+            && $this->payment_status === PaymentStatus::NotApplicable
+            && $this->quote_expired_at === null
+            && $this->quote_expires_at !== null;
+    }
+
+    /**
+     * What the status badge shows: an expired quote is still "submitted" inside.
+     */
+    public function displayStatus(): OrderStatus|string
+    {
+        return $this->isQuoteExpired() ? 'quote_expired' : $this->status;
     }
 
     /** Selling and dispatching both need the payment validated (quotes have no payment). */

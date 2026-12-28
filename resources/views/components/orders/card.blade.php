@@ -17,7 +17,7 @@
                         <p class="text-xs font-semibold text-slate-500">Pedido</p>
                         <p class="mt-1 font-display text-base font-semibold text-slate-950">{{ $order->oc_number }}</p>
                     </div>
-                    <div class="xl:hidden"><x-ui.status-badge :status="$order->status" /></div>
+                    <div class="xl:hidden"><x-ui.status-badge :status="$order->displayStatus()" /></div>
                 </div>
 
                 <div class="min-w-0">
@@ -36,7 +36,7 @@
                         <p class="text-xs font-semibold text-slate-500">Monto</p>
                         <p class="mt-1 text-base font-bold tabular-nums text-slate-950">${{ number_format((float) $order->total_amount, 0, ',', '.') }}</p>
                     </div>
-                    <div class="hidden xl:block"><x-ui.status-badge :status="$order->status" /></div>
+                    <div class="hidden xl:block"><x-ui.status-badge :status="$order->displayStatus()" /></div>
                     <p class="text-xs tabular-nums text-slate-500 xl:hidden">{{ $order->created_at?->format('d/m/Y') }}</p>
                 </div>
 

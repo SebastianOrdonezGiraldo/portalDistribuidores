@@ -18,10 +18,8 @@ View contract:
 
         $timeline = $order->statusHistory
             ->map(function ($event) {
-                $status = \App\Modules\Shared\Enums\OrderStatus::tryFrom((string) $event->to_status);
-
                 return [
-                    'title' => $status?->label() ?? strtoupper((string) $event->to_status),
+                    'title' => $event->title(),
                     'description' => $event->note,
                     'at' => $event->created_at,
                 ];
@@ -126,11 +124,12 @@ View contract:
     <section class="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
         <div class="min-w-0 space-y-4">
             @include('orders.partials.payment-panel')
+            @include('orders.partials.quote-validity')
 
             <x-ui.card padding="none" class="p-4 sm:p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="card-title">Productos</h2>
-                    <x-ui.status-badge :status="$order->status" />
+                    <x-ui.status-badge :status="$order->displayStatus()" />
                 </div>
 
                 @if($order->items->isEmpty())
