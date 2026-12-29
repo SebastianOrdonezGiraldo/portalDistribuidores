@@ -248,6 +248,7 @@ View contract:
                             action="{{ route('admin.orders.status', $order) }}"
                             method="POST"
                             class="mt-3 space-y-2"
+                            @if($option['value'] === 'cancelled') data-confirm-danger @endif
                             data-confirm="¿{{ $option['cta'] }} {{ $order->oc_number }}?{{ $option['value'] === 'cancelled' ? ' No se puede deshacer.'.(filled($order->payment_receipt_path) ? ' El cliente ya envió un comprobante de pago.' : '') : '' }}"
                         >
                             @csrf
@@ -262,7 +263,7 @@ View contract:
                         </form>
                     @endforeach
                     @can('delete', $order)
-                        <form action="{{ route('admin.orders.destroy', $order) }}" method="POST" class="mt-4 border-t border-slate-200 pt-3" data-confirm="¿Eliminar {{ $order->oc_number }}? Se borran el pedido, su PDF y su comprobante. No se puede deshacer y al cliente no le avisamos.">
+                        <form action="{{ route('admin.orders.destroy', $order) }}" method="POST" class="mt-4 border-t border-slate-200 pt-3" data-confirm-danger data-confirm="¿Eliminar {{ $order->oc_number }}? Se borran el pedido, su PDF y su comprobante. No se puede deshacer y al cliente no le avisamos.">
                             @csrf
                             @method('DELETE')
                             <p class="text-xs text-slate-600">Eliminar borra el pedido y su historial. Si el cliente ya no lo quiere, es mejor cancelarlo.</p>

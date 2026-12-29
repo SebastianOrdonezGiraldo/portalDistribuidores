@@ -121,7 +121,7 @@ View contract:
                     <x-ui.select id="products-category" name="category_id">
                         <option value="">Todas</option>
                         @foreach($categories as $category)
-                            <option value="{{ $category->id }}" @selected((string) $filters['category_id'] === (string) $category->id)>{{ $category->name }}</option>
+                            <option value="{{ $category->id }}" @selected((string) $filters['category_id'] === (string) $category->id)>{{ $category->name }}{{ $category->is_active ? '' : ' (oculta)' }}</option>
                         @endforeach
                     </x-ui.select>
                 </div>
@@ -316,7 +316,7 @@ View contract:
                                                     <input type="hidden" name="is_active" value="{{ $product->is_active ? 0 : 1 }}">
                                                     <button type="submit" class="action-item">{{ $product->is_active ? 'Desactivar' : 'Activar' }}</button>
                                                 </form>
-                                                <form action="{{ route('admin.products.destroy', $product) }}" method="POST" data-confirm="¿Eliminar {{ $product->name }}? No se puede deshacer. Si ya está en pedidos, no se elimina.">
+                                                <form action="{{ route('admin.products.destroy', $product) }}" method="POST" data-confirm-danger data-confirm="¿Eliminar {{ $product->name }}? No se puede deshacer. Si ya está en pedidos, no se elimina.">
                                                     @csrf
                                                     @method('DELETE')
                                                     @foreach($indexContextQuery as $key => $value)
@@ -344,8 +344,8 @@ View contract:
                 <p class="text-sm text-slate-700">Seleccionados: <strong data-bulk-count>0</strong></p>
                 <div class="flex flex-wrap gap-2">
                     <button type="submit" class="btn btn-secondary" data-bulk-action-trigger data-bulk-action-value="activate" data-bulk-confirm="¿Activar los productos seleccionados?" data-bulk-submit disabled>Activar</button>
-                    <button type="submit" class="btn btn-secondary" data-bulk-action-trigger data-bulk-action-value="deactivate" data-bulk-confirm="¿Desactivar los productos seleccionados? Los clientes dejarán de verlos." data-bulk-submit disabled>Desactivar</button>
-                    <button type="submit" class="btn btn-danger" data-bulk-action-trigger data-bulk-action-value="delete" data-bulk-confirm="¿Eliminar los productos seleccionados? No se puede deshacer. Los que ya están en pedidos no se eliminan." data-bulk-submit disabled>Eliminar</button>
+                    <button type="submit" class="btn btn-secondary" data-bulk-action-trigger data-bulk-action-value="deactivate" data-confirm-danger data-bulk-confirm="¿Desactivar los productos seleccionados? Los clientes dejarán de verlos." data-bulk-submit disabled>Desactivar</button>
+                    <button type="submit" class="btn btn-danger" data-bulk-action-trigger data-bulk-action-value="delete" data-confirm-danger data-bulk-confirm="¿Eliminar los productos seleccionados? No se puede deshacer. Los que ya están en pedidos no se eliminan." data-bulk-submit disabled>Eliminar</button>
                 </div>
             </form>
 

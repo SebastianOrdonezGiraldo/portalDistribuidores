@@ -23,6 +23,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::post('stock/sync', [DashboardController::class, 'syncStock'])->name('contapyme.sync');
 
         Route::patch('categories/{category}/status', [CategoryAdminController::class, 'setStatus'])->name('categories.status');
+        Route::patch('categories/{category}/move', [CategoryAdminController::class, 'move'])->name('categories.move');
         Route::resource('categories', CategoryAdminController::class)->except('show');
 
         Route::get('catalog-banners', [CatalogBannerAdminController::class, 'index'])->name('catalog-banners.index');

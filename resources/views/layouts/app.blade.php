@@ -20,7 +20,7 @@
 {{--
 View contract:
 - Source: App\View\Components\AppLayout plus App\Providers\AppServiceProvider view composers.
-- Expects: optional cartCount, navCartCount, footerTopCategories, headerQuickCategories, adminPendingTasks, adminPendingCount.
+- Expects: optional cartCount, navCartCount, footerTopCategories, adminPendingTasks, adminPendingCount.
 - Owns: authenticated shell, sidebar/header/footer placement, and global flash rendering.
 - Notes: role checks come from the authenticated User model; route authorization stays outside the layout.
 --}}

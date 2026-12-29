@@ -9,6 +9,7 @@ Component contract:
     action="{{ route('admin.users.access', $user) }}"
     method="POST"
     data-loading-form
+    @if($user->is_active) data-confirm-danger @endif
     data-confirm="{{ $user->is_active
         ? "{$user->name} saldrá del portal y no podrá volver a entrar.".($user->isAdmin() ? '' : ' Sus pedidos se conservan.').' Puedes reactivar la cuenta cuando quieras.'
         : "{$user->name} podrá entrar de nuevo con su contraseña de antes." }}"

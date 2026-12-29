@@ -63,4 +63,9 @@ class Category extends Model
     {
         return $query->where('is_active', true);
     }
+
+    public function scopeInMenuOrder(Builder $query): Builder
+    {
+        return $query->orderBy('sort_order')->orderBy('name')->orderBy('id');
+    }
 }

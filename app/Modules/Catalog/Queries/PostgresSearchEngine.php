@@ -56,6 +56,9 @@ class PostgresSearchEngine implements SearchEngineInterface
 
     private const STRONG_MATCH_MIN_TOKENS = 2;
 
+    /** Buyers write "pistola para masaje" where the synonym says "pistolas de masaje". */
+    private const LINKING_WORDS = ['a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'los', 'para', 'por', 'y'];
+
     public function __construct(
         private readonly CategoryDescendantsQuery $categoryDescendantsQuery,
     ) {}
@@ -170,7 +173,7 @@ class PostgresSearchEngine implements SearchEngineInterface
     /**
      * Restrict candidates to products scoreMatch() can accept: a single token
      * may appear in any searchable field, while several tokens must all appear
-     * in the name, the brand or the category name. The SKU is matched against the
+     * in the name, the brand, the category name or one of its synonyms. The SKU is matched against the
      * whole term, ignoring hyphens and spaces ("ac 03" finds "AC-03").
      *
      * @param  list<string>  $tokens
@@ -189,6 +192,20 @@ class PostgresSearchEngine implements SearchEngineInterface
                 $builder->orWhere(function (Builder $q) use ($column, $tokens): void {
                     foreach ($tokens as $token) {
                         $q->whereRaw($this->likeExpr($column), [$this->likePattern($token)]);
+                    }
+                });
+            }
+
+            $words = $this->synonymWords($tokens);
+
+            if ($words !== []) {
+                $builder->orWhereExists(function ($q) use ($words): void {
+                    $q->selectRaw('1')
+                        ->from('category_synonyms as _fsyn')
+                        ->whereColumn('_fsyn.category_id', 'products.category_id');
+
+                    foreach ($words as $word) {
+                        $q->whereRaw($this->likeExpr('_fsyn.term'), [$this->likePattern($word)]);
                     }
                 });
             }
@@ -249,9 +266,7 @@ class PostgresSearchEngine implements SearchEngineInterface
                 $name = TextNormalizer::normalize($product->name);
                 $brand = TextNormalizer::normalize($product->brand);
                 $category = TextNormalizer::normalize($product->category?->name);
-                $synonyms = TextNormalizer::normalize(
-                    $product->category?->synonyms?->pluck('term')->implode(' ') ?? ''
-                );
+                $synonyms = $this->normalizedSynonyms($product);
                 $description = TextNormalizer::normalize($product->description);
 
                 $score = $term === ''
@@ -289,13 +304,14 @@ class PostgresSearchEngine implements SearchEngineInterface
     /**
      * Score one product against the normalized term and token set.
      *
+     * @param  list<string>  $synonyms
      * @param  list<string>  $tokens
      */
     private function scoreMatch(
         string $name,
         string $brand,
         string $category,
-        string $synonyms,
+        array $synonyms,
         string $description,
         string $term,
         array $tokens,
@@ -305,7 +321,9 @@ class PostgresSearchEngine implements SearchEngineInterface
         $strongBrand = $this->containsAllTokens($brand, $tokens);
         $strongCategory = $this->containsAllTokens($category, $tokens);
 
-        if ($requiresStrongMatch && ! ($strongName || $strongBrand || $strongCategory)) {
+        $strongSynonym = $this->anySynonymHas($synonyms, $this->synonymWords($tokens));
+
+        if ($requiresStrongMatch && ! ($strongName || $strongBrand || $strongCategory || $strongSynonym)) {
             return 0;
         }
 
@@ -313,7 +331,7 @@ class PostgresSearchEngine implements SearchEngineInterface
         $nameMatch = str_contains($name, $token) || str_contains($name, $term);
         $brandMatch = str_contains($brand, $token) || str_contains($brand, $term);
         $categoryMatch = str_contains($category, $token) || str_contains($category, $term);
-        $synonymsMatch = str_contains($synonyms, $token) || str_contains($synonyms, $term);
+        $synonymsMatch = $strongSynonym || $this->anySynonymHas($synonyms, [$token]);
         $descriptionMatch = str_contains($description, $token) || str_contains($description, $term);
 
         if (! ($nameMatch || $brandMatch || $categoryMatch || $synonymsMatch || $descriptionMatch)) {
@@ -327,11 +345,43 @@ class PostgresSearchEngine implements SearchEngineInterface
         $score += $strongBrand ? self::SCORE_BRAND_STRONG : 0;
         $score += str_contains($category, $term) ? self::SCORE_CATEGORY_EXACT : 0;
         $score += $strongCategory ? self::SCORE_CATEGORY_STRONG : 0;
-        $score += str_contains($synonyms, $term) ? self::SCORE_SYNONYM_EXACT : 0;
+        $score += $this->anySynonymHas($synonyms, [$term]) ? self::SCORE_SYNONYM_EXACT : 0;
         $score += $synonymsMatch ? self::SCORE_SYNONYM_TOKEN : 0;
         $score += $descriptionMatch ? self::SCORE_DESCRIPTION : 0;
 
         return $score;
+    }
+
+    /** @return list<string> */
+    private function normalizedSynonyms(Product $product): array
+    {
+        return array_values($product->category?->synonyms->map(fn ($synonym): string => TextNormalizer::normalize($synonym->term))->all() ?? []);
+    }
+
+    /**
+     * @param  list<string>  $tokens
+     * @return list<string>
+     */
+    private function synonymWords(array $tokens): array
+    {
+        return array_values(array_diff($tokens, self::LINKING_WORDS));
+    }
+
+    /**
+     * The words must be in the same synonym: spread over several they would match almost any search.
+     *
+     * @param  list<string>  $synonyms
+     * @param  list<string>  $words
+     */
+    private function anySynonymHas(array $synonyms, array $words): bool
+    {
+        foreach ($synonyms as $synonym) {
+            if ($this->containsAllTokens($synonym, $words)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

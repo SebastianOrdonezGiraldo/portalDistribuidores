@@ -59,7 +59,7 @@
                                     <button type="submit" class="action-item">Usar en mis pedidos</button>
                                 </form>
                             @endif
-                            <form method="POST" action="{{ route('empresa.branches.destroy', $branch) }}" data-confirm="¿Eliminar la sucursal &laquo;{{ $branch->name }}&raquo;?{{ $branch->is_default ? ' Tus pedidos usarán la dirección de tu empresa.' : '' }}">
+                            <form method="POST" action="{{ route('empresa.branches.destroy', $branch) }}" data-confirm-danger data-confirm="¿Eliminar la sucursal &laquo;{{ $branch->name }}&raquo;?{{ $branch->is_default ? ' Tus pedidos usarán la dirección de tu empresa.' : '' }}">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="action-item action-item--danger">Eliminar</button>
                             </form>

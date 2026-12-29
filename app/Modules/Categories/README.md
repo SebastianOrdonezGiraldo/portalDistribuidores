@@ -22,8 +22,8 @@ descendientes y breadcrumbs.
 ## Puntos de entrada
 
 - `routes/admin.php` para administracion de categorias.
-- `Actions/CreateCategoryAction.php`
-- `Actions/UpdateCategoryAction.php`
+- `Actions/SaveCategoryAction.php`
+- `Actions/MoveCategoryAction.php`
 - `Queries/CategoryTreeQuery.php`
 - `Queries/CategoryDescendantsQuery.php`
 
@@ -39,8 +39,8 @@ descendientes y breadcrumbs.
 - `Models/CategorySynonym.php`
 - `Queries/CategoryTreeQuery.php`
 - `Queries/CategoryDescendantsQuery.php`
-- `Actions/CreateCategoryAction.php`
-- `Actions/UpdateCategoryAction.php`
+- `Actions/SaveCategoryAction.php`
+- `Actions/MoveCategoryAction.php`
 
 ## Notas actuales
 

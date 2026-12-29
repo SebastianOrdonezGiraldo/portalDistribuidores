@@ -171,7 +171,7 @@ View contract:
                 @include('admin.distributors.partials.history')
 
                 @if(! $distributor->user && $ordersCount === 0)
-                    <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" class="px-1" data-confirm="¿Eliminar {{ $distributor->name }}? No se puede deshacer.">
+                    <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" class="px-1" data-confirm-danger data-confirm="¿Eliminar {{ $distributor->name }}? No se puede deshacer.">
                         @csrf
                         @method('DELETE')
                         <button type="submit" class="focus-ring rounded text-sm font-medium text-red-700 hover:underline">Eliminar empresa</button>

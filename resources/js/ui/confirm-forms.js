@@ -2,6 +2,7 @@ import { closeModal, openModal } from '../lib/modal';
 
 /**
  * Confirmation modal for form[data-confirm] and loading state for form[data-loading-form].
+ * The button is red only when the form, or the button that sends it, has data-confirm-danger.
  */
 export function initConfirmAndLoadingForms() {
     const confirmModal = document.querySelector('[data-confirm-modal]');
@@ -51,7 +52,10 @@ export function initConfirmAndLoadingForms() {
             }
 
             if (confirmApprove) {
+                const isDanger = 'confirmDanger' in form.dataset || 'confirmDanger' in (event.submitter?.dataset ?? {});
                 confirmApprove.textContent = labelFor(event.submitter);
+                confirmApprove.classList.toggle('btn-danger', isDanger);
+                confirmApprove.classList.toggle('btn-primary', !isDanger);
             }
 
             openModal(confirmModal);
