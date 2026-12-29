@@ -27,6 +27,7 @@ import { initConfirmAndLoadingForms } from './ui/confirm-forms';
 import { initDialogsAndToasts } from './ui/dialogs';
 import { initImageFallback } from './ui/image-fallback';
 import { initLoginRequiredModal } from './ui/login-required-modal';
+import { initUnsavedGuard } from './ui/unsaved-guard';
 
 window.Alpine = Alpine;
 registerVerificationCode(Alpine);
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initCommerceRules();
     initContaPymeSync();
     initProductForm({ showInlineToast: cartFeedback.showInlineToast });
+    initUnsavedGuard();
 
     initPaymentPanel();
     initReceiptQrCodes();

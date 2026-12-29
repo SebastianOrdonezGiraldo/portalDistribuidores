@@ -1,0 +1,39 @@
+/* Admin access accounts: list. The account page shares .company-page. */
+
+@layer utilities {
+    /* The row menus must be able to leave the table. */
+    .account-list { overflow: visible; }
+    .account-list details[data-action-menu] > summary { list-style: none; }
+    .account-list thead th:first-child { border-top-left-radius: 1rem; }
+    .account-list thead th:last-child { border-top-right-radius: 1rem; }
+    .account-list .table-base tbody tr:hover { background-color: transparent; }
+    .account-list tbody tr:hover > td { @apply bg-slate-50; }
+    .account-list tbody tr:last-child > td:first-child { border-bottom-left-radius: 1rem; }
+    .account-list tbody tr:last-child > td:last-child { border-bottom-right-radius: 1rem; }
+
+    /* Phones: person and company, with the state below; the whole row opens the account. */
+    @media (max-width: 767px) {
+        .account-list .table-base { display: block; min-width: 0; }
+        .account-list thead,
+        .account-list .account-list__login,
+        .account-list .account-list__open { display: none; }
+        .account-list tbody { @apply block divide-y divide-slate-200; }
+
+        .account-list tbody tr {
+            @apply relative grid items-center gap-x-2 gap-y-0.5 py-2.5 pl-3 pr-1;
+            grid-template-columns: minmax(0, 1fr) 2.25rem;
+            grid-template-areas:
+                'person actions'
+                'company actions'
+                'state actions';
+        }
+
+        .account-list tbody td { @apply block w-auto border-0 p-0; }
+        .account-list__person { grid-area: person; }
+        .account-list__company { grid-area: company; }
+        .account-list__state { grid-area: state; }
+        .account-list__actions { @apply relative z-10; grid-area: actions; }
+        .account-list__actions:has([open]) { z-index: 20; }
+        .account-list__link::after { content: ''; position: absolute; inset: 0; }
+    }
+}

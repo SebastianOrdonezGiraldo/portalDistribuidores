@@ -10,7 +10,11 @@
     </p>
 
     <p style="margin: 0 0 12px;">
-        Creamos la cuenta de <strong>{{ $companyName }}</strong> en el Portal de Distribuidores. Crea tu contraseña para ver tus precios y hacer pedidos.
+        @if($companyName)
+            Creamos la cuenta de <strong>{{ $companyName }}</strong> en el Portal de Distribuidores. Crea tu contraseña para ver tus precios y hacer pedidos.
+        @else
+            Creamos tu cuenta de administrador en el Portal de Distribuidores. Crea tu contraseña para entrar al panel.
+        @endif
     </p>
 
     <p style="margin: 0 0 12px;">

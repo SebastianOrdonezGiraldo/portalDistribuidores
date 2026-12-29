@@ -88,7 +88,7 @@ class AccountInvitationController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
-            return back()->withErrors(['password' => 'Este enlace ya no sirve. Pide uno nuevo a tu asesor.']);
+            return back()->withErrors(['password' => 'Este enlace ya no sirve. Pide uno nuevo a quien te invitó.']);
         }
 
         return redirect()->route('login')

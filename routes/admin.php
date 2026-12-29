@@ -57,6 +57,8 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::post('distributors/identity-requests/{identityRequest}/approve', [CompanyIdentityRequestAdminController::class, 'approve'])->name('distributors.identity-requests.approve');
         Route::post('distributors/identity-requests/{identityRequest}/reject', [CompanyIdentityRequestAdminController::class, 'reject'])->name('distributors.identity-requests.reject');
         Route::resource('distributors', DistributorAdminController::class)->except('show');
+        Route::patch('users/{user}/access', [UserAdminController::class, 'setAccess'])->name('users.access');
+        Route::post('users/{user}/link', [UserAdminController::class, 'sendLink'])->middleware('throttle:20,1')->name('users.link');
         Route::resource('users', UserAdminController::class)->except('show');
 
         Route::get('settings/commerce', [CommerceSettingsAdminController::class, 'edit'])->name('settings.commerce.edit');

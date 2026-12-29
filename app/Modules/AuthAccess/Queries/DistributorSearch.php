@@ -27,13 +27,13 @@ final class DistributorSearch
                 foreach ($words as $word) {
                     $query->where(function (Builder $query) use ($word): void {
                         foreach (self::TEXT_COLUMNS as $column) {
-                            self::orContains($query, AccentInsensitiveSql::expression("distributors.{$column}"), $word);
+                            AccentInsensitiveSql::orContains($query, AccentInsensitiveSql::expression("distributors.{$column}"), $word);
                         }
 
                         $query->orWhereHas('user', function (Builder $query) use ($word): void {
                             $query->where(function (Builder $query) use ($word): void {
-                                self::orContains($query, AccentInsensitiveSql::expression('users.email'), $word);
-                                self::orContains($query, AccentInsensitiveSql::expression('users.name'), $word);
+                                AccentInsensitiveSql::orContains($query, AccentInsensitiveSql::expression('users.email'), $word);
+                                AccentInsensitiveSql::orContains($query, AccentInsensitiveSql::expression('users.name'), $word);
                             });
                         });
                     });
@@ -41,8 +41,8 @@ final class DistributorSearch
             });
 
             foreach ($numbers as $number) {
-                self::orContains($query, self::digits('distributors.nit'), $number);
-                self::orContains($query, self::digits('distributors.phone'), $number);
+                AccentInsensitiveSql::orContains($query, self::digits('distributors.nit'), $number);
+                AccentInsensitiveSql::orContains($query, self::digits('distributors.phone'), $number);
             }
         });
     }
@@ -62,12 +62,6 @@ final class DistributorSearch
             Nit::normalize($term),
             preg_match('/^57\d{10}$/', $digits) === 1 ? substr($digits, 2) : null,
         ])));
-    }
-
-    /** @param  Builder<covariant \Illuminate\Database\Eloquent\Model>  $query */
-    private static function orContains(Builder $query, string $expression, string $value): void
-    {
-        $query->orWhereRaw("{$expression} like ? escape '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value).'%']);
     }
 
     private static function digits(string $column): string

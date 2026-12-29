@@ -22,7 +22,7 @@ function priceIssue(gold, silver) {
 }
 
 /**
- * Admin product editor: amounts, price warnings, photo order, uploads, variants and unsaved-changes guard.
+ * Admin product editor: amounts, price warnings, photo order, uploads and variants.
  */
 export function initProductForm({ showInlineToast }) {
     const productForm = document.querySelector('form[data-product-form]');
@@ -433,32 +433,5 @@ export function initProductForm({ showInlineToast }) {
 
             skuInput.addEventListener('blur', runSkuCheck);
         }
-
-        const formsWithUnsavedGuard = document.querySelectorAll('form[data-unsaved-guard]');
-
-        formsWithUnsavedGuard.forEach((form) => {
-            let hasChanges = false;
-
-            const markDirty = () => {
-                hasChanges = true;
-                form.dataset.dirty = '1';
-                form.querySelector('[data-unsaved-note]')?.removeAttribute('hidden');
-            };
-
-            form.addEventListener('input', markDirty);
-            form.addEventListener('change', markDirty);
-            form.addEventListener('submit', () => {
-                hasChanges = false;
-            });
-
-            window.addEventListener('beforeunload', (event) => {
-                if (!hasChanges) {
-                    return;
-                }
-
-                event.preventDefault();
-                event.returnValue = '';
-            });
-        });
     }
 }
