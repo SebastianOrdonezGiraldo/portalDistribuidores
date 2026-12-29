@@ -35,7 +35,7 @@ class CommercialAdvisorsTest extends TestCase
         $this->actingAs($this->admin)
             ->post(route('admin.settings.commerce.advisors.store'), $this->payload())
             ->assertSessionHasNoErrors()
-            ->assertRedirect(route('admin.settings.commerce.edit').'#asesores');
+            ->assertRedirect(route('admin.settings.commerce.advisors.index'));
 
         $advisor = CommercialAdvisor::query()->sole();
         $this->assertSame('573117479607', $advisor->whatsapp);
@@ -47,9 +47,10 @@ class CommercialAdvisorsTest extends TestCase
         $this->assertSame('Carolina Ruiz', $advisor->fresh()->name);
         $this->assertSame($pricingCount, CommercePricingRule::query()->count());
 
-        $this->get(route('admin.settings.commerce.edit'))
+        $this->get(route('admin.settings.commerce.advisors.index'))
             ->assertOk()
-            ->assertSee('Asesores comerciales')
+            ->assertSee('+57 311 747 9607')
+            ->assertSee('Avisos solo por correo')
             ->assertSee('Carolina Ruiz')
             ->assertSee('Crear asesor');
     }
@@ -76,7 +77,8 @@ class CommercialAdvisorsTest extends TestCase
         $advisor = CommercialAdvisor::factory()->create();
         $user = User::factory()->create();
 
-        $this->actingAs($user)->post(route('admin.settings.commerce.advisors.store'), $this->payload())->assertForbidden();
+        $this->actingAs($user)->get(route('admin.settings.commerce.advisors.index'))->assertForbidden();
+        $this->post(route('admin.settings.commerce.advisors.store'), $this->payload())->assertForbidden();
         $this->patch(route('admin.settings.commerce.advisors.active', $advisor), ['is_active' => 0])->assertForbidden();
         $this->patch(route('admin.distributors.advisor.assign'), [
             'distributor_ids' => [$user->distributor_id],
@@ -99,6 +101,22 @@ class CommercialAdvisorsTest extends TestCase
 
         $this->patch(route('admin.settings.commerce.advisors.active', $advisor), ['is_active' => 0]);
         $this->assertFalse($advisor->fresh()->is_active);
+    }
+
+    public function test_the_list_tells_who_has_clients_and_which_companies_have_no_advisor(): void
+    {
+        $busy = CommercialAdvisor::factory()->create();
+        $free = CommercialAdvisor::factory()->create();
+        Distributor::factory()->create(['commercial_advisor_id' => $busy->id]);
+        Distributor::factory()->count(2)->create(['commercial_advisor_id' => null]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.settings.commerce.advisors.index'))
+            ->assertOk()
+            ->assertSee('2 empresas activas no tienen asesor.')
+            ->assertSee('1 empresa activa')
+            ->assertDontSee(route('admin.settings.commerce.advisors.active', $busy))
+            ->assertSee(route('admin.settings.commerce.advisors.active', $free));
     }
 
     public function test_active_company_requires_an_active_advisor(): void

@@ -31,9 +31,7 @@ Component contract:
             <span class="commerce-status-dot commerce-status-dot--ok" aria-hidden="true"></span>
             <div class="min-w-0">
                 <p class="text-sm font-semibold text-emerald-800">Pedido mínimo alcanzado</p>
-                @if($variant !== 'cart-gold')
-                    <p class="mt-0.5 text-xs text-slate-500">Ya puedes continuar con tu compra.</p>
-                @endif
+                <p class="mt-0.5 text-xs text-slate-500">Ya puedes continuar con tu compra.</p>
             </div>
         </div>
     </div>
@@ -42,25 +40,13 @@ Component contract:
         <div class="commerce-status-row__head">
             <span class="commerce-status-dot commerce-status-dot--warn" aria-hidden="true"></span>
             <div class="min-w-0 flex-1">
-                @if($variant === 'cart-gold')
-                    <p class="text-sm font-semibold text-slate-900">Completa el pedido mínimo</p>
-                    <p class="mt-1 text-sm font-bold text-amber-800">
-                        Te faltan {{ $moneyFromCents($missing) }} para poder continuar.
-                    </p>
-                @elseif($variant === 'cart-silver')
-                    <p class="text-sm font-semibold text-slate-900">Completa el pedido mínimo</p>
-                    <p class="mt-1 text-xs text-slate-600">
-                        El pedido mínimo para Cliente Plata es de {{ $moneyFromCents($amount) }}.
-                    </p>
-                    <p class="mt-1 text-sm font-bold text-amber-800">
-                        Te faltan {{ $moneyFromCents($missing) }} para poder continuar.
-                    </p>
-                @else
-                    <p class="text-sm font-semibold text-slate-900">Pedido mínimo</p>
-                    <p class="mt-1 text-sm font-bold text-amber-800">
-                        Te faltan {{ $moneyFromCents($missing) }} para alcanzar el pedido mínimo de Cliente {{ $decision->tier?->badgeLabel() ?? 'Plata' }}.
-                    </p>
-                @endif
+                <p class="text-sm font-semibold text-slate-900">Completa el pedido mínimo</p>
+                <p class="mt-1 text-xs text-slate-600">
+                    El pedido mínimo para {{ $decision->tier?->badgeLabel() }} es de {{ $moneyFromCents($amount) }}.
+                </p>
+                <p class="mt-1 text-sm font-bold text-amber-800">
+                    Te faltan {{ $moneyFromCents($missing) }} para poder continuar.
+                </p>
             </div>
         </div>
 

@@ -127,6 +127,33 @@ class CommercePricingRulesProviderTest extends TestCase
         $this->assertSame(500, $first->silverMarkupBasisPoints);
     }
 
+    public function test_config_values_are_never_kept_in_cache(): void
+    {
+        // Only the testing environment skips the cache.
+        $this->app->instance('env', 'local');
+        config(['commerce.tiers.silver_min_order_amount' => 123_000]);
+        $provider = app(CommercePricingRulesProvider::class);
+
+        // A stopgap saved by a previous release is ignored as well.
+        DB::table('commerce_pricing_rules')->delete();
+        Cache::put(CommercePricingRulesProvider::CACHE_KEY, ['silver_markup_basis_points' => 500, 'silver_rounding_multiple' => 1000, 'silver_min_order_amount' => 1, 'rule_id' => null], now()->addDay());
+        $this->assertSame(123_000, $provider->current()->silverMinOrderAmount);
+
+        $rule = CommercePricingRule::query()->create([
+            'silver_markup_basis_points' => 500,
+            'silver_rounding_multiple' => 1000,
+            'silver_min_order_enabled' => true,
+            'silver_min_order_amount' => 900_000,
+            'created_by_id' => null,
+        ]);
+
+        $this->assertSame(900_000, $provider->current()->silverMinOrderAmount);
+        $this->assertSame($rule->id, Cache::get(CommercePricingRulesProvider::CACHE_KEY)['rule_id']);
+
+        DB::table('commerce_pricing_rules')->delete();
+        $this->assertSame(900_000, $provider->current()->silverMinOrderAmount);
+    }
+
     public function test_forget_cache_allows_new_version(): void
     {
         $provider = app(CommercePricingRulesProvider::class);

@@ -1,7 +1,7 @@
 {{--
 Component contract:
 - Props: $pricing (OrderPricingResult|null), $tier (DistributorTier), optional $context (cart|checkout).
-- Combines minimum-order (Plata) and gold-threshold (Oro) status using backend flags only.
+- Combines minimum-order and gold-threshold (Oro) status using backend flags only.
 --}}
 @props([
     'pricing' => null,
@@ -30,7 +30,10 @@ Component contract:
 
     if ($pricing !== null) {
         if ($isGold) {
-            if ($goldEnabled && $goldApplied) {
+            if ($minEnabled && ! $minReached) {
+                $mode = 'gold-blocked';
+                $showBlock = true;
+            } elseif ($goldEnabled && $goldApplied) {
                 $mode = 'gold-threshold-ok';
                 $showBlock = true;
             } elseif ($goldEnabled && ! $goldApplied) {
@@ -91,6 +94,14 @@ Component contract:
         </div>
     @elseif($context === 'checkout' && $mode === 'checkout-silver-ok')
         <x-commerce.minimum-order-status :decision="$min" variant="checkout" />
+    @elseif($mode === 'gold-blocked')
+        <div {{ $attributes->class('commerce-status-panel') }}>
+            <h2 class="text-sm font-bold text-slate-900">Estado de tu pedido</h2>
+            <div class="mt-3 space-y-4">
+                <x-commerce.minimum-order-status :decision="$min" variant="cart" />
+                <x-commerce.gold-pricing-status :decision="$gold" :gold-pricing-applied="$goldApplied" :can-continue="false" />
+            </div>
+        </div>
     @elseif($mode === 'gold-free')
         <div {{ $attributes->class('commerce-status-panel commerce-status-panel--compact') }}>
             <p class="text-sm font-semibold text-emerald-800">Tus precios Oro están activos.</p>
@@ -106,7 +117,7 @@ Component contract:
         <div {{ $attributes->class('commerce-status-panel') }}>
             <h2 class="text-sm font-bold text-slate-900">Estado de tu pedido</h2>
             <div class="mt-3">
-                <x-commerce.gold-pricing-status :decision="$gold" :gold-pricing-applied="false" />
+                <x-commerce.gold-pricing-status :decision="$gold" :gold-pricing-applied="false" :total-cents="$pricing->effectiveTotalCents" />
             </div>
         </div>
     @elseif($mode === 'silver-ok')
@@ -118,7 +129,7 @@ Component contract:
         <div {{ $attributes->class('commerce-status-panel') }}>
             <h2 class="text-sm font-bold text-slate-900">Estado de tu pedido</h2>
             <div class="mt-3">
-                <x-commerce.minimum-order-status :decision="$min" variant="cart-silver" />
+                <x-commerce.minimum-order-status :decision="$min" variant="cart" />
             </div>
         </div>
     @endif

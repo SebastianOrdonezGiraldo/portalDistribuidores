@@ -51,6 +51,12 @@ class CommercialAdvisor extends Model
         ];
     }
 
+    /** "573001112233" reads as "+57 300 111 2233". */
+    public function whatsappDisplay(): string
+    {
+        return '+'.preg_replace('/^57(\d{3})(\d{3})(\d{4})$/', '57 $1 $2 $3', $this->whatsapp);
+    }
+
     /** @return HasMany<Distributor, $this> */
     public function distributors(): HasMany
     {

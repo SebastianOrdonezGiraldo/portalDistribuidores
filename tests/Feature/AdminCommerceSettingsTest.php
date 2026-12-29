@@ -48,8 +48,8 @@ class AdminCommerceSettingsTest extends TestCase
             ->get(route('admin.settings.commerce.edit'))
             ->assertOk()
             ->assertSee('Reglas comerciales')
-            ->assertSee('Precio Oro y Precio Plata se guardan de forma independiente')
-            ->assertSee('Historial reciente');
+            ->assertSee('Los precios se cambian en cada producto')
+            ->assertSee('Historial');
     }
 
     public function test_distributor_receives_forbidden(): void
@@ -70,7 +70,7 @@ class AdminCommerceSettingsTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.settings.commerce.edit'))
             ->assertOk()
-            ->assertSee('Precios manuales')
+            ->assertSee('Vigente')
             ->assertSee($admin->name);
     }
 
@@ -248,6 +248,57 @@ class AdminCommerceSettingsTest extends TestCase
         $this->assertTrue($latest->gold_pricing_threshold_enabled);
         $this->assertSame(1_000_000, $latest->gold_pricing_threshold_amount);
         $this->assertSame('silver_candidate', $latest->gold_pricing_threshold_basis);
+    }
+
+    public function test_amounts_accept_thousands_separators_and_have_a_limit(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $before = CommercePricingRule::query()->count();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.settings.commerce.update'), $this->commercePayload(['silver_min_order_amount' => '100.000.001']))
+            ->assertSessionHasErrors(['silver_min_order_amount' => 'El pedido mínimo Plata no puede superar $100.000.000.']);
+
+        foreach (['', 'mil', '800.000,50', '99999999999'] as $invalid) {
+            $this->patch(route('admin.settings.commerce.update'), $this->commercePayload(['gold_min_order_amount' => $invalid]))
+                ->assertSessionHasErrors('gold_min_order_amount');
+        }
+
+        $this->assertSame($before, CommercePricingRule::query()->count());
+
+        $this->patch(route('admin.settings.commerce.update'), $this->commercePayload([
+            'silver_min_order_enabled' => '1',
+            'silver_min_order_amount' => '$850.000',
+        ]))->assertSessionHasNoErrors();
+
+        $this->assertSame(850_000, CommercePricingRule::query()->latest('id')->firstOrFail()->silver_min_order_amount);
+    }
+
+    public function test_history_says_what_changed_and_a_past_version_can_be_used_again(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $service = app(CommercePricingRulesService::class);
+        $rules = ['silverMarkupBasisPoints' => 500, 'silverRoundingMultiple' => 1000, 'actor' => $admin, 'silverMinOrderEnabled' => true, 'goldMinOrderEnabled' => false];
+        $old = $service->publish(...$rules, silverMinOrderAmount: 700_000)->rule;
+        $service->publish(...[...$rules, 'goldMinOrderEnabled' => true], silverMinOrderAmount: 900_000, goldMinOrderAmount: 400_000);
+
+        $page = $this->actingAs($admin)->get(route('admin.settings.commerce.edit'))->assertOk();
+        $page->assertSeeInOrder(['Vigente', 'Volver a usar']);
+        $text = preg_replace('/\s+/', ' ', strip_tags((string) $page->getContent()));
+        $this->assertStringContainsString('Pedido mínimo Plata: $700.000 → $900.000', $text);
+        $this->assertStringContainsString('Pedido mínimo Oro: sin mínimo → $400.000', $text);
+
+        preg_match_all('/<li[^>]*data-commerce-version>.*?<\/li>/s', (string) $page->getContent(), $versions);
+        $this->assertStringNotContainsString('<form', $versions[0][0]);
+        $this->assertStringContainsString('Pedido mínimo Plata: $900.000 → $700.000', $versions[0][1]);
+        preg_match_all('/<input type="hidden" name="(\w+)" value="([^"]*)">/', $versions[0][1], $fields);
+
+        $this->patch(route('admin.settings.commerce.update'), array_combine($fields[1], $fields[2]))->assertSessionHasNoErrors();
+
+        $latest = CommercePricingRule::query()->latest('id')->firstOrFail();
+        $this->assertNotSame($old->id, $latest->id);
+        $this->assertSame(700_000, $latest->silver_min_order_amount);
+        $this->assertFalse($latest->gold_min_order_enabled);
     }
 
     public function test_admin_sidebar_shows_commerce_rules_link(): void

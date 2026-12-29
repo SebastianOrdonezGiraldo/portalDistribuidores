@@ -53,18 +53,4 @@
     .commerce-progress__meta {
         @apply mt-1.5 flex items-center justify-between text-xs font-medium text-slate-500;
     }
-
-    .commerce-history-card {
-        @apply rounded-xl border border-slate-200 bg-white p-4;
-    }
-
-    .btn-commerce-save {
-        background-color: #36B1BB;
-        border-color: #36B1BB;
-    }
-
-    .btn-commerce-save:hover {
-        background-color: #2a8d95;
-        border-color: #2a8d95;
-    }
 }

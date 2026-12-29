@@ -11,6 +11,7 @@ use App\Modules\Admin\Http\Controllers\OrderAdminController;
 use App\Modules\Admin\Http\Controllers\ProductAdminController;
 use App\Modules\Admin\Http\Controllers\ProductImportController;
 use App\Modules\Admin\Http\Controllers\ProductMediaController;
+use App\Modules\Admin\Http\Controllers\TierTextsAdminController;
 use App\Modules\Admin\Http\Controllers\UserAdminController;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +61,9 @@ Route::middleware(['auth', 'verified', 'role:admin'])
 
         Route::get('settings/commerce', [CommerceSettingsAdminController::class, 'edit'])->name('settings.commerce.edit');
         Route::patch('settings/commerce', [CommerceSettingsAdminController::class, 'update'])->name('settings.commerce.update');
+        Route::get('settings/commerce/gold-texts', [TierTextsAdminController::class, 'edit'])->name('settings.commerce.texts.edit');
+        Route::patch('settings/commerce/gold-texts', [TierTextsAdminController::class, 'update'])->name('settings.commerce.texts.update');
+        Route::get('settings/commerce/advisors', [CommercialAdvisorAdminController::class, 'index'])->name('settings.commerce.advisors.index');
         Route::post('settings/commerce/advisors', [CommercialAdvisorAdminController::class, 'store'])->name('settings.commerce.advisors.store');
         Route::patch('settings/commerce/advisors/{advisor}', [CommercialAdvisorAdminController::class, 'update'])->name('settings.commerce.advisors.update');
         Route::patch('settings/commerce/advisors/{advisor}/active', [CommercialAdvisorAdminController::class, 'setActive'])->name('settings.commerce.advisors.active');
