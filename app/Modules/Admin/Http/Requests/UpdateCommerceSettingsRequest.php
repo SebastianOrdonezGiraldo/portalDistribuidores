@@ -3,12 +3,22 @@
 namespace App\Modules\Admin\Http\Requests;
 
 use App\Modules\Shared\Enums\GoldThresholdBasis;
+use App\Modules\Shared\Support\NumberInput;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
 class UpdateCommerceSettingsRequest extends FormRequest
 {
+    /** Above this it is a typing mistake; it also keeps the amount inside the integer column. */
+    private const MAX_AMOUNT = 100_000_000;
+
+    private const AMOUNTS = [
+        'silver_min_order_amount' => 'el pedido mínimo Plata',
+        'gold_min_order_amount' => 'el pedido mínimo Oro',
+        'gold_pricing_threshold_amount' => 'el monto para precios Oro',
+    ];
+
     public function authorize(): bool
     {
         return true;
@@ -21,6 +31,10 @@ class UpdateCommerceSettingsRequest extends FormRequest
         if (is_string($percent)) {
             $normalized = str_replace(',', '.', trim($percent));
             $this->merge(['silver_markup_percent' => $normalized]);
+        }
+
+        foreach (array_keys(self::AMOUNTS) as $field) {
+            $this->merge([$field => NumberInput::normalize($this->input($field))]);
         }
 
         $this->merge([
@@ -41,11 +55,11 @@ class UpdateCommerceSettingsRequest extends FormRequest
             'silver_markup_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'silver_rounding_multiple' => ['sometimes', 'nullable', 'integer', 'in:100,500,1000'],
             'silver_min_order_enabled' => ['required', 'boolean'],
-            'silver_min_order_amount' => ['required', 'integer', 'min:1'],
+            'silver_min_order_amount' => ['bail', 'required', 'integer', 'min:1', 'max:'.self::MAX_AMOUNT],
             'gold_min_order_enabled' => ['required', 'boolean'],
-            'gold_min_order_amount' => ['required', 'integer', 'min:1'],
+            'gold_min_order_amount' => ['bail', 'required', 'integer', 'min:1', 'max:'.self::MAX_AMOUNT],
             'gold_pricing_threshold_enabled' => ['required', 'boolean'],
-            'gold_pricing_threshold_amount' => ['required', 'integer', 'min:1'],
+            'gold_pricing_threshold_amount' => ['bail', 'required', 'integer', 'min:1', 'max:'.self::MAX_AMOUNT],
             'gold_pricing_threshold_basis' => ['required', 'string', Rule::enum(GoldThresholdBasis::class)],
         ];
     }
@@ -55,7 +69,18 @@ class UpdateCommerceSettingsRequest extends FormRequest
      */
     public function messages(): array
     {
-        return [
+        $amounts = [];
+
+        foreach (self::AMOUNTS as $field => $name) {
+            $amounts += [
+                $field.'.required' => "Escribe {$name}.",
+                $field.'.integer' => ucfirst($name).' debe ser un número sin decimales, por ejemplo 800.000.',
+                $field.'.min' => ucfirst($name).' debe ser mayor que cero.',
+                $field.'.max' => ucfirst($name).' no puede superar $'.number_format(self::MAX_AMOUNT, 0, ',', '.').'.',
+            ];
+        }
+
+        return $amounts + [
             'silver_markup_percent.required' => 'El incremento del precio Plata es obligatorio.',
             'silver_markup_percent.numeric' => 'El incremento debe ser un número válido.',
             'silver_markup_percent.min' => 'El incremento no puede ser negativo.',
@@ -64,9 +89,6 @@ class UpdateCommerceSettingsRequest extends FormRequest
             'silver_rounding_multiple.required' => 'El múltiplo de redondeo es obligatorio.',
             'silver_rounding_multiple.integer' => 'El múltiplo de redondeo debe ser un entero.',
             'silver_rounding_multiple.in' => 'El múltiplo de redondeo debe ser $100, $500 o $1.000.',
-            'silver_min_order_amount.min' => 'El pedido mínimo Plata debe ser mayor que cero.',
-            'gold_min_order_amount.min' => 'El pedido mínimo Oro debe ser mayor que cero.',
-            'gold_pricing_threshold_amount.min' => 'El umbral de precios Oro debe ser mayor que cero.',
             'gold_pricing_threshold_basis.Illuminate\Validation\Rules\Enum' => 'La base de evaluación del umbral Oro no es válida.',
         ];
     }

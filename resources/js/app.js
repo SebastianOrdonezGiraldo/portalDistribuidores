@@ -1,6 +1,7 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
 import { initBulkTable } from './admin/bulk-table';
+import { initCommerceRules } from './admin/commerce-rules';
 import { initContaPymeSync } from './admin/contapyme-sync';
 import { initProductForm } from './admin/product-form';
 import { initProductLists } from './admin/product-list';
@@ -57,6 +58,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initProductLists();
     initQuickEdit();
     initQuickSelect();
+    initCommerceRules();
     initContaPymeSync();
     initProductForm({ showInlineToast: cartFeedback.showInlineToast });
 

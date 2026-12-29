@@ -23,6 +23,7 @@
 @import "./admin/orders.css";
 @import "./admin/products.css";
 @import "./admin/distributors.css";
+@import "./admin/commerce-settings.css";
 @import "./cart/cart.css";
 @import "./orders/commerce-status.css";
 @import "./orders/checkout.css";

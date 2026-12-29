@@ -1,12 +1,14 @@
 {{--
 Component contract:
-- Props: $decision (GoldPricingDecision), $goldPricingApplied (bool), optional $variant.
+- Props: $decision (GoldPricingDecision), $goldPricingApplied (bool), $totalCents (total the
+  customer sees now), $canContinue (false while the minimum order blocks the purchase).
 - Renders presentation of backend gold-threshold flags only; no recalculation.
 --}}
 @props([
     'decision',
     'goldPricingApplied' => false,
-    'variant' => 'row',
+    'totalCents' => null,
+    'canContinue' => true,
 ])
 
 @php
@@ -15,6 +17,7 @@ Component contract:
     $amount = max(0, $decision->thresholdAmountCents);
     $evaluated = max(0, $decision->evaluatedAmountCents);
     $missing = max(0, $decision->missingAmountCents);
+    $sumsGoldPrices = $decision->evaluationBasis === \App\Modules\Shared\Enums\GoldThresholdBasis::GoldCandidate;
     $progress = $amount > 0 ? min(100, (int) round(($evaluated / $amount) * 100)) : 0;
 @endphp
 
@@ -39,11 +42,19 @@ Component contract:
             <div class="min-w-0 flex-1">
                 <p class="text-sm font-semibold text-slate-900">Activa tus precios Oro</p>
                 <p class="mt-1 text-sm font-bold text-amber-800">
-                    Agrega {{ $moneyFromCents($missing) }} más para alcanzar {{ $moneyFromCents($amount) }}.
+                    Agrega {{ $moneyFromCents($missing) }} más para alcanzar {{ $moneyFromCents($amount) }}{{ $sumsGoldPrices ? ' con precios Oro' : '' }}.
                 </p>
-                <p class="mt-1 text-xs font-semibold text-slate-700">
-                    Si continúas ahora, este pedido se procesará con precios Plata.
-                </p>
+                {{-- The total on screen uses Plata prices and can already look higher than the goal. --}}
+                @if($sumsGoldPrices && $totalCents !== null && $totalCents !== $evaluated)
+                    <p class="mt-1 text-xs text-slate-600">
+                        Con precios Oro tu pedido suma {{ $moneyFromCents($evaluated) }}. El total de {{ $moneyFromCents($totalCents) }} que ves es con precios Plata.
+                    </p>
+                @endif
+                @if($canContinue)
+                    <p class="mt-1 text-xs font-semibold text-slate-700">
+                        Si continúas ahora, este pedido se procesará con precios Plata.
+                    </p>
+                @endif
             </div>
         </div>
 

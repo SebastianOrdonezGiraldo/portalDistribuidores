@@ -22,6 +22,7 @@ use App\Modules\Orders\Pricing\CommercePricingRulesProvider;
 use App\Modules\Orders\Pricing\DistributorPriceCalculator;
 use App\Modules\Shared\Contracts\InventorySyncInterface;
 use App\Modules\Shared\Contracts\SearchEngineInterface;
+use App\Modules\Shared\Support\TierTexts;
 use App\Modules\StockAlerts\Services\StockAlertService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -46,6 +47,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(InventorySyncInterface::class, ContaPymeInventoryService::class);
 
         $this->app->scoped(StockAlertService::class);
+        $this->app->scoped(TierTexts::class);
 
         // Fresh resolve on every injection so long-running workers never keep stale rules.
         $this->app->bind(

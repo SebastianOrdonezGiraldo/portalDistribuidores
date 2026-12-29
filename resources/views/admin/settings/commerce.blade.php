@@ -1,418 +1,152 @@
 {{--
 View contract:
 - Source: App\Modules\Admin\Http\Controllers\CommerceSettingsAdminController::edit.
-- Expects: $current (CommercePricingRules), $history, $latestRule, and $advisors (CommercialAdvisor with active_distributors_count).
-- Owns: commercial pricing rules form, Alpine preview, audit history.
+- Expects: $current (CommercePricingRules), $history (rule, rules, changes, restores) and $activeCompanies (silver, gold).
+- Owns: minimum orders, Gold price threshold and their history. Advisors and Gold texts have their own tab.
+- Notes: resources/js/admin/commerce-rules.js writes what is about to change into the confirmation.
 --}}
 <x-app-layout>
     <x-slot name="header">
         <x-ui.page-header
             title="Reglas comerciales"
-subtitle="Administra precios manuales Oro y Plata; aqui solo se configuran acceso y pedidos minimos."
+            subtitle="Cuánto debe sumar un pedido para comprar y para tener precios Oro. Los precios se cambian en cada producto."
         />
     </x-slot>
 
     @php
-        $money = fn ($value) => '$'.number_format((float) $value, 0, ',', '.');
-        $silverMinEnabled = (bool) old('silver_min_order_enabled', $current->silverMinOrderEnabled);
-        $silverMinAmount = (int) old('silver_min_order_amount', $current->silverMinOrderAmount);
-        $goldMinEnabled = (bool) old('gold_min_order_enabled', $current->goldMinOrderEnabled);
-        $goldMinAmount = (int) old('gold_min_order_amount', $current->goldMinOrderAmount);
-        $goldThresholdEnabled = (bool) old('gold_pricing_threshold_enabled', $current->goldPricingThresholdEnabled);
-        $goldThresholdAmount = (int) old('gold_pricing_threshold_amount', $current->goldPricingThresholdAmount);
-        $goldThresholdBasis = old('gold_pricing_threshold_basis', $current->goldPricingThresholdBasis->value);
+        $basis = old('gold_pricing_threshold_basis', $current->goldPricingThresholdBasis->value);
+        $bases = \App\Modules\Shared\Enums\GoldThresholdBasis::cases();
+        $companies = fn (string $tier, string $label) => $activeCompanies[$tier] === 1
+            ? "Aplica a 1 empresa {$label} activa."
+            : 'Aplica a '.number_format($activeCompanies[$tier], 0, ',', '.')." empresas {$label} activas.";
+        $latest = $history->first()['rule'] ?? null;
     @endphp
 
-    <div
-        class="grid gap-4 lg:grid-cols-[1.6fr_1fr]"
-        x-data="commercePricingPreview({
-            goldPesos: 100000,
-            silverMinEnabled: {{ $silverMinEnabled ? 'true' : 'false' }},
-            goldMinEnabled: {{ $goldMinEnabled ? 'true' : 'false' }},
-            goldThresholdEnabled: {{ $goldThresholdEnabled ? 'true' : 'false' }},
-            goldThresholdBasis: '{{ $goldThresholdBasis }}'
-        })"
-    >
-        <div class="space-y-4">
+    <x-admin.settings.tabs />
+
+    <div class="commerce-settings">
+        <x-ui.card class="p-5">
             <form
                 action="{{ route('admin.settings.commerce.update') }}"
                 method="POST"
                 data-loading-form
-                data-confirm="¿Actualizar las reglas comerciales? Los precios visibles y los carritos abiertos se recalcularán con la nueva configuración."
-                class="space-y-4"
+                data-commerce-rules
+                data-confirm="¿Guardar las reglas comerciales?"
             >
-            @csrf
-            @method('PATCH')
+                @csrf
+                @method('PATCH')
 
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Precios por nivel</h2>
-                <p class="mt-1 text-sm text-slate-600">
-                    Los precios se administran manualmente por producto o variante. Esta configuracion conserva unicamente las reglas de acceso y pedidos minimos.
-                </p>
+                <x-admin.settings.commerce-rule
+                    name="silver_min_order"
+                    title="Pedido mínimo Plata"
+                    toggle="Exigir un mínimo"
+                    :enabled="(bool) old('silver_min_order_enabled', $current->silverMinOrderEnabled)"
+                    :amount="old('silver_min_order_amount', $current->silverMinOrderAmount)"
+                    :saved-enabled="$current->silverMinOrderEnabled"
+                    :saved-amount="$current->silverMinOrderAmount"
+                    sentence-on="Un cliente Plata necesita :monto para hacer un pedido."
+                    sentence-off="Un cliente Plata puede pedir cualquier monto."
+                    value-off="sin mínimo"
+                    :scope="$companies('silver', 'Plata')"
+                />
 
-                <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-sm text-slate-700">
-                    <p class="font-semibold text-slate-900">Como funciona ahora</p>
-                    <ul class="mt-2 list-disc space-y-1 pl-5">
-                        <li>Precio Oro y Precio Plata se guardan de forma independiente en cada producto y variante.</li>
-                        <li>Los clientes Plata usan siempre el Precio Plata manual.</li>
-                        <li>Los clientes Oro elegibles usan el Precio Oro; si no alcanzan el umbral, usan Precio Plata.</li>
-                        <li>Los precios manuales se reflejan en catalogo, carrito, pedidos, cotizaciones y PDF.</li>
-                    </ul>
-                </div>
+                <x-admin.settings.commerce-rule
+                    name="gold_min_order"
+                    title="Pedido mínimo Oro"
+                    toggle="Exigir un mínimo"
+                    :enabled="(bool) old('gold_min_order_enabled', $current->goldMinOrderEnabled)"
+                    :amount="old('gold_min_order_amount', $current->goldMinOrderAmount)"
+                    :saved-enabled="$current->goldMinOrderEnabled"
+                    :saved-amount="$current->goldMinOrderAmount"
+                    sentence-on="Un cliente Oro necesita :monto para hacer un pedido."
+                    sentence-off="Un cliente Oro puede pedir cualquier monto."
+                    value-off="sin mínimo"
+                    :scope="$companies('gold', 'Oro')"
+                />
 
-                <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950">
-                    <p class="font-semibold">Los cambios de Precio Plata no modifican pedidos historicos ya guardados.</p>
-                    <p class="mt-2 text-amber-900/80">Al editar un pedido o cotizacion, las lineas nuevas usan los precios manuales vigentes.</p>
-                </div>
-            </x-ui.card>
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Pedidos mínimos</h2>
-                <p class="mt-1 text-sm text-slate-600">
-                    Define el valor mínimo que debe alcanzar un pedido para poder finalizar la compra.
-                </p>
-
-                <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                    <div class="space-y-3 rounded-xl border border-slate-200 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <h3 class="text-sm font-semibold text-slate-900">Cliente Plata</h3>
-                            <span
-                                class="rounded-full px-2 py-0.5 text-[0.65rem] font-semibold"
-                                :class="silverMinEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
-                                x-text="silverMinEnabled ? 'Activo' : 'Inactivo'"
-                            ></span>
-                        </div>
-                        <label class="flex items-center gap-2 text-sm text-slate-700">
-                            <input type="checkbox" name="silver_min_order_enabled" value="1" class="rounded border-slate-300" x-model="silverMinEnabled" @checked($silverMinEnabled)>
-                            Exigir pedido mínimo para Cliente Plata
-                        </label>
-                        <div>
-                            <label class="form-label" for="silver_min_order_amount">Monto mínimo</label>
-                            <x-ui.input
-                                id="silver_min_order_amount"
-                                name="silver_min_order_amount"
-                                type="number"
-                                min="1"
-                                step="1"
-                                :value="$silverMinAmount"
-                                x-bind:readonly="!silverMinEnabled"
-                                x-bind:class="!silverMinEnabled && 'opacity-60'"
-                                required
-                            />
-                            <p class="form-help">El valor incluye IVA</p>
-                            <x-input-error :messages="$errors->get('silver_min_order_amount')" />
-                        </div>
-                        <p class="text-xs text-slate-500" x-show="!silverMinEnabled" x-cloak>
-                            Los clientes de este nivel pueden comprar sin pedido mínimo
-                        </p>
+                <x-admin.settings.commerce-rule
+                    name="gold_pricing_threshold"
+                    title="Precios Oro"
+                    toggle="Exigir un monto"
+                    :enabled="(bool) old('gold_pricing_threshold_enabled', $current->goldPricingThresholdEnabled)"
+                    :amount="old('gold_pricing_threshold_amount', $current->goldPricingThresholdAmount)"
+                    :saved-enabled="$current->goldPricingThresholdEnabled"
+                    :saved-amount="$current->goldPricingThresholdAmount"
+                    sentence-on="Un cliente Oro tiene precios Oro desde :monto. Por debajo, paga precios Plata."
+                    sentence-off="Un cliente Oro siempre tiene precios Oro."
+                    value-on="desde :monto"
+                    value-off="siempre"
+                    :scope="$companies('gold', 'Oro')"
+                >
+                    <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <label class="text-sm text-slate-700" for="gold_pricing_threshold_basis">Para llegar a ese monto, el pedido se suma</label>
+                        <x-ui.select id="gold_pricing_threshold_basis" name="gold_pricing_threshold_basis" class="!w-auto !pr-9" data-rule-basis data-saved="{{ $current->goldPricingThresholdBasis->value }}">
+                            @foreach($bases as $option)
+                                <option value="{{ $option->value }}" @selected($basis === $option->value)>{{ lcfirst($option->label()) }}</option>
+                            @endforeach
+                        </x-ui.select>
                     </div>
+                    <x-input-error :messages="$errors->get('gold_pricing_threshold_basis')" />
+                </x-admin.settings.commerce-rule>
 
-                    <div class="space-y-3 rounded-xl border border-slate-200 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <h3 class="text-sm font-semibold text-slate-900">Cliente Oro</h3>
-                            <span
-                                class="rounded-full px-2 py-0.5 text-[0.65rem] font-semibold"
-                                :class="goldMinEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
-                                x-text="goldMinEnabled ? 'Activo' : 'Inactivo'"
-                            ></span>
-                        </div>
-                        <label class="flex items-center gap-2 text-sm text-slate-700">
-                            <input type="checkbox" name="gold_min_order_enabled" value="1" class="rounded border-slate-300" x-model="goldMinEnabled" @checked($goldMinEnabled)>
-                            Exigir pedido mínimo para Cliente Oro
-                        </label>
-                        <div>
-                            <label class="form-label" for="gold_min_order_amount">Monto mínimo</label>
-                            <x-ui.input
-                                id="gold_min_order_amount"
-                                name="gold_min_order_amount"
-                                type="number"
-                                min="1"
-                                step="1"
-                                :value="$goldMinAmount"
-                                x-bind:readonly="!goldMinEnabled"
-                                x-bind:class="!goldMinEnabled && 'opacity-60'"
-                                required
-                            />
-                            <p class="form-help">El valor incluye IVA</p>
-                            <x-input-error :messages="$errors->get('gold_min_order_amount')" />
-                        </div>
-                        <p class="text-xs text-slate-500" x-show="!goldMinEnabled" x-cloak>
-                            Los clientes de este nivel pueden comprar sin pedido mínimo
-                        </p>
-                    </div>
+                <div class="flex flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p class="text-xs text-slate-500">Los montos incluyen IVA. Los pedidos ya hechos no cambian.</p>
+                    <x-ui.button type="submit" variant="primary" class="justify-center" data-commerce-save data-loading-label="Guardando…">Guardar cambios</x-ui.button>
                 </div>
-            </x-ui.card>
-
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Activación de precios Oro</h2>
-                <p class="mt-1 text-sm text-slate-600">
-                    Define el monto que debe alcanzar un Cliente Oro para recibir los precios especiales de su nivel.
-                </p>
-
-                <div class="mt-5 space-y-4">
-                    <div class="flex items-start justify-between gap-3">
-                        <label class="flex items-center gap-2 text-sm text-slate-700">
-                            <input type="checkbox" name="gold_pricing_threshold_enabled" value="1" class="rounded border-slate-300" x-model="goldThresholdEnabled" @checked($goldThresholdEnabled)>
-                            Exigir monto mínimo para activar precios Oro
-                        </label>
-                        <span
-                            class="rounded-full px-2 py-0.5 text-[0.65rem] font-semibold"
-                            :class="goldThresholdEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
-                            x-text="goldThresholdEnabled ? 'Activo' : 'Inactivo'"
-                        ></span>
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label class="form-label" for="gold_pricing_threshold_amount">Monto requerido</label>
-                            <x-ui.input
-                                id="gold_pricing_threshold_amount"
-                                name="gold_pricing_threshold_amount"
-                                type="number"
-                                min="1"
-                                step="1"
-                                :value="$goldThresholdAmount"
-                                x-bind:readonly="!goldThresholdEnabled"
-                                x-bind:class="!goldThresholdEnabled && 'opacity-60'"
-                                required
-                            />
-                            <x-input-error :messages="$errors->get('gold_pricing_threshold_amount')" />
-                        </div>
-                        <div>
-                            <label class="form-label" for="gold_pricing_threshold_basis">Base de evaluación</label>
-                            <x-ui.select
-                                id="gold_pricing_threshold_basis"
-                                name="gold_pricing_threshold_basis"
-                                x-model="goldThresholdBasis"
-                                x-bind:disabled="!goldThresholdEnabled"
-                                x-bind:class="!goldThresholdEnabled && 'opacity-60'"
-                                required
-                            >
-                                <option value="gold_candidate" @selected($goldThresholdBasis === 'gold_candidate')>Total calculado con precios Oro</option>
-                                <option value="silver_candidate" @selected($goldThresholdBasis === 'silver_candidate')>Total calculado con precios Plata</option>
-                            </x-ui.select>
-                            {{-- Disabled selects are omitted from POST; keep a hidden mirror. --}}
-                            <template x-if="!goldThresholdEnabled">
-                                <input type="hidden" name="gold_pricing_threshold_basis" :value="goldThresholdBasis">
-                            </template>
-                            <x-input-error :messages="$errors->get('gold_pricing_threshold_basis')" />
-                        </div>
-                    </div>
-
-                    <p class="text-xs text-slate-500" x-show="goldThresholdEnabled && goldThresholdBasis === 'gold_candidate'" x-cloak>
-                        El cliente recibe precios Oro solamente cuando el pedido calculado con precios Oro alcanza el monto requerido.
-                    </p>
-                    <p class="text-xs text-slate-500" x-show="goldThresholdEnabled && goldThresholdBasis === 'silver_candidate'" x-cloak>
-                        El beneficio se activa cuando el pedido calculado con precios Plata alcanza el monto requerido.
-                    </p>
-                    <p class="text-xs text-slate-500" x-show="!goldThresholdEnabled" x-cloak>
-                        Los Clientes Oro reciben precios Oro sin requisito adicional.
-                    </p>
-                </div>
-
-                <div class="mt-5 flex justify-end">
-                    <x-ui.button type="submit" variant="primary" class="btn-commerce-save" data-loading-label="Guardando...">
-                        Guardar reglas comerciales
-                    </x-ui.button>
-                </div>
-            </x-ui.card>
             </form>
+        </x-ui.card>
 
-            <x-admin.settings.advisors-card :advisors="$advisors" />
-        </div>
+        <x-ui.card class="p-5">
+            <h2 class="card-title">Historial</h2>
 
-        <aside class="space-y-4">
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Precios manuales</h2>
-                <p class="mt-1 text-xs text-slate-500">Los valores definitivos se editan desde cada producto. El ejemplo solo muestra la forma en que se aplican por nivel.</p>
+            @if($history->isEmpty())
+                <p class="mt-3 text-sm text-slate-500">Todavía no hay cambios guardados.</p>
+            @endif
 
-                <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
-                    <div class="flex items-center justify-between gap-3 text-sm">
-                        <span class="text-slate-500">Precio Oro de ejemplo</span>
-                        <strong class="text-slate-900" x-text="formatMoney(goldPesos)"></strong>
-                    </div>
-                    <div class="mt-2 flex items-center justify-between gap-3 text-sm">
-                        <span class="text-slate-500">Precio Plata de ejemplo</span>
-                        <strong class="text-brand-dark" x-text="formatMoney(silverPesos)"></strong>
-                    </div>
-                    <p class="mt-3 text-xs text-slate-500">Oro elegible usa el primero; Plata y Oro no elegible usan el segundo.</p>
-                </div>
-            </x-ui.card>
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Configuración vigente</h2>
-                <dl class="mt-4 space-y-3 text-sm">
-                    <div>
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Pedido mínimo Plata</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">
-                            {{ $current->silverMinOrderEnabled ? 'Activo — '.$money($current->silverMinOrderAmount) : 'Inactivo' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Pedido mínimo Oro</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">
-                            {{ $current->goldMinOrderEnabled ? 'Activo — '.$money($current->goldMinOrderAmount) : 'Inactivo' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Umbral precios Oro</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">
-                            @if($current->goldPricingThresholdEnabled)
-                                Activo — {{ $money($current->goldPricingThresholdAmount) }} — {{ $current->goldPricingThresholdBasis->historyLabel() }}
-                            @else
-                                Inactivo
+            <ol class="mt-1 divide-y divide-slate-100">
+                @foreach($history as $entry)
+                    @php
+                        $rule = $entry['rule'];
+                        $date = $rule->created_at?->format('d/m/Y H:i');
+                    @endphp
+                    <li class="flex items-start justify-between gap-3 py-3 text-sm" data-commerce-version>
+                        <div class="min-w-0">
+                            <p class="text-xs text-slate-500">{{ $date }} · {{ $rule->createdBy->name ?? 'Sistema' }}</p>
+                            @if($entry['changes'] === null)
+                                <p class="mt-0.5 text-slate-700">Primera configuración</p>
+                            @elseif($entry['changes'] === [])
+                                <p class="mt-0.5 text-slate-500">Sin cambios para los clientes</p>
                             @endif
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Última modificación</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">
-                            @if($latestRule?->created_at)
-                                {{ $latestRule->created_at->format('d/m/Y H:i') }}
-                            @else
-                                Sin registros
-                            @endif
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs uppercase tracking-wide text-slate-500">Modificada por</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">
-                            @if($latestRule?->createdBy)
-                                {{ $latestRule->createdBy->name }}
-                                <span class="block text-xs font-normal text-slate-500">{{ $latestRule->createdBy->email }}</span>
-                            @elseif($latestRule)
-                                Sistema (regla inicial)
-                            @else
-                                Aún no aplica
-                            @endif
-                        </dd>
-                    </div>
-                </dl>
-            </x-ui.card>
-        </aside>
+                            @foreach($entry['changes'] ?? [] as $change)
+                                <p class="mt-0.5 text-slate-700">{{ $change['label'] }}: <span class="text-slate-500">{{ $change['from'] }} →</span> <strong class="font-semibold text-slate-900">{{ $change['to'] }}</strong></p>
+                            @endforeach
+                        </div>
+
+                        @if($rule->is($latest))
+                            <x-ui.badge variant="success" class="flex-none">Vigente</x-ui.badge>
+                        @elseif($entry['restores'] !== [])
+                            <form
+                                action="{{ route('admin.settings.commerce.update') }}"
+                                method="POST"
+                                class="flex-none"
+                                data-loading-form
+                                data-confirm="{{ "Volver a las reglas del {$date}:\n".collect($entry['restores'])->map(fn ($change) => "{$change['label']}: {$change['from']} → {$change['to']}")->implode("\n") }}"
+                            >
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="silver_min_order_enabled" value="{{ (int) $entry['rules']->silverMinOrderEnabled }}">
+                                <input type="hidden" name="silver_min_order_amount" value="{{ $entry['rules']->silverMinOrderAmount }}">
+                                <input type="hidden" name="gold_min_order_enabled" value="{{ (int) $entry['rules']->goldMinOrderEnabled }}">
+                                <input type="hidden" name="gold_min_order_amount" value="{{ $entry['rules']->goldMinOrderAmount }}">
+                                <input type="hidden" name="gold_pricing_threshold_enabled" value="{{ (int) $entry['rules']->goldPricingThresholdEnabled }}">
+                                <input type="hidden" name="gold_pricing_threshold_amount" value="{{ $entry['rules']->goldPricingThresholdAmount }}">
+                                <input type="hidden" name="gold_pricing_threshold_basis" value="{{ $entry['rules']->goldPricingThresholdBasis->value }}">
+                                <button type="submit" class="btn btn-secondary !px-3 !py-1.5 text-xs" data-loading-label="Guardando…">Volver a usar</button>
+                            </form>
+                        @endif
+                    </li>
+                @endforeach
+            </ol>
+        </x-ui.card>
     </div>
-
-    <x-ui.card class="mt-4 p-5">
-        <h2 class="card-title">Historial reciente</h2>
-        <p class="mt-1 text-sm text-slate-600">Últimas 10 versiones publicadas. Las configuraciones anteriores pueden republicarse.</p>
-
-        <div class="mt-4 hidden overflow-x-auto md:block">
-            <table class="min-w-full divide-y divide-slate-200 text-sm">
-                <thead>
-                    <tr class="text-left text-xs uppercase tracking-wide text-slate-500">
-                        <th class="px-3 py-2">Fecha</th>
-                        <th class="px-3 py-2">Usuario</th>
-                        <th class="px-3 py-2">Pedido mínimo Plata</th>
-                        <th class="px-3 py-2">Pedido mínimo Oro</th>
-                        <th class="px-3 py-2">Umbral de precio Oro</th>
-                        <th class="px-3 py-2">Base de evaluación</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse($history as $rule)
-                        @php
-                            $basis = \App\Modules\Shared\Enums\GoldThresholdBasis::tryFrom((string) $rule->gold_pricing_threshold_basis);
-                        @endphp
-                        <tr>
-                            <td class="px-3 py-2 text-slate-700">{{ $rule->created_at?->format('d/m/Y H:i') }}</td>
-                            <td class="px-3 py-2 text-slate-700">
-                                @if($rule->createdBy)
-                                    {{ $rule->createdBy->name }}
-                                @else
-                                    Sistema
-                                @endif
-                            </td>
-                            <td class="px-3 py-2 text-slate-700">
-                                {{ $rule->silver_min_order_enabled ? 'Activo — '.$money($rule->silver_min_order_amount) : 'Inactivo' }}
-                            </td>
-                            <td class="px-3 py-2 text-slate-700">
-                                {{ $rule->gold_min_order_enabled ? 'Activo — '.$money($rule->gold_min_order_amount) : 'Inactivo' }}
-                            </td>
-                            <td class="px-3 py-2 text-slate-700">
-                                @if($rule->gold_pricing_threshold_enabled)
-                                    Activo — {{ $money($rule->gold_pricing_threshold_amount) }}
-                                @else
-                                    Inactivo
-                                @endif
-                            </td>
-                            <td class="px-3 py-2 text-slate-700">
-                                @if($rule->gold_pricing_threshold_enabled)
-                                    {{ $basis?->historyLabel() ?? $rule->gold_pricing_threshold_basis }}
-                                @else
-                                    —
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="px-3 py-4 text-slate-500">Aún no hay versiones registradas.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <div class="mt-4 space-y-3 md:hidden">
-            @forelse($history as $rule)
-                @php
-                    $basis = \App\Modules\Shared\Enums\GoldThresholdBasis::tryFrom((string) $rule->gold_pricing_threshold_basis);
-                @endphp
-                <article class="commerce-history-card">
-                    <div class="flex items-start justify-between gap-3">
-                        <div>
-                            <p class="text-sm font-semibold text-slate-900">{{ $rule->created_at?->format('d/m/Y H:i') }}</p>
-                            <p class="text-xs text-slate-500">
-                                @if($rule->createdBy)
-                                    {{ $rule->createdBy->name }}
-                                @else
-                                    Sistema
-                                @endif
-                            </p>
-                        </div>
-                    </div>
-                    <dl class="mt-3 space-y-2 text-sm">
-                        <div>
-                            <dt class="text-xs text-slate-500">Pedido mínimo Plata</dt>
-                            <dd class="font-medium text-slate-800">
-                                {{ $rule->silver_min_order_enabled ? 'Activo — '.$money($rule->silver_min_order_amount) : 'Inactivo' }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-slate-500">Pedido mínimo Oro</dt>
-                            <dd class="font-medium text-slate-800">
-                                {{ $rule->gold_min_order_enabled ? 'Activo — '.$money($rule->gold_min_order_amount) : 'Inactivo' }}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-slate-500">Umbral de precio Oro</dt>
-                            <dd class="font-medium text-slate-800">
-                                @if($rule->gold_pricing_threshold_enabled)
-                                    Activo — {{ $money($rule->gold_pricing_threshold_amount) }} — {{ $basis?->historyLabel() ?? $rule->gold_pricing_threshold_basis }}
-                                @else
-                                    Inactivo
-                                @endif
-                            </dd>
-                        </div>
-                    </dl>
-                </article>
-            @empty
-                <p class="text-sm text-slate-500">Aún no hay versiones registradas.</p>
-            @endforelse
-        </div>
-    </x-ui.card>
-
-    <script>
-        function commercePricingPreview({ goldPesos, silverMinEnabled, goldMinEnabled, goldThresholdEnabled, goldThresholdBasis }) {
-            return {
-                goldPesos,
-                silverPesos: 95000,
-                silverMinEnabled: !!silverMinEnabled,
-                goldMinEnabled: !!goldMinEnabled,
-                goldThresholdEnabled: !!goldThresholdEnabled,
-                goldThresholdBasis: goldThresholdBasis || 'gold_candidate',
-                formatMoney(pesos) {
-                    const safe = Math.max(0, Math.round(Number(pesos) || 0));
-                    return '$' + safe.toLocaleString('es-CO');
-                },
-            };
-        }
-    </script>
 </x-app-layout>
