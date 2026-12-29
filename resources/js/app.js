@@ -1,8 +1,11 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
 import { initBulkTable } from './admin/bulk-table';
+import { initContaPymeSync } from './admin/contapyme-sync';
 import { initProductForm } from './admin/product-form';
 import { initProductLists } from './admin/product-list';
+import { initQuickEdit } from './admin/quick-edit';
+import { initQuickSelect } from './admin/quick-select';
 import { initCartForms } from './cart/cart-forms';
 import { initCartFeedback } from './cart/feedback';
 import { initCartPage } from './cart/cart-page';
@@ -13,6 +16,8 @@ import { registerVerificationCode } from './features/verification-code';
 import { initCookieBanner } from './layout/cookie-banner';
 import { initSidebar } from './layout/sidebar';
 import { initCheckout } from './orders/checkout';
+import { initOrderEdit } from './orders/order-edit';
+import { initShippingFields } from './orders/shipping-fields';
 import { initPaymentPanel } from './payments/payment-panel';
 import { initReceiptQrCodes } from './payments/receipt-qr';
 import { initPaymentStatusPolling } from './payments/status-poll';
@@ -41,6 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
     initActionMenus();
     initCartPage(cartFeedback);
     initCheckout();
+    initOrderEdit();
+    initShippingFields();
     initConfirmAndLoadingForms();
     initCartForms({ ...cartFeedback, showLoginRequiredModal });
     initCartQtyControlsOnPage();
@@ -48,6 +55,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initBulkTable();
     initProductLists();
+    initQuickEdit();
+    initQuickSelect();
+    initContaPymeSync();
     initProductForm({ showInlineToast: cartFeedback.showInlineToast });
 
     initPaymentPanel();

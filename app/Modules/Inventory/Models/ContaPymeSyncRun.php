@@ -3,7 +3,15 @@
 namespace App\Modules\Inventory\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property string $id
+ * @property string $status
+ * @property string|null $summary
+ * @property Carbon|null $started_at
+ * @property Carbon|null $finished_at
+ */
 class ContaPymeSyncRun extends Model
 {
     public $incrementing = false;

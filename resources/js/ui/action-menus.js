@@ -1,5 +1,5 @@
 /**
- * Close open <details data-action-menu> when clicking outside.
+ * Close open <details data-action-menu> when clicking outside or pressing Escape.
  */
 export function initActionMenus() {
     document.addEventListener('click', (event) => {
@@ -8,5 +8,14 @@ export function initActionMenus() {
                 details.open = false;
             }
         });
+    });
+
+    document.addEventListener('keydown', (event) => {
+        const open = event.key === 'Escape' ? document.querySelector('details[data-action-menu][open]') : null;
+
+        if (open) {
+            open.open = false;
+            open.querySelector('summary')?.focus();
+        }
     });
 }

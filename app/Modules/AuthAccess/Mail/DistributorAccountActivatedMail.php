@@ -18,12 +18,13 @@ class DistributorAccountActivatedMail extends Mailable
     public function __construct(
         public readonly User $user,
         public readonly Distributor $distributor,
+        public readonly bool $reactivated = false,
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Cuenta activada | Portal Distribuidores',
+            subject: ($this->reactivated ? 'Tu acceso está activo de nuevo' : 'Cuenta activada').' | Portal Distribuidores',
         );
     }
 
@@ -35,6 +36,7 @@ class DistributorAccountActivatedMail extends Mailable
             with: [
                 'user' => $this->user,
                 'distributor' => $this->distributor,
+                'reactivated' => $this->reactivated,
                 'loginUrl' => rtrim((string) config('app.url'), '/').'/login',
                 'resetPasswordUrl' => rtrim((string) config('app.url'), '/').'/forgot-password',
             ],

@@ -22,6 +22,10 @@ class OrderStatusHistory extends Model
 
     public const QUOTE_REACTIVATED = 'quote_reactivated';
 
+    public const SHIPPING_UPDATED = 'shipping_updated';
+
+    public const ORDER_UPDATED = 'order_updated';
+
     protected $fillable = [
         'order_id',
         'from_status',
@@ -46,6 +50,8 @@ class OrderStatusHistory extends Model
         return match ($this->metadata['type'] ?? null) {
             self::QUOTE_EXPIRED => 'Cotización vencida',
             self::QUOTE_REACTIVATED => 'Cotización reactivada',
+            self::SHIPPING_UPDATED => 'Guía de envío actualizada',
+            self::ORDER_UPDATED => 'Pedido editado',
             default => OrderStatus::tryFrom($this->to_status)?->label() ?? strtoupper($this->to_status),
         };
     }

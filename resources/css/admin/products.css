@@ -1,0 +1,128 @@
+/* Admin products: list with prices editable in the row, editor and CSV import. */
+
+@layer utilities {
+    /* ── List ───────────────────────────────────────────────────────────────── */
+
+    /* The row menus must be able to leave the table. */
+    .product-list { overflow: visible; }
+    .product-list__product { min-width: 10rem; }
+    .product-list__phone { display: none; }
+    .product-list tr.is-inactive :is(.product-list__product, .product-list__stock) { opacity: 0.65; }
+
+    .product-prices,
+    .product-prices__head {
+        @apply grid items-center gap-2;
+        grid-template-columns: 6.75rem 6.75rem;
+    }
+
+    .quick-input {
+        @apply w-[6.75rem] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right text-sm font-medium tabular-nums text-slate-900 transition placeholder:font-normal placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30;
+    }
+
+    .quick-input.is-changed { @apply border-brand-primary bg-brand-primary/5; }
+    .quick-save { @apply !min-h-0 !px-3 !py-1.5 text-xs; }
+    .quick-actions { @apply flex items-center gap-2; max-width: 13rem; }
+    .quick-actions:has([data-quick-save]:not([hidden])) { @apply mt-1.5; }
+
+    .product-list details[data-action-menu] > summary { list-style: none; }
+
+    @media (min-width: 768px) {
+        .product-list__product > * { display: inline-block; vertical-align: middle; }
+        .product-list__product > div:last-child { width: calc(100% - 3.5rem); margin-left: 0.625rem; }
+    }
+
+    .product-list thead th:first-child { border-top-left-radius: 1rem; }
+    .product-list thead th:last-child { border-top-right-radius: 1rem; }
+    .product-list .table-base tbody tr:hover { background-color: transparent; }
+    .product-list tbody tr:hover > td { @apply bg-slate-50; }
+    .product-list tbody tr:last-child > td:first-child { border-bottom-left-radius: 1rem; }
+    .product-list tbody tr:last-child > td:last-child { border-bottom-right-radius: 1rem; }
+
+    /* Between tablet and desktop the name opens the editor and the button moves to the menu. */
+    @media (min-width: 768px) and (max-width: 1279px) {
+        .product-list__edit { display: none; }
+        .product-list .table-base :is(th, td) { padding-inline: 0.625rem; }
+        .product-prices, .product-prices__head { grid-template-columns: 5.75rem 5.75rem; }
+        .quick-input { width: 5.75rem; }
+    }
+
+    /* Phones: photo, name and both prices; the whole row opens the editor. */
+    @media (max-width: 767px) {
+        .product-list .table-base { display: block; min-width: 0; }
+        .product-list thead,
+        .product-list .product-list__select,
+        .product-list .product-list__desktop,
+        .product-list .product-list__category { display: none; }
+        .product-list .product-list__phone { display: inline; }
+        .product-list tbody { @apply block divide-y divide-slate-200; }
+
+        .product-list tbody tr {
+            @apply relative grid items-center gap-x-2 gap-y-0.5 py-2.5 pl-3 pr-1;
+            grid-template-columns: minmax(0, 1fr) auto 2.25rem;
+            grid-template-areas:
+                'product stock actions'
+                'prices active actions';
+        }
+
+        .product-list tbody td { @apply block w-auto border-0 p-0; }
+        .product-list tbody .product-list__product { @apply flex min-w-0 items-start gap-2.5; grid-area: product; }
+        .product-list tbody .product-list__prices { @apply pl-[3.125rem] text-xs text-slate-600; grid-area: prices; }
+        .product-list__stock { @apply text-sm font-medium text-slate-900; grid-area: stock; text-align: right; }
+        .product-list__active { grid-area: active; text-align: right; }
+        .product-list__actions { @apply relative z-10; grid-area: actions; }
+        .product-list__actions:has([open]) { z-index: 20; }
+        .product-list__link::after { content: ''; position: absolute; inset: 0; }
+        .product-list .product-prices { display: flex; }
+    }
+
+    .product-bulk { @apply sticky bottom-3 z-20 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel; }
+    .product-bulk[hidden] { display: none; }
+
+    /* ── Editor ─────────────────────────────────────────────────────────────── */
+
+    .product-form { @apply grid gap-4; grid-template-columns: minmax(0, 1fr); }
+    .product-form__prices { @apply col-span-2 grid grid-cols-2 content-start gap-x-4 gap-y-1; }
+    .product-form__prices.hidden { display: none; }
+    .product-form [data-amount] { @apply tabular-nums; }
+    .product-form [data-amount]:disabled { @apply bg-slate-100 text-slate-500; }
+
+    @media (min-width: 1280px) {
+        .product-form { grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; }
+    }
+
+    .product-variant { @apply grid grid-cols-2 items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3; }
+    .product-variant__remove { @apply justify-self-start rounded px-1 py-1 text-sm font-medium text-slate-600 hover:text-red-700 hover:underline; }
+
+    @media (min-width: 640px) {
+        .product-variant { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) auto; }
+        .product-variant__remove { margin-top: 2.1rem; }
+    }
+
+    .product-photos { @apply mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4; }
+    .product-photo { @apply relative overflow-hidden rounded-xl border border-slate-200 bg-white; }
+    .product-photo__image { @apply aspect-square w-full bg-slate-50 object-contain p-2; }
+    .product-photo__main { @apply absolute left-2 top-2 hidden rounded-md bg-brand-dark px-2 py-0.5 text-xs font-semibold text-white; }
+    .product-photo:first-child .product-photo__main { display: block; }
+    .product-photo__actions { @apply flex items-center gap-1 border-t border-slate-200 px-2 py-1.5; }
+    .product-photo__actions [data-photo-move] { @apply focus-ring flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900; }
+    .product-photo:first-child [data-photo-move='-1'],
+    .product-photo:last-child [data-photo-move='1'] { @apply invisible; }
+
+    .product-file { @apply grid items-center gap-x-6 gap-y-2 py-3; }
+
+    @media (min-width: 640px) {
+        .product-file { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    }
+
+    /* One slim line, also on phones. */
+    .product-save { @apply sticky bottom-0 z-20 -mx-3 mt-4 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-2.5 shadow-[0_-4px_12px_rgb(15_23_42/0.06)] sm:bottom-3 sm:mx-0 sm:rounded-2xl sm:border sm:px-4; }
+
+    /* ── CSV import ─────────────────────────────────────────────────────────── */
+
+    .import-summary { @apply sticky top-0 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-soft sm:top-20 sm:flex-row sm:items-center sm:justify-between; }
+    .import-row { @apply grid gap-x-6 gap-y-1 py-2.5; }
+
+    @media (min-width: 768px) {
+        .import-row { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    }
+}

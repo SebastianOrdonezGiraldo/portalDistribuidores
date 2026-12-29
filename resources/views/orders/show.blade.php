@@ -157,6 +157,8 @@ View contract:
         </div>
 
         <div class="space-y-4">
+            <x-orders.shipping-info :order="$order" />
+
             <x-ui.card class="p-5">
                 <h2 class="card-title">Historial</h2>
                 <ol class="mt-4 space-y-3">

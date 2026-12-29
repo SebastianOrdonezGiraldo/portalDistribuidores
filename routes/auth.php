@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\AccountInvitationController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationCodeController;
@@ -71,6 +72,13 @@ Route::middleware('guest')->group(function () {
     Route::post('reset-password', [NewPasswordController::class, 'store'])
         ->middleware('throttle:login-attempts')
         ->name('password.store');
+
+    Route::get('invitation/{token}', [AccountInvitationController::class, 'show'])
+        ->name('invitation.show');
+
+    Route::post('invitation', [AccountInvitationController::class, 'store'])
+        ->middleware('throttle:login-attempts')
+        ->name('invitation.store');
 });
 
 Route::middleware('auth')->group(function () {

@@ -12,6 +12,8 @@ distribuidores, usuarios, pedidos, media de productos e inventario exportable.
 - Validar entrada administrativa con Form Requests propios.
 - Aplicar policies y permisos antes de mutar recursos.
 - Producir datos de dashboard e inventario para uso interno.
+- Reunir lo pendiente (`PendingTasksService`) para el Inicio y la campana. Cada
+  tarea abre un listado que cuenta lo mismo.
 
 ## No debe contener
 
@@ -49,5 +51,14 @@ distribuidores, usuarios, pedidos, media de productos e inventario exportable.
 - Admin es una superficie de coordinacion; las reglas duras deben vivir en el
   modulo dueno del dominio.
 - Cambios en productos o pedidos suelen requerir revisar tests feature de admin.
+- El listado de pedidos no elimina: eso esta en el detalle, dentro de "Otras acciones".
+  Su total no suma cancelados ni rechazados.
+- En el listado de productos, precios y stock manual se guardan en la misma fila
+  (`setPrices`, `setStock`, `resources/js/admin/quick-edit.js`).
+- En el listado de empresas, el asesor se guarda en la misma fila
+  (`assignAdvisor`, `resources/js/admin/quick-select.js`). Los contadores de las
+  pestanas siempre son de todas las empresas.
+- El formulario de empresa no cambia el estado: aprobar, rechazar, suspender y
+  reactivar pasan por `AuthAccess/Services/DistributorStatusService`.
 - Para duplicacion de productos, el flujo pasa por Catalog y conserva media
   cuando los archivos existen.

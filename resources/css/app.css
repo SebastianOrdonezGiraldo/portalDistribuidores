@@ -20,6 +20,9 @@
 @import "./catalog/stock-alert.css";
 @import "./catalog/product-detail.css";
 @import "./admin/expanded-rows.css";
+@import "./admin/orders.css";
+@import "./admin/products.css";
+@import "./admin/distributors.css";
 @import "./cart/cart.css";
 @import "./orders/commerce-status.css";
 @import "./orders/checkout.css";

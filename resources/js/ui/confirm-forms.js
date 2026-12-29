@@ -8,7 +8,15 @@ export function initConfirmAndLoadingForms() {
     const confirmText = confirmModal?.querySelector('[data-confirm-text]');
     const confirmApprove = confirmModal?.querySelector('[data-confirm-approve]');
     const confirmCancel = confirmModal?.querySelector('[data-confirm-cancel]');
+    const approveLabel = confirmApprove?.textContent.trim() || 'Confirmar';
     let pendingForm = null;
+
+    // "Cancelar pedido" becomes "Sí, cancelar pedido", so nobody has to guess what each button does.
+    const labelFor = (submitter) => {
+        const text = submitter?.textContent.trim().replace(/\s+/g, ' ') || '';
+
+        return text ? `Sí, ${text.charAt(0).toLowerCase()}${text.slice(1)}` : approveLabel;
+    };
 
     const resetLoadingFormState = (form) => {
         delete form.dataset.formSubmitting;
@@ -35,6 +43,10 @@ export function initConfirmAndLoadingForms() {
 
             if (confirmText) {
                 confirmText.textContent = form.dataset.confirm || 'Confirmar acci\u00f3n';
+            }
+
+            if (confirmApprove) {
+                confirmApprove.textContent = labelFor(event.submitter);
             }
 
             openModal(confirmModal);

@@ -11,7 +11,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Throwable;
 
@@ -68,7 +67,6 @@ class SyncContaPymeStockJob implements ShouldQueue
             }
 
             $syncState->complete($report->summary(), $report->toArray());
-            Cache::forget('admin.dashboard.metrics');
         } finally {
             $syncState->release($this->lockOwner);
         }

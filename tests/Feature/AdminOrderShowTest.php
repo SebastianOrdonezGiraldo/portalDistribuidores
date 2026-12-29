@@ -65,11 +65,10 @@ class AdminOrderShowTest extends TestCase
             ->assertOk()
             ->assertViewIs('admin.orders.edit')
             ->assertSee('Editar Pedido '.$order->oc_number)
-            ->assertSee('add-new-item-btn')
-            ->assertSee('addNewItemBtn.addEventListener')
-            ->assertSee('Stock disponible')
+            ->assertSee('data-product-search', false)
+            ->assertSee('data-order-edit-data', false)
             ->assertSee('data-new-line-stock', false)
-            ->assertSee('stockEl.textContent', false);
+            ->assertSee('Lo que ya estaba cotizado conserva su precio');
     }
 
     public function test_admin_edit_price_hints_respect_order_tier(): void
@@ -222,8 +221,8 @@ class AdminOrderShowTest extends TestCase
             'order_id' => $order->id,
             'from_status' => OrderStatus::Rejected->value,
             'to_status' => OrderStatus::Rejected->value,
-            'note' => 'Cotización actualizada por administrador.',
         ]);
+        $this->assertStringStartsWith('Cotización actualizada por administrador.', $order->statusHistory()->latest('id')->value('note'));
     }
 
     public function test_admin_can_update_submitted_order_and_rebalance_inventory(): void
@@ -266,7 +265,7 @@ class AdminOrderShowTest extends TestCase
             'department' => 'Antioquia',
             'notes' => 'Ajuste administrativo',
             'status' => OrderStatus::Submitted->value,
-            'total_amount' => 252000,
+            'total_amount' => 240000,
             'pdf_path' => null,
         ]);
 
@@ -274,8 +273,8 @@ class AdminOrderShowTest extends TestCase
             'order_id' => $order->id,
             'qty' => 4,
             'unit_label' => 'caja',
-            'price_each' => 63000,
-            'subtotal' => 252000,
+            'price_each' => 60000,
+            'subtotal' => 240000,
         ]);
 
         $product->refresh();

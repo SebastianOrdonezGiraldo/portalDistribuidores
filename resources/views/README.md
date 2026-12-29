@@ -40,7 +40,7 @@ Important globals include:
 
 - `cartCount` and `navCartCount` for cart badges and navigation state.
 - `footerTopCategories` and `headerQuickCategories` for category navigation.
-- `pendingApprovalCount` for the admin dashboard badge of quotations awaiting approval.
+- `adminPendingTasks` and `adminPendingCount` for the admin header bell (empty for other users).
 
 `resources/views/layouts/guest.blade.php` is rendered by `App\View\Components\GuestLayout`
 and is used by unauthenticated/auth screens.
@@ -51,7 +51,9 @@ and is used by unauthenticated/auth screens.
   `catalog/_product-list-controls.blade.php`, and `product/show.blade.php`.
 - Cart and checkout flow: `cart/index.blade.php`, `orders/checkout.blade.php`,
   `orders/submitted.blade.php`, `orders/show.blade.php`, and `orders/pdf.blade.php`.
-- Admin operations: `admin/products/*` and `admin/orders/*`.
+- Admin operations: `admin/products/*` and `admin/orders/*`. The order edit form
+  (`orders/partials/edit-form.blade.php`) is shared with the company area; its behaviour is in
+  `resources/js/orders/order-edit.js` and its styles in `resources/css/admin/orders.css`.
 - Company self-service: `empresa/dashboard.blade.php`, `empresa/orders/*`, and `empresa/branches/*`.
 - Shared UI primitives: `components/ui/*`.
 - Catalog cards and grids: `components/catalog/*`.

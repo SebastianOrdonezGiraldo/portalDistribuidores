@@ -4,8 +4,10 @@ namespace App\Modules\Orders\Services;
 
 use App\Models\User;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Models\OrderStatusHistory;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentStatus;
+use App\Modules\Shared\Enums\ShippingCarrier;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -26,6 +28,7 @@ class OrderStatusTransitionService
 
     /**
      * Move an order to a new status and record the change atomically.
+     * The tracking number and carrier are only used when dispatching.
      *
      * @throws DomainException when the transition is illegal or misses a required note
      */
@@ -34,6 +37,8 @@ class OrderStatusTransitionService
         OrderStatus $toStatus,
         ?User $actor = null,
         ?string $note = null,
+        ?string $trackingNumber = null,
+        ?string $shippingCarrier = null,
     ): Order {
         $fromStatus = $order->status;
 
@@ -47,7 +52,13 @@ class OrderStatusTransitionService
 
         $normalizedNote = $this->normalizeNote($note);
 
-        if ($toStatus->requiresTransitionNote() && $normalizedNote === null) {
+        $shipping = $toStatus === OrderStatus::Dispatched ? $this->shippingAttributes($trackingNumber, $shippingCarrier) : [];
+
+        if ($toStatus === OrderStatus::Dispatched && $normalizedNote === null && $shipping === []) {
+            throw new DomainException('Escribe el número de guía. Si el envío no tiene, explica en la nota cómo se entrega.');
+        }
+
+        if ($toStatus !== OrderStatus::Dispatched && $toStatus->requiresTransitionNote() && $normalizedNote === null) {
             throw new DomainException('Este cambio de estado requiere una nota de trazabilidad.');
         }
 
@@ -57,7 +68,7 @@ class OrderStatusTransitionService
             return $this->transitionSubmittedToSold($order, $actor, $normalizedNote);
         }
 
-        return DB::transaction(function () use ($order, $fromStatus, $toStatus, $actor, $normalizedNote): Order {
+        return DB::transaction(function () use ($order, $fromStatus, $toStatus, $actor, $normalizedNote, $shipping): Order {
             /** @var Order $lockedOrder */
             $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -69,6 +80,7 @@ class OrderStatusTransitionService
 
             $updates = [
                 'status' => $toStatus,
+                ...$shipping,
             ];
 
             if ($toStatus === OrderStatus::Cancelled) {
@@ -110,6 +122,70 @@ class OrderStatusTransitionService
 
             return $lockedOrder->refresh();
         });
+    }
+
+    /**
+     * Add or correct the shipment data of an order that already left.
+     *
+     * @return bool whether something changed
+     *
+     * @throws DomainException when the order has not been dispatched or the data is incomplete
+     */
+    public function updateShipping(Order $order, ?User $actor, ?string $trackingNumber, ?string $shippingCarrier): bool
+    {
+        $shipping = $this->shippingAttributes($trackingNumber, $shippingCarrier);
+
+        if ($shipping === []) {
+            throw new DomainException('Escribe el número de guía.');
+        }
+
+        return DB::transaction(function () use ($order, $actor, $shipping): bool {
+            /** @var Order $locked */
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->status->hasLeftWarehouse()) {
+                throw new DomainException('La guía se escribe al marcar el pedido como despachado.');
+            }
+
+            $locked->fill($shipping);
+
+            if (! $locked->isDirty()) {
+                return false;
+            }
+
+            $locked->save();
+            $locked->statusHistory()->create([
+                'from_status' => $locked->status->value,
+                'to_status' => $locked->status->value,
+                'changed_by_user_id' => $actor?->id,
+                'note' => "Guía {$locked->tracking_number} de {$locked->shippingCarrierLabel()}.",
+                'metadata' => ['type' => OrderStatusHistory::SHIPPING_UPDATED],
+            ]);
+
+            return true;
+        });
+    }
+
+    /**
+     * @return array{}|array{tracking_number: string, shipping_carrier: string}
+     *
+     * @throws DomainException when the carrier is missing and the number does not tell it
+     */
+    private function shippingAttributes(?string $trackingNumber, ?string $shippingCarrier): array
+    {
+        $tracking = trim((string) $trackingNumber);
+
+        if ($tracking === '') {
+            return [];
+        }
+
+        $carrier = ShippingCarrier::resolveValue($shippingCarrier, $tracking);
+
+        if ($carrier === null) {
+            throw new DomainException('Escribe la transportadora: no la reconocemos por el número de guía.');
+        }
+
+        return ['tracking_number' => $tracking, 'shipping_carrier' => $carrier];
     }
 
     /**

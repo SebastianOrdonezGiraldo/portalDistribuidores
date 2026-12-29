@@ -11,6 +11,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Pricing\OrderPricingCalculator;
 use App\Modules\Orders\Pricing\OrderPricingLine;
 use App\Modules\Orders\Pricing\OrderPricingResult;
+use App\Modules\Orders\Pricing\SalePrice;
 use App\Modules\Orders\Support\ConsumedCheckoutKeys;
 use App\Modules\Orders\Support\GuestOrderAccess;
 use App\Modules\Orders\Support\OrderLineVat;
@@ -58,10 +59,14 @@ class CartService
      * A null stock value means "unbounded/manual unknown" and does not block the
      * cart. Numeric stock is enforced before the session is updated.
      *
-     * @throws DomainException when the requested quantity exceeds known stock
+     * @throws DomainException when it has no price yet or the quantity exceeds known stock
      */
     public function add(Product $product, int $qty = 1, string $unitLabel = 'unidad', ?ProductVariant $variant = null): void
     {
+        if (! SalePrice::isSet($variant ?? $product, Auth::user()?->distributor?->tier)) {
+            throw new DomainException(SalePrice::MISSING_MESSAGE);
+        }
+
         if ($this->usesPersistentCart()) {
             $this->addToPersistentCart($product, $qty, $unitLabel, $variant);
 
@@ -463,6 +468,11 @@ class CartService
                 continue;
             }
 
+            // Added before the price was removed: listed in unavailableLines().
+            if (! SalePrice::isSet($variant ?? $product, $distributorTier)) {
+                continue;
+            }
+
             $metaByIndex[] = [
                 'line_key' => (string) $lineKey,
                 'unit_label' => $item['unit_label'] ?? 'unidades',
@@ -524,9 +534,9 @@ class CartService
     }
 
     /**
-     * Saved lines items() leaves out because the product or variant left the catalog.
+     * Saved lines items() leaves out: the product or variant left the catalog or has no price.
      *
-     * @return Collection<int, array{line_key:string, name:string, sku:string, qty:int}>
+     * @return Collection<int, array{line_key:string, name:string, sku:string, qty:int, needs_quote:bool}>
      */
     public function unavailableLines(): Collection
     {
@@ -536,7 +546,9 @@ class CartService
             return collect();
         }
 
-        $products = Product::query()->whereIn('id', $missing->pluck('product_id'))->get(['id', 'name', 'sku'])->keyBy('id');
+        $products = Product::query()->whereIn('id', $missing->pluck('product_id'))
+            ->get(['id', 'name', 'sku', 'price', 'silver_price', 'is_active'])->keyBy('id');
+        $tier = Auth::user()?->distributor?->tier;
 
         return $missing
             ->map(fn (array $item, string $lineKey): array => [
@@ -544,6 +556,10 @@ class CartService
                 'name' => (string) ($products->get($item['product_id'])->name ?? 'Producto retirado'),
                 'sku' => (string) ($products->get($item['product_id'])->sku ?? '—'),
                 'qty' => (int) $item['qty'],
+                'needs_quote' => $item['variant_id'] === null
+                    && ($product = $products->get($item['product_id'])) instanceof Product
+                    && $product->is_active
+                    && ! SalePrice::isSet($product, $tier),
             ])
             ->values();
     }

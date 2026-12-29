@@ -69,6 +69,11 @@ enum OrderStatus: string
         return in_array($this, [self::Draft, self::PendingApproval, self::Rejected, self::Submitted], true);
     }
 
+    public function hasLeftWarehouse(): bool
+    {
+        return in_array($this, [self::Dispatched, self::Sent, self::Delivered], true);
+    }
+
     public function requiresTransitionNote(): bool
     {
         return in_array($this, [self::Sold, self::Dispatched], true);

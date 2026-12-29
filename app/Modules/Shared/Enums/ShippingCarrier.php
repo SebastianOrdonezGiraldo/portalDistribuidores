@@ -39,8 +39,10 @@ enum ShippingCarrier: string
             return $detectedCarrier?->value;
         }
 
-        if ($detectedCarrier && mb_strtolower($trimmed) === mb_strtolower($detectedCarrier->label())) {
-            return $detectedCarrier->value;
+        foreach (self::cases() as $carrier) {
+            if (mb_strtolower($trimmed) === mb_strtolower($carrier->label())) {
+                return $carrier->value;
+            }
         }
 
         return $trimmed;

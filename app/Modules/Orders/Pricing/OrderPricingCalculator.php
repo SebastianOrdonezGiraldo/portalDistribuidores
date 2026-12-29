@@ -29,8 +29,10 @@ final class OrderPricingCalculator
      *   product: Product,
      *   variant?: ProductVariant|null,
      *   qty: int,
-     *   unit_label?: string
-     * }>  $items
+     *   unit_label?: string,
+     *   gold_price?: string,
+     *   silver_price?: string
+     * }>  $items  Explicit prices win over the catalog: an edited order keeps what was quoted.
      * @param  DistributorTier|null  $distributorTier  Null for guests/admins (no minimum; priced as Plata).
      */
     public function calculate(
@@ -50,8 +52,8 @@ final class OrderPricingCalculator
             $variant = $item['variant'] ?? null;
             $qty = max(1, (int) $item['qty']);
             $unitLabel = $item['unit_label'] ?? 'unidades';
-            $goldPrice = $variant?->price ?? $product->price;
-            $silverPrice = $variant?->silver_price ?? $product->silver_price;
+            $goldPrice = $item['gold_price'] ?? $variant?->price ?? $product->price;
+            $silverPrice = $item['silver_price'] ?? $variant?->silver_price ?? $product->silver_price;
 
             if ($silverPrice === null) {
                 throw new \InvalidArgumentException('El producto no tiene Precio Plata configurado.');

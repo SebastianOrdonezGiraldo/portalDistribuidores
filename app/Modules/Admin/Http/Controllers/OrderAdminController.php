@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Orders\Actions\UpdateOrderAction;
+use App\Modules\Orders\DTOs\AdvisorData;
 use App\Modules\Orders\Http\Requests\UpdateOrderRequest;
 use App\Modules\Orders\Jobs\GenerateOrderPdfJob;
+use App\Modules\Orders\Jobs\SendOrderStatusNoticeJob;
+use App\Modules\Orders\Models\CommercialAdvisor;
 use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Models\OrderPaymentReview;
 use App\Modules\Orders\Models\OrderStatusHistory;
@@ -20,6 +23,7 @@ use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\QuoteExpiryService;
 use App\Modules\Shared\Enums\OrderEditor;
 use App\Modules\Shared\Enums\OrderStatus;
+use App\Modules\Shared\Enums\OrderStatusNotice;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
 use Illuminate\Database\QueryException;
@@ -45,6 +49,8 @@ class OrderAdminController extends Controller
      *
      * @queryParam q string Busqueda por OC, empresa, contacto o correo. Example: OC-2026
      * @queryParam status string Estado del pedido. Example: submitted
+     * @queryParam quote string expires_today: vencen hoy; expired: ya vencieron. Example: expires_today
+     * @queryParam advisor string ID del asesor del cliente, o none para clientes sin asesor. Example: 1
      * @queryParam distributor_id integer ID de distribuidor. Example: 7
      * @queryParam date_from date Fecha inicial. Example: 2026-01-01
      * @queryParam date_to date Fecha final. Example: 2026-01-31
@@ -66,11 +72,14 @@ class OrderAdminController extends Controller
         );
         $sortOptions = ['newest', 'oldest', 'amount_desc', 'amount_asc', 'receipt_oldest'];
         $perPageOptions = [20, 50, 100];
+        $advisors = CommercialAdvisor::query()->orderBy('name')->get(['id', 'name']);
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', Rule::in($statusOptions)],
             'payment_status' => ['nullable', 'string', Rule::in($paymentStatusOptions)],
+            'quote' => ['nullable', 'string', Rule::in(['expires_today', 'expired'])],
+            'advisor' => ['nullable', 'string', Rule::in(['none', ...$advisors->modelKeys()])],
             'distributor_id' => ['nullable', 'integer', 'exists:distributors,id'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
@@ -85,6 +94,8 @@ class OrderAdminController extends Controller
             'q' => null,
             'status' => null,
             'payment_status' => null,
+            'quote' => null,
+            'advisor' => null,
             'distributor_id' => null,
             'date_from' => null,
             'date_to' => null,
@@ -108,19 +119,27 @@ class OrderAdminController extends Controller
                 });
             })
             ->when(! empty($filters['distributor_id']), fn ($query) => $query->where('distributor_id', $filters['distributor_id']))
+            // The advisor who serves the client today, also for old orders.
+            ->when($filters['advisor'] === 'none', fn ($query) => $query->whereDoesntHave('distributor.commercialAdvisor'))
+            ->when(is_numeric($filters['advisor']), fn ($query) => $query->whereHas(
+                'distributor',
+                fn ($distributor) => $distributor->where('commercial_advisor_id', (int) $filters['advisor']),
+            ))
             ->when(! empty($filters['date_from']), fn ($query) => $query->whereDate('created_at', '>=', $filters['date_from']))
             ->when(! empty($filters['date_to']), fn ($query) => $query->whereDate('created_at', '<=', $filters['date_to']));
 
         $filteredQuery = (clone $searchQuery)
             ->when(! empty($filters['status']), fn ($query) => $query->where('status', $filters['status']))
             ->when($reviewingPayments, fn ($query) => $query->withPaymentToReview())
+            ->when($filters['quote'] === 'expires_today', fn ($query) => $query->withQuoteExpiringToday())
+            ->when($filters['quote'] === 'expired', fn ($query) => $query->withExpiredQuote())
             ->when(
                 ! $reviewingPayments && ! empty($filters['payment_status']),
                 fn ($query) => $query->where('payment_status', $filters['payment_status']),
             );
 
         $orders = (clone $filteredQuery)
-            ->with('distributor', 'user')
+            ->with('distributor.commercialAdvisor')
             ->when($filters['sort'] === 'newest', fn ($query) => $query->latest())
             ->when($filters['sort'] === 'oldest', fn ($query) => $query->oldest())
             ->when($filters['sort'] === 'amount_desc', fn ($query) => $query->orderByDesc('total_amount')->orderByDesc('created_at'))
@@ -141,14 +160,19 @@ class OrderAdminController extends Controller
         $metrics = [
             'total_orders' => $orders->total(),
             'all_orders' => $statusSummary->sum(),
-            'total_amount' => (float) (clone $filteredQuery)->sum('total_amount'),
+            'total_amount' => (float) (clone $filteredQuery)->notClosed()->sum('total_amount'),
+            'closed_orders' => (clone $filteredQuery)->count() - (clone $filteredQuery)->notClosed()->count(),
             'payments_to_review' => (clone $searchQuery)->withPaymentToReview()->count(),
+            'quotes_expiring_today' => (clone $searchQuery)->withQuoteExpiringToday()->count(),
+            'quotes_expired' => (clone $searchQuery)->withExpiredQuote()->count(),
         ];
 
         $activeFiltersCount = collect([
             $filters['q'],
             $filters['status'],
             $filters['payment_status'],
+            $filters['quote'],
+            $filters['advisor'],
             $filters['distributor_id'],
             $filters['date_from'],
             $filters['date_to'],
@@ -161,6 +185,7 @@ class OrderAdminController extends Controller
             'paymentStatusOptions' => $paymentStatusOptions,
             'sortOptions' => $sortOptions,
             'perPageOptions' => $perPageOptions,
+            'advisors' => $advisors,
             'distributors' => Distributor::query()->orderBy('name')->get(['id', 'name']),
             'statusSummary' => $statusSummary,
             'metrics' => $metrics,
@@ -185,7 +210,7 @@ class OrderAdminController extends Controller
     {
         $this->authorize('view', $order);
 
-        $order->load('items', 'distributor', 'user', 'statusHistory.actor', 'paymentReviews.reviewer', 'inventoryHolds');
+        $order->load('items', 'distributor.commercialAdvisor', 'user', 'statusHistory.actor', 'paymentReviews.reviewer', 'inventoryHolds');
 
         $items = $order->items;
 
@@ -212,27 +237,8 @@ class OrderAdminController extends Controller
         $timeline = $this->buildOrderTimeline($order);
         // The next step of an expired quote is to reactivate it; selling it stays in the other actions.
         $recommendedAction = $order->isQuoteExpired() ? null : $this->buildRecommendedAction($order->status, $nextStatuses);
-        $secondaryActions = collect([
-            [
-                'label' => 'Editar pedido',
-                'href' => route('admin.orders.edit', $order),
-                'visible' => $order->status->canBeEditedByAdmin(),
-            ],
-            [
-                'label' => 'Enviar correo',
-                'href' => $order->contact_email ? 'mailto:'.$order->contact_email : null,
-                'visible' => filled($order->contact_email),
-            ],
-        ])->filter(fn (array $action) => ! empty($action['visible']) && filled($action['href']))
-            ->values();
-
-        $dangerActions = collect([
-            [
-                'label' => 'Eliminar pedido',
-                'action' => route('admin.orders.destroy', $order),
-                'confirm' => "¿Eliminar {$order->oc_number}? Esta acción no se puede deshacer.",
-            ],
-        ]);
+        $customerWhatsapp = (new AdvisorData($order->contact_name, null, $order->phone))
+            ->whatsappUrl("Hola {$order->contact_name}, te escribo de Import Corporal Medical por ".($order->requiresManualPayment() ? 'tu pedido' : 'tu cotización')." {$order->oc_number}.");
 
         return view('admin.orders.show', [
             'order' => $order,
@@ -243,8 +249,7 @@ class OrderAdminController extends Controller
             'paymentBlocksProgress' => $allowedStatuses->contains($needsPaymentFirst),
             'timeline' => $timeline,
             'recommendedAction' => $recommendedAction,
-            'secondaryActions' => $secondaryActions,
-            'dangerActions' => $dangerActions,
+            'customerWhatsapp' => $customerWhatsapp,
         ]);
     }
 
@@ -404,7 +409,7 @@ class OrderAdminController extends Controller
             OrderStatus::PendingApproval => 'Reingresar a revisión',
             OrderStatus::Cancelled => 'Cancelar pedido',
             OrderStatus::Rejected => 'Rechazar pedido',
-            default => 'Actualizar estado',
+            default => 'Marcar como '.mb_strtolower($targetStatus->label()),
         };
     }
 
@@ -418,12 +423,13 @@ class OrderAdminController extends Controller
                 ->withErrors('Este pedido no puede editarse en su estado actual.');
         }
 
-        $order->load('items');
+        $order->load('items.product', 'items.productVariant', 'distributor');
 
         return view('admin.orders.edit', [
             'order' => $order,
             'departments' => config('locations.colombia_departments', []),
-            'catalogOptions' => $catalogOptionsQuery->execute($order),
+            'catalogOptions' => $order->paymentLocksItems() ? [] : $catalogOptionsQuery->execute($order),
+            'pricingRule' => $catalogOptionsQuery->pricingRule($order),
         ]);
     }
 
@@ -488,6 +494,8 @@ class OrderAdminController extends Controller
      *
      * @bodyParam status string required Estado destino. Example: sold
      * @bodyParam note string Nota de transicion. Example: Validado con compras
+     * @bodyParam tracking_number string Numero de guia, al despachar. Example: 2258298191
+     * @bodyParam shipping_carrier string Transportadora, al despachar. Example: Servientrega
      *
      * @response 302 {"redirect":"back"}
      * @response 403 {"message":"No autorizado"}
@@ -503,6 +511,7 @@ class OrderAdminController extends Controller
         $payload = $request->validate([
             'status' => ['required', 'string', Rule::in(array_map(fn (OrderStatus $status) => $status->value, OrderStatus::cases()))],
             'note' => ['nullable', 'string', 'max:500'],
+            ...$this->shippingRules(),
         ]);
 
         $targetStatus = OrderStatus::from($payload['status']);
@@ -515,7 +524,9 @@ class OrderAdminController extends Controller
                 $order,
                 $targetStatus,
                 $actor,
-                $payload['note'] ?? null
+                $payload['note'] ?? null,
+                $payload['tracking_number'] ?? null,
+                $payload['shipping_carrier'] ?? null,
             );
         } catch (DomainException $exception) {
             return back()
@@ -523,7 +534,71 @@ class OrderAdminController extends Controller
                 ->withErrors($exception->getMessage());
         }
 
-        return back()->with('status', "Pedido {$order->oc_number} actualizado a {$targetStatus->label()}.");
+        $notice = OrderStatusNotice::forStatus($targetStatus);
+        $notifies = $notice !== null && filled($order->contact_email);
+
+        if ($notifies) {
+            SendOrderStatusNoticeJob::dispatch($order->id, $notice, $payload['note'] ?? null);
+        }
+
+        return back()->with('status', "Pedido {$order->oc_number} actualizado a {$targetStatus->label()}."
+            .($notifies ? ' Le avisamos al cliente por correo.' : ''));
+    }
+
+    /**
+     * Agregar o corregir la guia de un pedido despachado.
+     *
+     * @group Admin
+     *
+     * @authenticated
+     *
+     * @urlParam order integer required ID de pedido. Example: 100
+     *
+     * @bodyParam tracking_number string required Numero de guia. Example: 2258298191
+     * @bodyParam shipping_carrier string Transportadora. Example: Servientrega
+     *
+     * @response 302 {"redirect":"back"}
+     * @response 403 {"message":"No autorizado"}
+     * @response 422 {"message":"Datos invalidos"}
+     */
+    public function updateShipping(
+        Request $request,
+        Order $order,
+        OrderStatusTransitionService $transitionService,
+    ): RedirectResponse {
+        $this->authorize('update', $order);
+
+        $payload = $request->validate($this->shippingRules(required: true));
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        try {
+            $changed = $transitionService->updateShipping($order, $actor, $payload['tracking_number'], $payload['shipping_carrier'] ?? null);
+        } catch (DomainException $exception) {
+            return back()->withInput()->withErrors($exception->getMessage());
+        }
+
+        if (! $changed) {
+            return back()->with('status', 'La guía ya estaba guardada con esos datos.');
+        }
+
+        $notifies = filled($order->contact_email);
+
+        if ($notifies) {
+            SendOrderStatusNoticeJob::dispatch($order->id, OrderStatusNotice::ShippingUpdated);
+        }
+
+        return back()->with('status', "Guía de {$order->oc_number} guardada.".($notifies ? ' Le avisamos al cliente por correo.' : ''));
+    }
+
+    /** @return array<string, list<string>> */
+    private function shippingRules(bool $required = false): array
+    {
+        return [
+            'tracking_number' => [$required ? 'required' : 'nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9\- ]+$/'],
+            'shipping_carrier' => ['nullable', 'string', 'max:40'],
+        ];
     }
 
     /**

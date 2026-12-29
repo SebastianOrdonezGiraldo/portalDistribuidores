@@ -20,7 +20,7 @@
 {{--
 View contract:
 - Source: App\View\Components\AppLayout plus App\Providers\AppServiceProvider view composers.
-- Expects: optional cartCount, navCartCount, footerTopCategories, headerQuickCategories, pendingApprovalCount.
+- Expects: optional cartCount, navCartCount, footerTopCategories, headerQuickCategories, adminPendingTasks, adminPendingCount.
 - Owns: authenticated shell, sidebar/header/footer placement, and global flash rendering.
 - Notes: role checks come from the authenticated User model; route authorization stays outside the layout.
 --}}
@@ -245,7 +245,7 @@ View contract:
                             <x-ui.icon name="menu" class="h-5 w-5" />
                         </button>
                         @if($isAdmin && ! $isAdminDashboard)
-                            <a href="{{ route('dashboard') }}" class="flex min-w-0 shrink items-center gap-2 rounded-lg focus-ring">
+                            <a href="{{ route('dashboard') }}" class="hidden min-w-0 shrink items-center sm:flex gap-2 rounded-lg focus-ring">
                                 <img src="{{ asset('images/import-corporal-logo.png') }}" alt="Import Corporal Medical SAS" class="h-8 w-auto">
                                 <span class="truncate text-sm font-semibold text-slate-900">Portal Distribuidores</span>
                             </a>
@@ -321,12 +321,9 @@ View contract:
                                         <a href="{{ route('admin.users.create') }}" role="menuitem">Usuario</a>
                                     </div>
                                 </div>
-                                <a href="{{ route('admin.orders.index', ['status' => 'pending_approval']) }}" class="admin-dashboard-icon-button relative" aria-label="Pedidos en revisión" title="Pedidos en revisión">
-                                    <x-ui.icon name="bell" />
-                                    @if(($pendingApprovalCount ?? 0) > 0)
-                                        <span class="admin-dashboard-notification-count">{{ min(99, $pendingApprovalCount) }}</span>
-                                    @endif
-                                </a>
+                            @endif
+                            @if($isAdmin)
+                                <x-admin.pending-bell :tasks="$adminPendingTasks" :count="$adminPendingCount" />
                             @endif
                             @if($isDistributor)
                                 @if(($distributorTier ?? null) instanceof \App\Modules\Shared\Enums\DistributorTier)
@@ -454,11 +451,11 @@ View contract:
     </div>
 </div>
 
-<x-ui.modal id="confirm-action-modal" data-confirm-modal title="Confirmar acción" description="Esta acción puede impactar la operación diaria.">
+<x-ui.modal id="confirm-action-modal" data-confirm-modal title="Confirmar acción">
     <p data-confirm-text class="text-sm text-slate-700">¿Deseas continuar?</p>
 
     <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <x-ui.button type="button" variant="secondary" class="w-full justify-center sm:w-auto" data-confirm-cancel>Cancelar</x-ui.button>
+        <x-ui.button type="button" variant="secondary" class="w-full justify-center sm:w-auto" data-confirm-cancel>Volver</x-ui.button>
         <x-ui.button type="button" variant="danger" class="w-full justify-center sm:w-auto" data-confirm-approve>Confirmar</x-ui.button>
     </div>
 </x-ui.modal>

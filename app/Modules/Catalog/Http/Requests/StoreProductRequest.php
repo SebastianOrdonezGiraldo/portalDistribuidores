@@ -3,6 +3,7 @@
 namespace App\Modules\Catalog\Http\Requests;
 
 use App\Modules\Catalog\Http\Requests\Concerns\InteractsWithProductUploads;
+use App\Modules\Catalog\Http\Requests\Concerns\NormalizesProductAmounts;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -11,9 +12,11 @@ use Illuminate\Validation\Validator;
 class StoreProductRequest extends FormRequest
 {
     use InteractsWithProductUploads;
+    use NormalizesProductAmounts;
 
     protected function prepareForValidation(): void
     {
+        $this->normalizeAmounts();
         $this->merge([
             'has_variants' => $this->boolean('has_variants'),
             'is_new' => $this->boolean('is_new'),

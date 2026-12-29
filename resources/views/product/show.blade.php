@@ -34,6 +34,8 @@ View contract:
         $tierPriceLabel = $tierPriceLabel ?? 'Precio Oro';
         $displaySavings = (float) ($displaySavings ?? 0);
         $canViewPrices = (bool) ($canViewPrices ?? false);
+        // Without a published price there is nothing to buy yet: the advisor quotes it.
+        $needsQuote = $canViewPrices && (bool) ($needsQuote ?? false);
     @endphp
 
     {{-- Mismo chrome de header que el catálogo (catalogToolbar), no el buscador global. --}}
@@ -220,6 +222,17 @@ View contract:
                         @if(! $canBuy && $product->is_active)
                             <x-catalog.stock-alert-button :product="$product" class="mb-5 !min-h-11" />
                         @endif
+                    @elseif($needsQuote)
+                        <div class="mb-4" data-ask-price>
+                            <p class="text-lg font-bold text-slate-950">Consulta el precio con tu asesor</p>
+                            <p class="mt-1 text-sm text-slate-600">Todavía no tiene precio publicado. Tu asesor te lo confirma.</p>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <x-catalog.ask-price-link :product="$product" class="!min-h-11 !w-auto !px-5" />
+                                @if(! $canBuy && $product->is_active && ! auth()->user()?->isAdmin())
+                                    <x-catalog.stock-alert-button :product="$product" class="!min-h-11 !w-auto !px-5" />
+                                @endif
+                            </div>
+                        </div>
                     @else
                     <div class="mb-3">
                         @if($showDualPricing)
@@ -336,7 +349,7 @@ View contract:
                     </p>
 
                     {{-- Formulario de compra (solo con sesión: las variantes llevan precios) --}}
-                    @if($canViewPrices)
+                    @if($canViewPrices && ! $needsQuote)
                     <form
                         id="product-purchase-form"
                         action="{{ route('cart.store') }}"
@@ -387,8 +400,9 @@ View contract:
                                             data-stock="{{ $variantStock ?? '' }}"
                                             data-stock-max="{{ is_null($variantStock) ? '' : max(0, (int) floor((float) $variantStock)) }}"
                                             @selected((string) old('variant_id') === (string) $variant->id)
+                                            @disabled(! ($variantPrices['priced'] ?? true))
                                         >
-                                            {{ $variantValue }} — ${{ number_format($variantEffective, 0, ',', '.') }} · {{ $variantStockLabel }}
+                                            {{ $variantValue }} — {{ ($variantPrices['priced'] ?? true) ? '$'.number_format($variantEffective, 0, ',', '.') : 'consulta el precio con tu asesor' }} · {{ $variantStockLabel }}
                                         </option>
                                     @endforeach
                                 </x-ui.select>

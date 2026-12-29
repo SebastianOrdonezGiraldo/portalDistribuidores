@@ -42,7 +42,7 @@ class CompanyIdentityRequestTest extends TestCase
         Mail::assertQueued(CompanyIdentityRequestMail::class, fn ($mail) => $mail->hasTo('asesor@example.test'));
         $this->get(route('empresa.profile.edit'))->assertSee('Tu solicitud está en revisión')->assertDontSee('Enviar solicitud');
 
-        $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertSee('1 empresa pide cambiar');
+        $this->actingAs($this->admin)->get(route('admin.dashboard'))->assertSeeInOrder(['>1<', 'cambio de Razón Social o NIT'], false);
         $this->get(route('admin.distributors.index'))->assertSee('Piden cambiar su Razón Social o NIT');
         $this->get(route('admin.distributors.edit', $this->company))->assertSee('Fisio Nueva SAS')->assertSee('Aprobar cambio');
     }

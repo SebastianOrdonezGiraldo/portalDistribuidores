@@ -10,6 +10,7 @@ use App\Modules\Orders\Actions\UpdateOrderAction;
 use App\Modules\Orders\Http\Requests\UpdateOrderRequest;
 use App\Modules\Orders\Jobs\GenerateOrderPdfJob;
 use App\Modules\Orders\Models\Order;
+use App\Modules\Orders\Pricing\SalePrice;
 use App\Modules\Orders\Queries\OrderEditCatalogOptionsQuery;
 use App\Modules\Orders\Services\Cart\CartService;
 use App\Modules\Orders\Services\OrderPdfGenerator;
@@ -195,12 +196,13 @@ class CompanyOrderController extends Controller
                 ->withErrors('Solo puedes editar cotizaciones en revisión o rechazadas.');
         }
 
-        $order->load('items');
+        $order->load('items.product', 'items.productVariant', 'distributor');
 
         return view('empresa.orders.edit', [
             'order' => $order,
             'departments' => config('locations.colombia_departments', []),
-            'catalogOptions' => $catalogOptionsQuery->execute($order),
+            'catalogOptions' => $order->paymentLocksItems() ? [] : $catalogOptionsQuery->execute($order),
+            'pricingRule' => $catalogOptionsQuery->pricingRule($order),
         ]);
     }
 
@@ -373,6 +375,12 @@ class CompanyOrderController extends Controller
                 }
             } elseif ($product->hasConfigurableVariants()) {
                 $skipped[] = $item->product_name_snapshot.' (requiere elegir variante)';
+
+                continue;
+            }
+
+            if (! SalePrice::isSet($variant ?? $product, $user->distributor?->tier)) {
+                $skipped[] = $item->product_name_snapshot.' (consulta el precio con tu asesor)';
 
                 continue;
             }

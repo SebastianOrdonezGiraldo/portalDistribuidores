@@ -36,7 +36,7 @@ Expects: $order with paymentReviews loaded, $receiptAvailable (the file is reall
         @endif
 
         <div class="order-1 min-w-0 md:order-2">
-            <p class="text-sm text-slate-600">{{ $hasReceipt ? 'El comprobante debe decir' : 'Valor a pagar' }}</p>
+            <p class="text-sm text-slate-600">{{ $order->hasPaymentToReview() ? 'El comprobante debe decir' : ($order->payment_status === \App\Modules\Shared\Enums\PaymentStatus::Validated ? 'Valor pagado' : 'Valor a pagar') }}</p>
             <p class="text-3xl font-semibold tabular-nums text-slate-900">{{ $amount }}</p>
 
             <dl class="mt-3 space-y-1 text-sm text-slate-700">
@@ -53,7 +53,7 @@ Expects: $order with paymentReviews loaded, $receiptAvailable (the file is reall
             </dl>
 
             @if($hasReceipt && ! $receiptAvailable)
-                <p class="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">No se pudo abrir el archivo del comprobante. Recarga la página; si sigue igual, pídeselo de nuevo al cliente con “Rechazar comprobante”.</p>
+                <p class="mt-3 rounded-lg border p-3 text-sm {{ $order->hasPaymentToReview() ? 'border-red-200 bg-red-50 text-red-900' : 'border-slate-200 bg-slate-50 text-slate-700' }}">No se pudo abrir el archivo del comprobante. Recarga la página{{ $order->hasPaymentToReview() ? '; si sigue igual, pídeselo de nuevo al cliente con “Rechazar comprobante”' : '. El pago ya se revisó, así que el pedido puede seguir' }}.</p>
             @endif
 
             @if($order->paymentRejectionReason())
