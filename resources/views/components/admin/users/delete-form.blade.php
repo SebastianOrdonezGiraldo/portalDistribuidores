@@ -9,6 +9,7 @@ Component contract:
     action="{{ route('admin.users.destroy', $user) }}"
     method="POST"
     data-loading-form
+    data-confirm-danger
     data-confirm="{{ "La cuenta de {$user->name} se borrará y no se puede deshacer.".($user->isAdmin()
         ? ' Su nombre también desaparecerá del historial de cambios. Para quitarle solo el acceso, desactívala.'
         : ($user->distributor ? " La empresa {$user->distributor->name} se conserva." : '')) }}"

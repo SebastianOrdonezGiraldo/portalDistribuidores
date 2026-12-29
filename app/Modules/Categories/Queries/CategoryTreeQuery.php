@@ -12,17 +12,34 @@ class CategoryTreeQuery
 
     private const CATALOG_TREE_CACHE_TTL_SECONDS = 3600;
 
-    public function execute(bool $activeOnly = true, array $filters = []): Collection
+    /**
+     * Top categories with their subcategories in "children", in the order buyers see.
+     * With $activeOnly, a hidden category also takes its subcategories out.
+     *
+     * @return Collection<int, Category>
+     */
+    public function execute(bool $activeOnly = true): Collection
     {
-        if ($this->canUseCatalogCache($activeOnly, $filters)) {
-            return Cache::remember(
-                self::CATALOG_TREE_CACHE_KEY,
-                self::CATALOG_TREE_CACHE_TTL_SECONDS,
-                fn () => $this->buildTree($activeOnly, $filters)
-            );
+        if (! $activeOnly) {
+            return $this->buildTree(false);
         }
 
-        return $this->buildTree($activeOnly, $filters);
+        return Cache::remember(
+            self::CATALOG_TREE_CACHE_KEY,
+            self::CATALOG_TREE_CACHE_TTL_SECONDS,
+            fn () => $this->buildTree(true)
+        );
+    }
+
+    /**
+     * The same tree as a list: each category followed by its subcategories.
+     *
+     * @param  Collection<int, Category>  $nodes
+     * @return Collection<int, Category>
+     */
+    public static function flatten(Collection $nodes): Collection
+    {
+        return $nodes->toBase()->flatMap(fn (Category $category): array => [$category, ...self::flatten($category->children)->all()])->values();
     }
 
     public static function forgetCatalogCache(): void
@@ -30,74 +47,23 @@ class CategoryTreeQuery
         Cache::forget(self::CATALOG_TREE_CACHE_KEY);
     }
 
-    private function canUseCatalogCache(bool $activeOnly, array $filters): bool
+    /** @return Collection<int, Category> */
+    private function buildTree(bool $activeOnly): Collection
     {
-        if (! $activeOnly) {
-            return false;
-        }
+        $byParent = Category::query()
+            ->withCount('products')
+            ->when($activeOnly, fn ($query) => $query->active(), fn ($query) => $query->with('synonyms'))
+            ->inMenuOrder()
+            ->get()
+            ->groupBy(fn (Category $category): int => (int) $category->parent_id);
 
-        return $this->normalizeFilters($filters) === [];
-    }
-
-    private function normalizeFilters(array $filters): array
-    {
-        return collect($filters)
-            ->filter(static fn ($value) => ! is_null($value) && $value !== '')
-            ->all();
-    }
-
-    private function buildTree(bool $activeOnly, array $filters): Collection
-    {
-        $categories = Category::query()
-            ->with('synonyms')
-            ->withCount(['products', 'synonyms'])
-            ->when($activeOnly, fn ($query) => $query->active())
-            ->when(! empty($filters['q']), function ($query) use ($filters) {
-                $term = trim((string) $filters['q']);
-
-                $query->where(function ($subQuery) use ($term) {
-                    $subQuery
-                        ->where('name', 'like', "%{$term}%")
-                        ->orWhere('slug', 'like', "%{$term}%")
-                        ->orWhereHas('synonyms', fn ($synonyms) => $synonyms->where('term', 'like', "%{$term}%"));
-                });
-            })
-            ->when(! empty($filters['status']), function ($query) use ($filters) {
-                if ($filters['status'] === 'active') {
-                    $query->active();
-                } elseif ($filters['status'] === 'inactive') {
-                    $query->where('is_active', false);
-                }
-            })
-            ->when(! empty($filters['with_products']), function ($query) use ($filters) {
-                if ($filters['with_products'] === 'yes') {
-                    $query->has('products');
-                } elseif ($filters['with_products'] === 'no') {
-                    $query->doesntHave('products');
-                }
-            })
-            ->when(($filters['sort'] ?? 'tree') === 'name_asc', fn ($query) => $query->orderBy('name'))
-            ->when(($filters['sort'] ?? 'tree') === 'name_desc', fn ($query) => $query->orderByDesc('name'))
-            ->when(($filters['sort'] ?? 'tree') === 'updated_desc', fn ($query) => $query->orderByDesc('updated_at'))
-            ->when(($filters['sort'] ?? 'tree') === 'updated_asc', fn ($query) => $query->orderBy('updated_at'))
-            ->when(($filters['sort'] ?? 'tree') === 'tree', fn ($query) => $query->orderBy('sort_order')->orderBy('name'))
-            ->get();
-
-        $grouped = $categories->groupBy('parent_id');
-        $existingIds = $categories->pluck('id')->all();
-        $rootNodes = $categories->filter(fn (Category $category) => $category->parent_id === null || ! in_array($category->parent_id, $existingIds, true));
-
-        $buildTree = function (Collection $nodes, int $depth = 0) use (&$buildTree, $grouped): Collection {
-            return $nodes->map(function (Category $category) use (&$buildTree, $grouped, $depth) {
-                $children = $grouped->get($category->id, collect());
-
+        $nodesOf = function (int $parentId, int $depth) use (&$nodesOf, $byParent): Collection {
+            return $byParent->get($parentId, collect())->each(function (Category $category) use (&$nodesOf, $depth): void {
                 $category->setAttribute('depth', $depth);
-                $category->setRelation('children', $buildTree($children, $depth + 1));
-
-                return $category;
-            });
+                $category->setRelation('children', $nodesOf($category->id, $depth + 1));
+            })->values();
         };
 
-        return $buildTree($rootNodes->values());
+        return $nodesOf(0, 0);
     }
 }

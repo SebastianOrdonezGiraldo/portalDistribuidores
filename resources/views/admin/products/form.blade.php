@@ -119,7 +119,7 @@ View contract:
                             <x-ui.select id="category_id" name="category_id" required>
                                 <option value="">Seleccionar</option>
                                 @foreach($categories as $category)
-                                    <option value="{{ $category->id }}" @selected((string) old('category_id', $product->category_id) === (string) $category->id)>{{ $category->name }}</option>
+                                    <option value="{{ $category->id }}" @selected((string) old('category_id', $product->category_id) === (string) $category->id)>{{ $category->name }}{{ $category->is_active ? '' : ' (oculta)' }}</option>
                                 @endforeach
                             </x-ui.select>
                             <x-input-error :messages="$errors->get('category_id')" />

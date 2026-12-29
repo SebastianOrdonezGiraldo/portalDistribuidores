@@ -39,7 +39,7 @@ and receives global data from the `App\View\Composers` registered in `App\Provid
 Important globals include:
 
 - `cartCount` and `navCartCount` for cart badges and navigation state.
-- `footerTopCategories` and `headerQuickCategories` for category navigation.
+- `footerTopCategories` for category navigation.
 - `adminPendingTasks` and `adminPendingCount` for the admin header bell (empty for other users).
 
 `resources/views/layouts/guest.blade.php` is rendered by `App\View\Components\GuestLayout`

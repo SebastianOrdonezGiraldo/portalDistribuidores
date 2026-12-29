@@ -100,7 +100,7 @@ View contract:
                             <p class="text-xs text-slate-500 sm:ml-auto">Para desactivarlo, primero pasa sus empresas a otro asesor.</p>
                         @elseif($advisor)
                             <form action="{{ route('admin.settings.commerce.advisors.active', $advisor) }}" method="POST" class="sm:ml-auto"
-                                  @if($advisor->is_active) data-confirm="{{ $advisor->name }} ya no se podrá asignar a empresas. Puedes activarlo de nuevo cuando quieras." @endif>
+                                  @if($advisor->is_active) data-confirm-danger data-confirm="{{ $advisor->name }} ya no se podrá asignar a empresas. Puedes activarlo de nuevo cuando quieras." @endif>
                                 @csrf
                                 @method('PATCH')
                                 <input type="hidden" name="is_active" value="{{ $advisor->is_active ? 0 : 1 }}">

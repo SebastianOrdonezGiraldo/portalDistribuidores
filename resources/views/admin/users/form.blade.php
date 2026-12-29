@@ -36,6 +36,7 @@ View contract:
               data-loading-form
               data-unsaved-guard
               data-confirm=""
+              data-confirm-danger
               x-data="{ role: @js($role) }"
               x-bind:data-confirm="role === 'admin' && {{ $isEdit && $user->isAdmin() ? 'false' : 'true' }} ? 'Esta persona podrá ver y cambiar todo: pedidos, precios, empresas y cuentas.' : ''">
             @csrf
