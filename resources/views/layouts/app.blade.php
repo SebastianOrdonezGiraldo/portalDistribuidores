@@ -318,7 +318,7 @@ View contract:
                                         <p class="px-3 pb-1.5 pt-2 text-xs font-semibold text-slate-400">Crear nuevo</p>
                                         <a href="{{ route('admin.products.create') }}" role="menuitem">Producto</a>
                                         <a href="{{ route('admin.distributors.create') }}" role="menuitem">Distribuidor</a>
-                                        <a href="{{ route('admin.users.create') }}" role="menuitem">Usuario</a>
+                                        <a href="{{ route('admin.users.create') }}" role="menuitem">Cuenta de acceso</a>
                                     </div>
                                 </div>
                             @endif

@@ -31,6 +31,7 @@ use Illuminate\Support\Str;
  * @property int|null $distributor_id
  * @property bool $is_active
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $last_login_at
  * @property string|null $email_verification_code
  * @property Carbon|null $email_verification_code_expires_at
  * @property Carbon|null $privacy_accepted_at
@@ -78,6 +79,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'email_verification_code_expires_at' => 'datetime',
             'privacy_accepted_at' => 'datetime',
             'is_active' => 'boolean',

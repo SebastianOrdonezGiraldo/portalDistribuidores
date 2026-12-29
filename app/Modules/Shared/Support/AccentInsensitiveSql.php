@@ -2,6 +2,7 @@
 
 namespace App\Modules\Shared\Support;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -24,5 +25,14 @@ final class AccentInsensitiveSql
         }
 
         return "lower({$expression})";
+    }
+
+    /**
+     * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>  $query
+     * @param  string  $expression  trusted SQL, never user input
+     */
+    public static function orContains(Builder $query, string $expression, string $value): void
+    {
+        $query->orWhereRaw("{$expression} like ? escape '!'", ['%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value).'%']);
     }
 }

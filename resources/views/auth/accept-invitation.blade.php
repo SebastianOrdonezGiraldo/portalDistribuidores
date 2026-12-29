@@ -8,7 +8,7 @@ View contract:
     @if($isValid)
         <div class="mb-7">
             <h1 class="text-3xl font-bold tracking-tight text-slate-950">Crea tu contraseña</h1>
-            <p class="mt-2 text-sm leading-relaxed text-slate-600">La cuenta de <strong class="text-slate-900">{{ $companyName }}</strong> está lista. Con esta contraseña verás tus precios y harás pedidos.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-600">@if($companyName)La cuenta de <strong class="text-slate-900">{{ $companyName }}</strong> está lista. Con esta contraseña verás tus precios y harás pedidos.@else Tu cuenta de administrador está lista. Con esta contraseña entrarás al panel del portal.@endif</p>
         </div>
 
         <form method="POST" action="{{ route('invitation.store') }}" data-loading-form class="space-y-5">
@@ -32,7 +32,7 @@ View contract:
         </form>
     @else
         <h1 class="text-3xl font-bold tracking-tight text-slate-950">Este enlace ya no sirve</h1>
-        <p class="mt-2 text-sm leading-relaxed text-slate-600">Venció o ya lo usaste. Si ya creaste tu contraseña, inicia sesión. Si no, pide otro enlace a tu asesor.</p>
+        <p class="mt-2 text-sm leading-relaxed text-slate-600">Venció o ya lo usaste. Si ya creaste tu contraseña, inicia sesión. Si no, pide otro enlace a quien te invitó.</p>
         <a href="{{ route('login') }}" class="btn btn-primary mt-6 w-full justify-center !py-3">Iniciar sesión</a>
     @endif
 </x-guest-layout>

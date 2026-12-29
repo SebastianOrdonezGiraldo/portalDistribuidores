@@ -38,6 +38,11 @@ export function initConfirmAndLoadingForms() {
                 return;
             }
 
+            // Forms that only sometimes need it leave the text empty the rest of the time.
+            if (form.dataset.confirm === '') {
+                return;
+            }
+
             event.preventDefault();
             pendingForm = form;
 
