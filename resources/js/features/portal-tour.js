@@ -229,9 +229,7 @@ export function initPortalTour(sidebar) {
             tourNext.focus({ preventScroll: true });
         };
 
-        const restorePageAfterTour = async () => {
-            await closeCatalogMenu();
-
+        const restorePageAfterTour = () => {
             if (!sidebar.isDesktopViewport() && document.body.classList.contains('sidebar-open')) {
                 sidebar.hideSidebar();
             }
@@ -241,7 +239,7 @@ export function initPortalTour(sidebar) {
             }
         };
 
-        const closePortalTour = async ({ persist = false } = {}) => {
+        const closePortalTour = ({ persist = false } = {}) => {
             if (!tourIsOpen) {
                 return;
             }
@@ -251,12 +249,16 @@ export function initPortalTour(sidebar) {
             portalTourRoot.classList.add('hidden');
             portalTourRoot.setAttribute('aria-hidden', 'true');
             document.body.classList.remove('portal-tour-open');
-            await restorePageAfterTour();
 
-            if (!persist) {
-                return;
+            // Saved before tidying the page: if that ever fails, the tour must not come back on every visit.
+            if (persist) {
+                saveTourCompleted();
             }
 
+            restorePageAfterTour();
+        };
+
+        const saveTourCompleted = async () => {
             try {
                 const response = await fetch(portalTourRoot.dataset.completeUrl, {
                     method: 'POST',
