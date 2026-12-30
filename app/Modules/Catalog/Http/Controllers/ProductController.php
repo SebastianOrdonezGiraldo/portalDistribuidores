@@ -9,6 +9,7 @@ use App\Modules\Catalog\Queries\AlternativeProductsQuery;
 use App\Modules\Catalog\Support\PriceVisibility;
 use App\Modules\Catalog\Support\ProductDescription;
 use App\Modules\Catalog\Support\StockLevel;
+use App\Modules\Documents\Services\DocumentFileFinder;
 use App\Modules\Documents\Services\TechSheetDownloadService;
 use App\Modules\Orders\Pricing\DistributorPriceCalculator;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
@@ -51,6 +52,7 @@ class ProductController extends Controller
         Request $request,
         Product $product,
         TechSheetDownloadService $downloadService,
+        DocumentFileFinder $fileFinder,
         DistributorTierResolver $tierResolver,
         DistributorPriceCalculator $priceCalculator,
     ): View|JsonResponse {
@@ -60,6 +62,13 @@ class ProductController extends Controller
 
         if (! $product->is_active) {
             abort(404);
+        }
+
+        // The related lists loaded by AJAX do not show documents.
+        if (! $request->ajax()) {
+            $product->setRelation('documents', $product->documents->filter(
+                fn (ProductDocument $document): bool => ! $document->isProtected() || $fileFinder->isAvailable($document)
+            )->values());
         }
 
         $user = $request->user();

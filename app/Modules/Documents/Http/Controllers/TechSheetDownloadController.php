@@ -4,6 +4,7 @@ namespace App\Modules\Documents\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\ProductDocument;
+use App\Modules\Documents\Services\DocumentFileFinder;
 use App\Modules\Documents\Services\TechSheetDownloadService;
 use App\Modules\Shared\Enums\DocumentType;
 use Carbon\CarbonImmutable;
@@ -43,6 +44,7 @@ class TechSheetDownloadController extends Controller
         Request $request,
         ProductDocument $productDocument,
         TechSheetDownloadService $downloadService,
+        DocumentFileFinder $fileFinder,
     ): StreamedResponse|RedirectResponse {
         $productDocument->loadMissing('product');
 
@@ -84,6 +86,8 @@ class TechSheetDownloadController extends Controller
             $disk = Storage::disk('public');
 
             if (! $this->safeExists($disk, $path)) {
+                $fileFinder->rememberMissing($productDocument);
+
                 return back()->withErrors('Este documento no está disponible por ahora. Escríbele a tu asesor y te lo envía.');
             }
         }
