@@ -185,7 +185,7 @@ View contract:
                 <p class="sidebar-section-label mt-5">Cuenta</p>
                 <div class="mt-2 space-y-0.5">
                     <x-ui.sidebar-link icon="user" :href="route('profile.edit')" :active="request()->routeIs('profile.*')">
-                        Mi Perfil
+                        Mi perfil
                     </x-ui.sidebar-link>
                     @if($isDistributor)
                         <x-ui.sidebar-link :href="route('catalog.index', ['tutorial' => 1])" class="sm:hidden">
@@ -377,7 +377,7 @@ View contract:
                                     role="menu"
                                     class="absolute right-0 z-40 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-panel"
                                 >
-                                    <a href="{{ route('profile.edit') }}" role="menuitem" class="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 focus-ring">Perfil</a>
+                                    <a href="{{ route('profile.edit') }}" role="menuitem" class="block rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 focus-ring">Mi perfil</a>
                                     <form method="POST" action="{{ route('logout') }}" class="mt-1 border-t border-slate-100 pt-1">
                                         @csrf
                                         <button type="submit" role="menuitem" class="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 focus-ring">Cerrar sesión</button>

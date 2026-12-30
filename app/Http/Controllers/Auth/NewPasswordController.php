@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\AuthAccess\Services\AccountChangeNotifier;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,7 +51,7 @@ class NewPasswordController extends Controller
      *
      * @throws ValidationException
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AccountChangeNotifier $notifier): RedirectResponse
     {
         $request->validate([
             'token' => ['required'],
@@ -66,13 +67,14 @@ class NewPasswordController extends Controller
                 ...$request->only('password', 'token'),
                 'email' => User::registeredEmail((string) $request->input('email')),
             ],
-            function (User $user) use ($request) {
+            function (User $user) use ($request, $notifier) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),
                     'remember_token' => Str::random(60),
                 ])->save();
 
                 event(new PasswordReset($user));
+                $notifier->passwordChanged($user);
             }
         );
 

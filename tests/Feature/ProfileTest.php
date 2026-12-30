@@ -52,6 +52,22 @@ class ProfileTest extends TestCase
         $this->assertNotNull($user->fresh()->email_verified_at);
     }
 
+    public function test_name_is_required_and_short(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->patch('/profile', ['name' => '   '])->assertSessionHasErrors(['name' => 'Escribe tu nombre.']);
+        $this->patch('/profile', ['name' => str_repeat('a', 121)])
+            ->assertSessionHasErrors(['name' => 'Escribe un nombre de máximo 120 caracteres.']);
+    }
+
+    public function test_only_clients_read_about_stock_alerts_while_unconfirmed(): void
+    {
+        $this->actingAs(User::factory()->admin()->unverified()->create())->get('/profile')
+            ->assertSee('Falta confirmar este correo.')
+            ->assertDontSee('avisos de productos agotados');
+    }
+
     public function test_new_email_replaces_the_old_one_after_its_code(): void
     {
         Mail::fake();
