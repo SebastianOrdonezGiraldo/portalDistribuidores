@@ -58,24 +58,41 @@ final class AccountInvitationService
                 throw new DomainException("El correo {$email} ya lo usa otra cuenta.");
             }
 
-            return User::query()->create([
-                'name' => $locked->contact_name,
-                'email' => $email,
-                // Nobody knows it: the account opens with the invitation.
-                'password' => Str::random(40),
-                'role' => UserRole::Distributor,
-                'distributor_id' => $locked->id,
-                'is_active' => true,
-            ]);
+            return $this->open($locked->contact_name, $email, UserRole::Distributor, $locked->id);
         });
+    }
+
+    /** The caller has already checked that the email and the company are free. */
+    public function open(string $name, string $email, UserRole $role, ?int $distributorId): User
+    {
+        return User::query()->create([
+            'name' => $name,
+            'email' => $email,
+            // Nobody knows it: the account opens with the invitation.
+            'password' => Str::random(40),
+            'role' => $role,
+            'distributor_id' => $distributorId,
+            'is_active' => true,
+        ]);
     }
 
     /** When the invitation still waiting for an answer was sent, or null when there is none. */
     public function sentAt(User $user): ?Carbon
     {
-        $sentAt = DB::table((string) config('auth.passwords.invitations.table'))->where('email', $user->email)->value('created_at');
+        return $this->sentDates([$user->email])[$user->email] ?? null;
+    }
 
-        return $sentAt === null ? null : Carbon::parse($sentAt);
+    /**
+     * @param  list<string>  $emails
+     * @return array<string, Carbon>
+     */
+    public function sentDates(array $emails): array
+    {
+        return DB::table((string) config('auth.passwords.invitations.table'))
+            ->whereIn('email', $emails)
+            ->pluck('created_at', 'email')
+            ->map(fn (string $sentAt): Carbon => Carbon::parse($sentAt))
+            ->all();
     }
 
     public function send(User $user): NoticeResult

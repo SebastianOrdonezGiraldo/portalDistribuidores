@@ -1,6 +1,8 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
 import { initBulkTable } from './admin/bulk-table';
+import { initCategoryOrder } from './admin/category-order';
+import { initCommerceRules } from './admin/commerce-rules';
 import { initContaPymeSync } from './admin/contapyme-sync';
 import { initProductForm } from './admin/product-form';
 import { initProductLists } from './admin/product-list';
@@ -26,6 +28,7 @@ import { initConfirmAndLoadingForms } from './ui/confirm-forms';
 import { initDialogsAndToasts } from './ui/dialogs';
 import { initImageFallback } from './ui/image-fallback';
 import { initLoginRequiredModal } from './ui/login-required-modal';
+import { initUnsavedGuard } from './ui/unsaved-guard';
 
 window.Alpine = Alpine;
 registerVerificationCode(Alpine);
@@ -57,8 +60,11 @@ document.addEventListener('DOMContentLoaded', () => {
     initProductLists();
     initQuickEdit();
     initQuickSelect();
+    initCategoryOrder();
+    initCommerceRules();
     initContaPymeSync();
     initProductForm({ showInlineToast: cartFeedback.showInlineToast });
+    initUnsavedGuard();
 
     initPaymentPanel();
     initReceiptQrCodes();

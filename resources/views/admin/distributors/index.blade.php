@@ -235,7 +235,7 @@ View contract:
                                                     <a href="{{ $editUrl }}#estado" class="action-item">{{ $distributor->isActive() ? 'Suspender' : 'Activar' }}</a>
                                                 @endunless
                                                 @if(! $account && $ordersCount === 0)
-                                                    <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" data-confirm="¿Eliminar {{ $distributor->name }}? No se puede deshacer.">
+                                                    <form action="{{ route('admin.distributors.destroy', $distributor) }}" method="POST" data-confirm-danger data-confirm="¿Eliminar {{ $distributor->name }}? No se puede deshacer.">
                                                         @csrf
                                                         @method('DELETE')
                                                         <button type="submit" class="action-item action-item--danger">Eliminar</button>

@@ -1,237 +1,138 @@
+{{--
+View contract:
+- Source: App\Modules\Admin\Http\Controllers\UserAdminController::index.
+- Expects: $users paginator (distributor, orders_count), $filters, $tabs, $invitationDates (email => date).
+- Owns: list of access accounts. What can be done with each one lives in components/admin/users.
+- Styles: resources/css/admin/access-accounts.css turns each row into a short one on phones, where the row opens the account.
+--}}
 <x-app-layout>
     @php
-        $baseQuickFilters = request()->except(['page', 'role', 'distributor_link']);
-
-        $quickFilters = [
-            ['label' => 'Todas', 'params' => $baseQuickFilters, 'active' => empty($filters['role']) && empty($filters['distributor_link']), 'count' => $metrics['total_users']],
-            ['label' => 'Admins', 'params' => array_merge($baseQuickFilters, ['role' => 'admin']), 'active' => $filters['role'] === 'admin', 'count' => $metrics['admin_users']],
-            ['label' => 'Distribuidores', 'params' => array_merge($baseQuickFilters, ['role' => 'distributor']), 'active' => $filters['role'] === 'distributor', 'count' => $metrics['distributor_users']],
-            ['label' => 'Con empresa', 'params' => array_merge($baseQuickFilters, ['distributor_link' => 'linked']), 'active' => $filters['distributor_link'] === 'linked', 'count' => $metrics['linked_distributor']],
-            ['label' => 'Sin empresa', 'params' => array_merge($baseQuickFilters, ['distributor_link' => 'unlinked']), 'active' => $filters['distributor_link'] === 'unlinked', 'count' => $metrics['unlinked_accounts']],
-        ];
+        $tabLabels = ['all' => 'Todas', 'admins' => 'Administradores', 'clients' => 'Clientes', 'unconfirmed' => 'Sin confirmar', 'inactive' => 'Desactivadas'];
+        $searchQuery = array_filter(['q' => $filters['q'], 'sort' => $filters['sort'] === 'newest' ? null : $filters['sort']]);
+        $hasFilters = filled($filters['q']) || filled($filters['role']) || filled($filters['state']);
     @endphp
 
     <x-slot name="header">
-        <x-ui.page-header
-            title="Cuentas de acceso"
-            subtitle="Administra las cuentas de acceso de administradores y distribuidores del portal."
-        >
+        <x-ui.page-header title="Cuentas de acceso" subtitle="Quién puede entrar al portal: tu equipo y los clientes.">
             <x-slot name="actions">
-                <a href="{{ route('admin.users.create') }}" class="btn btn-primary w-full justify-center gap-2 sm:w-auto">
-                    <x-ui.icon name="plus" class="h-4 w-4" />
-                    Nueva cuenta de acceso
-                </a>
+                <a href="{{ route('admin.users.create') }}" class="btn btn-primary justify-center">Nueva cuenta de acceso</a>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
 
-    <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <x-ui.kpi-card label="Cuentas filtradas" :value="number_format($metrics['total_users'])" hint="Resultado actual del listado" accent="brand" compact>
-            <x-slot name="icon">
-                <x-ui.icon name="users" class="h-5 w-5" />
-            </x-slot>
-        </x-ui.kpi-card>
+    <nav class="order-tabs" aria-label="Filtrar cuentas">
+        @foreach($tabs as $key => $tab)
+            @continue($tab['count'] === 0 && ! $tab['current'] && $key !== 'all')
+            <a href="{{ route('admin.users.index', array_merge($searchQuery, $tab['filters'])) }}"
+               class="btn {{ $tab['current'] ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs"
+               @if($tab['current']) aria-current="page" @endif>
+                {{ $tabLabels[$key] }} <span class="ml-1 opacity-80">{{ number_format($tab['count'], 0, ',', '.') }}</span>
+            </a>
+        @endforeach
+    </nav>
 
-        <x-ui.kpi-card label="Administradores" :value="number_format($metrics['admin_users'])" hint="Acceso total al panel" accent="info" compact>
-            <x-slot name="icon">
-                <x-ui.icon name="shield" class="h-5 w-5" />
-            </x-slot>
-        </x-ui.kpi-card>
-
-        <x-ui.kpi-card label="Distribuidores" :value="number_format($metrics['distributor_users'])" hint="Cuentas del canal comercial" accent="neutral" compact>
-            <x-slot name="icon">
-                <x-ui.icon name="branch" class="h-5 w-5" />
-            </x-slot>
-        </x-ui.kpi-card>
-
-        <x-ui.kpi-card label="Con empresa" :value="number_format($metrics['linked_distributor'])" hint="Vinculadas a una empresa" accent="success" compact>
-            <x-slot name="icon">
-                <x-ui.icon name="link" class="h-5 w-5" />
-            </x-slot>
-        </x-ui.kpi-card>
-
-        <x-ui.kpi-card label="Correo verificado" :value="number_format($metrics['verified_users'])" hint="Con verificación completada" accent="warning" compact>
-            <x-slot name="icon">
-                <x-ui.icon name="mail" class="h-5 w-5" />
-            </x-slot>
-        </x-ui.kpi-card>
-    </section>
-
-    <x-ui.card class="mt-4 p-4">
-        <div class="flex flex-wrap items-center gap-2">
-            @foreach($quickFilters as $chip)
-                <a href="{{ route('admin.users.index', $chip['params']) }}"
-                   class="filter-chip {{ $chip['active'] ? 'is-active' : '' }}">
-                    {{ $chip['label'] }}
-                    <span class="filter-chip__count">{{ number_format((int) $chip['count']) }}</span>
-                </a>
-            @endforeach
-        </div>
-    </x-ui.card>
-
-    <x-ui.filter-bar method="GET" action="{{ route('admin.users.index') }}" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-6">
-        <div class="xl:col-span-2">
-            <label class="form-label" for="users-q">Buscar</label>
-            <x-ui.input id="users-q" name="q" :value="$filters['q']" placeholder="Nombre o correo" />
-        </div>
-
-        <div>
-            <label class="form-label" for="users-role">Rol</label>
-            <x-ui.select id="users-role" name="role">
-                <option value="">Todos</option>
-                @foreach($roleOptions as $role)
-                    <option value="{{ $role }}" @selected($filters['role'] === $role)>{{ $role === 'admin' ? 'Administrador' : 'Distribuidor' }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="users-distributor-link">Empresa vinculada</label>
-            <x-ui.select id="users-distributor-link" name="distributor_link">
-                <option value="">Todas</option>
-                @foreach($distributorLinkOptions as $option)
-                    <option value="{{ $option }}" @selected($filters['distributor_link'] === $option)>{{ $option === 'linked' ? 'Con empresa' : 'Sin empresa' }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="users-distributor-id">Empresa distribuidora</label>
-            <x-ui.select id="users-distributor-id" name="distributor_id">
-                <option value="">Todas</option>
-                @foreach($distributors as $distributor)
-                    <option value="{{ $distributor->id }}" @selected((string) $filters['distributor_id'] === (string) $distributor->id)>{{ $distributor->name }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="users-sort">Orden</label>
-            <x-ui.select id="users-sort" name="sort">
-                @foreach($sortOptions as $sort)
-                    <option value="{{ $sort }}" @selected($filters['sort'] === $sort)>
-                        @if($sort === 'newest') Más recientes
-                        @elseif($sort === 'oldest') Más antiguos
-                        @elseif($sort === 'name_asc') Nombre A-Z
-                        @elseif($sort === 'name_desc') Nombre Z-A
-                        @elseif($sort === 'email_asc') Correo A-Z
-                        @else Correo Z-A
-                        @endif
-                    </option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="users-per-page">Por página</label>
-            <x-ui.select id="users-per-page" name="per_page">
-                @foreach($perPageOptions as $option)
-                    <option value="{{ $option }}" @selected((int) $filters['per_page'] === $option)>{{ $option }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div class="xl:col-span-6 flex flex-col gap-3 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div class="w-full text-xs text-slate-500">
-                Mostrando <strong class="text-slate-700">{{ $users->firstItem() ?? 0 }}-{{ $users->lastItem() ?? 0 }}</strong>
-                de <strong class="text-slate-700">{{ number_format($users->total()) }}</strong> cuentas
+    <x-ui.filter-bar method="GET" action="{{ route('admin.users.index') }}" class="mt-3 !p-4">
+        @foreach(['role', 'state'] as $filter)
+            @if(filled($filters[$filter]))
+                <input type="hidden" name="{{ $filter }}" value="{{ $filters[$filter] }}">
+            @endif
+        @endforeach
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 md:grid-cols-[minmax(0,1fr)_14rem_auto]">
+            <div>
+                <label class="form-label" for="users-q">Buscar</label>
+                <x-ui.input id="users-q" name="q" :value="$filters['q']" placeholder="Nombre, correo o empresa" />
             </div>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                <x-ui.button type="submit" variant="primary" class="w-full justify-center gap-2 sm:w-auto">
-                    <x-ui.icon name="filter" class="h-5 w-5" />
-                    Aplicar
-                </x-ui.button>
-                <a href="{{ route('admin.users.index') }}" class="btn btn-secondary w-full justify-center gap-2 sm:w-auto">
-                    <x-ui.icon name="close" class="h-4 w-4" />
-                    Limpiar
-                </a>
+            <div class="order-last col-span-2 md:order-none md:col-span-1">
+                <label class="form-label" for="users-sort">Orden</label>
+                <x-ui.select id="users-sort" name="sort" onchange="this.form.requestSubmit()">
+                    @foreach(['newest' => 'Más recientes', 'oldest' => 'Más antiguas', 'name' => 'Nombre A-Z', 'last_login' => 'Última entrada'] as $value => $label)
+                        <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
+                    @endforeach
+                </x-ui.select>
             </div>
+            <x-ui.button type="submit" variant="primary" class="justify-center">Buscar</x-ui.button>
         </div>
     </x-ui.filter-bar>
 
-    <section class="mt-4">
+    <p class="mt-4 text-sm text-slate-600">
+        <strong class="text-slate-900">{{ $users->total() === 1 ? '1 cuenta' : number_format($users->total(), 0, ',', '.').' cuentas' }}</strong>
+        @if($hasFilters)
+            · <a href="{{ route('admin.users.index') }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">Quitar filtros</a>
+        @endif
+    </p>
+
+    <section class="mt-3">
         @if($users->isEmpty())
-            <x-ui.empty-state title="No se encontraron cuentas de acceso" description="Ajusta filtros o crea una cuenta nueva para continuar.">
+            <x-ui.empty-state title="No se encontraron cuentas" description="Prueba con otra búsqueda o quita los filtros.">
                 <x-slot name="action">
-                    <a href="{{ route('admin.users.create') }}" class="btn btn-primary">Nueva cuenta de acceso</a>
+                    <a href="{{ route('admin.users.index') }}" class="btn btn-primary">Ver todas las cuentas</a>
                 </x-slot>
             </x-ui.empty-state>
         @else
-            <div class="table-wrap user-index-table">
+            <div class="table-wrap account-list">
                 <table class="table-base">
                     <thead>
                         <tr>
-                            <th class="w-10"></th>
-                            <th>Cuenta</th>
-                            <th>Rol</th>
-                            <th>Empresa vinculada</th>
-                            <th>Verificación</th>
-                            <th>Creación</th>
+                            <th>Persona</th>
+                            <th>Empresa</th>
+                            <th>Acceso</th>
+                            <th>Última entrada</th>
                             <th class="text-right">Acciones</th>
                         </tr>
                     </thead>
-                    @foreach($users as $user)
-                        <tbody x-data="{ expanded: false }" class="align-top" x-bind:class="expanded ? 'is-expanded' : ''">
+                    <tbody>
+                        @foreach($users as $user)
+                            @php
+                                $isMe = $user->is(auth()->user());
+                                $editUrl = route('admin.users.edit', $user);
+                                $invitationSentAt = $invitationDates[$user->email] ?? null;
+                            @endphp
                             <tr>
-                                <td data-no-label="true" class="!px-2">
-                                    <button type="button"
-                                            class="user-row-toggle"
-                                            @click="expanded = !expanded"
-                                            x-bind:aria-expanded="expanded.toString()"
-                                            x-bind:aria-label="expanded ? 'Ocultar detalle de cuenta' : 'Ver detalle de cuenta'">
-                                        <x-ui.icon name="chevron-right" class="h-4 w-4 transition-transform duration-200" x-bind:class="expanded ? 'rotate-90' : ''" />
-                                    </button>
+                                <td class="account-list__person">
+                                    <a href="{{ $editUrl }}" class="account-list__link focus-ring rounded font-medium text-slate-900 hover:underline">{{ $user->name }}</a>@if($isMe) <span class="text-xs text-slate-500">(tú)</span>@endif
+                                    <p class="break-all text-xs text-slate-500">{{ $user->email }}</p>
                                 </td>
-                                <td data-label="Cuenta" data-full="true">
-                                    <p class="font-semibold text-slate-900">{{ $user->name }}</p>
-                                    <p class="text-xs text-slate-500">{{ $user->email }}</p>
-                                </td>
-                                <td data-label="Rol">
-                                    <x-admin.role-badge :role="$user->role" />
-                                </td>
-                                <td data-label="Empresa vinculada">
-                                    @if($user->role->value === 'admin')
-                                        <span class="text-sm text-slate-500">Sin empresa</span>
+                                <td class="account-list__company text-sm">
+                                    @if($user->isAdmin())
+                                        <span class="font-medium text-brand-dark">Administrador</span>
+                                    @elseif($user->distributor)
+                                        <span class="text-slate-700">{{ $user->distributor->name }}</span>
                                     @else
-                                        <span class="text-sm font-medium text-slate-900">{{ $user->distributor?->name ?? '—' }}</span>
+                                        <span class="font-medium text-amber-800">Sin empresa</span>
                                     @endif
                                 </td>
-                                <td data-label="Verificación">
-                                    <x-admin.verification-badge :verified-at="$user->email_verified_at" />
+                                <td class="account-list__state"><x-admin.users.state :user="$user" :invitation-sent-at="$invitationSentAt" /></td>
+                                <td class="account-list__login whitespace-nowrap text-sm">
+                                    @if($user->last_login_at)
+                                        <span class="text-slate-700" title="{{ $user->last_login_at->format('d/m/Y H:i') }}">{{ ucfirst($user->last_login_at->diffForHumans()) }}</span>
+                                    @else
+                                        <span class="text-slate-500">Sin registro</span>
+                                    @endif
                                 </td>
-                                <td data-label="Creación">
-                                    <p class="text-sm text-slate-900">{{ $user->created_at?->format('d/m/Y H:i') }}</p>
-                                    <p class="text-xs text-slate-500">{{ $user->created_at?->diffForHumans() }}</p>
-                                </td>
-                                <td data-label="Acciones" class="text-right">
+                                <td class="account-list__actions">
                                     <div class="flex items-center justify-end gap-2">
-                                        <button type="button"
-                                                class="btn btn-secondary !px-3 !py-1.5 text-xs"
-                                                @click="expanded = !expanded">
-                                            <span x-text="expanded ? 'Ocultar' : 'Acciones'"></span>
-                                        </button>
-                                        <x-ui.action-menu>
-                                            <a href="{{ route('admin.users.edit', $user) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Editar cuenta</a>
-                                            @if($user->distributor)
-                                                <a href="{{ route('admin.distributors.edit', $user->distributor) }}" class="block rounded-lg px-3 py-2 hover:bg-slate-50">Ver empresa</a>
-                                            @endif
-                                            <form action="{{ route('admin.users.destroy', $user) }}" method="POST"
-                                                  data-confirm="¿Eliminar {{ $user->name }}? Esta acción no se puede deshacer.">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="block w-full rounded-lg px-3 py-2 text-left text-red-700 hover:bg-red-50">Eliminar</button>
-                                            </form>
-                                        </x-ui.action-menu>
+                                        <a href="{{ $editUrl }}" class="account-list__open btn btn-secondary px-3 text-sm" aria-label="Abrir la cuenta de {{ $user->name }}">Abrir</a>
+                                        <details data-action-menu class="relative inline-block text-left">
+                                            <summary class="product-row-action-icon cursor-pointer" aria-label="Más acciones de {{ $user->name }}"><x-ui.icon name="more" class="h-5 w-5" /></summary>
+                                            <div class="absolute right-0 z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-1 shadow-panel">
+                                                <a href="{{ $editUrl }}" class="action-item md:hidden">Abrir</a>
+                                                @if($user->distributor)
+                                                    <a href="{{ route('admin.distributors.edit', $user->distributor) }}" class="action-item">Ver empresa</a>
+                                                @endif
+                                                @unless($isMe)
+                                                    <x-admin.users.link-form :user="$user" :invitation-sent-at="$invitationSentAt" class="action-item" />
+                                                    <x-admin.users.access-form :user="$user" class="action-item" />
+                                                    @if($user->orders_count === 0)
+                                                        <x-admin.users.delete-form :user="$user" class="action-item action-item--danger" />
+                                                    @endif
+                                                @endunless
+                                            </div>
+                                        </details>
                                     </div>
                                 </td>
                             </tr>
-                            <tr x-show="expanded" x-cloak>
-                                <td colspan="7" class="!p-0">
-                                    <x-admin.users.expanded-row :user="$user" />
-                                </td>
-                            </tr>
-                        </tbody>
-                    @endforeach
+                        @endforeach
+                    </tbody>
                 </table>
             </div>
 

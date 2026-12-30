@@ -1,190 +1,161 @@
+{{--
+View contract:
+- Source: App\Modules\Admin\Http\Controllers\UserAdminController::create/edit.
+- Expects: $user, $companies (free ones, plus its own), $companyId, $listUrl, $invitationDays and, when editing, $invitationSentAt.
+- Owns: name, email, role and company with a single save button. Access, links and deletion are separate actions in the side column.
+- Notes: nobody types passwords for others; the person gets a link by email.
+--}}
 <x-app-layout>
     @php
         $isEdit = $user->exists;
-        $selectedRole = old('role', $preselectedRole ?? $user->role?->value ?? 'distributor');
-        $selectedDistributorId = old('distributor_id', $preselectedDistributorId ?? $user->distributor_id);
+        $isMe = $isEdit && $user->is(auth()->user());
+        $role = old('role', $user->role->value);
+        $selectedCompany = (int) old('distributor_id', $companyId);
     @endphp
 
     <x-slot name="header">
-        <x-ui.page-header :title="$isEdit ? 'Editar cuenta de acceso' : 'Nueva cuenta de acceso'" subtitle="Gestiona credenciales, roles y la vinculación con empresas distribuidoras.">
-            <x-slot name="meta">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">Modo: {{ $isEdit ? 'Edición' : 'Creación' }}</span>
-                    @if($isEdit)
-                        <span class="stat-pill">Pedidos: {{ number_format((int) ($user->orders_count ?? 0)) }}</span>
-                        <x-admin.verification-badge :verified-at="$user->email_verified_at" />
-                    @endif
-                </div>
-            </x-slot>
+        <x-ui.page-header :title="$isEdit ? $user->name : 'Nueva cuenta de acceso'">
+            @if($isEdit)
+                <x-slot name="meta">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-admin.users.state :user="$user" :invitation-sent-at="$invitationSentAt" />
+                        <span>Cuenta creada el {{ $user->created_at?->format('d/m/Y') }}</span>
+                    </div>
+                </x-slot>
+            @endif
             <x-slot name="actions">
-                <a href="{{ route('admin.users.index') }}" class="btn btn-secondary">Volver al listado</a>
+                <a href="{{ $listUrl }}" class="btn btn-secondary justify-center whitespace-nowrap">Volver a cuentas</a>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
 
-    <form method="POST"
-          action="{{ $isEdit ? route('admin.users.update', $user) : route('admin.users.store') }}"
-          data-loading-form
-          data-unsaved-guard
-          x-data="{ role: @js($selectedRole) }"
-          class="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
-        @csrf
-        @if($isEdit)
-            @method('PUT')
-        @endif
-
-        <div class="space-y-4">
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Identidad de acceso</h2>
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label class="form-label" for="user-name">Nombre *</label>
-                        <x-ui.input id="user-name" name="name" :value="old('name', $user->name)" required />
-                        <x-input-error :messages="$errors->get('name')" />
-                    </div>
-
-                    <div>
-                        <label class="form-label" for="user-email">Correo electrónico *</label>
-                        <x-ui.input id="user-email" name="email" type="email" :value="old('email', $user->email)" required />
-                        <x-input-error :messages="$errors->get('email')" />
-                    </div>
-                </div>
-            </x-ui.card>
-
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Rol y vinculación</h2>
-                <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                    <div>
-                        <label class="form-label" for="user-role">Rol *</label>
-                        <x-ui.select id="user-role" name="role" required x-model="role">
-                            @foreach($roles as $role)
-                                <option value="{{ $role->value }}" @selected($selectedRole === $role->value)>{{ $role->value === 'admin' ? 'Administrador' : 'Distribuidor' }}</option>
-                            @endforeach
-                        </x-ui.select>
-                        <p class="form-help" x-show="role === 'admin'" x-cloak>Las cuentas administrativas no se vinculan con empresas distribuidoras.</p>
-                        <p class="form-help" x-show="role === 'distributor'" x-cloak>La cuenta debe estar vinculada a una empresa distribuidora.</p>
-                        <x-input-error :messages="$errors->get('role')" />
-                    </div>
-
-                    <div x-show="role === 'distributor'" x-cloak>
-                        <label class="form-label" for="user-distributor">Empresa distribuidora</label>
-                        <x-ui.select id="user-distributor" name="distributor_id">
-                            <option value="">Ninguna</option>
-                            @foreach($distributors as $distributor)
-                                <option value="{{ $distributor->id }}" @selected((string) $selectedDistributorId === (string) $distributor->id)>{{ $distributor->name }}</option>
-                            @endforeach
-                        </x-ui.select>
-                        <p class="form-help">Obligatorio para rol Distribuidor.</p>
-                        <x-input-error :messages="$errors->get('distributor_id')" />
-                    </div>
-                </div>
-            </x-ui.card>
-
-            @if($isEdit && $user->role?->value === 'distributor' && $user->distributor)
-                <x-ui.card class="p-5">
-                    <h2 class="card-title">Datos de registro del distribuidor</h2>
-                    <p class="mt-1 text-sm text-slate-500">Información ingresada por el usuario al momento del registro. Solo lectura.</p>
-                    <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <span class="form-label">Razón social</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->name ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">NIT</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->nit ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">Ciudad</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->city ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">Dirección</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->address ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">Teléfono</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->phone ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">Correo de contacto</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->contact_email ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">Nombre de contacto</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->distributor->contact_name ?: '—' }}</p>
-                        </div>
-                        <div>
-                            <span class="form-label">Fecha de registro</span>
-                            <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">{{ $user->created_at?->format('d/m/Y H:i') ?? '—' }}</p>
-                        </div>
-                        <div class="sm:col-span-2">
-                            <span class="form-label">Correo verificado</span>
-                            @if($user->email_verified_at)
-                                <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800">
-                                    Sí — {{ $user->email_verified_at->format('d/m/Y H:i') }}
-                                </p>
-                            @else
-                                <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-amber-600">No verificado aún</p>
-                            @endif
-                        </div>
-                    </div>
-                </x-ui.card>
+    <div class="{{ $isEdit ? 'company-page' : 'max-w-3xl' }}">
+        <form method="POST"
+              action="{{ $isEdit ? route('admin.users.update', $user) : route('admin.users.store') }}"
+              class="min-w-0"
+              data-loading-form
+              data-unsaved-guard
+              data-confirm=""
+              data-confirm-danger
+              x-data="{ role: @js($role) }"
+              x-bind:data-confirm="role === 'admin' && {{ $isEdit && $user->isAdmin() ? 'false' : 'true' }} ? 'Esta persona podrá ver y cambiar todo: pedidos, precios, empresas y cuentas.' : ''">
+            @csrf
+            @if($isEdit)
+                @method('PUT')
             @endif
 
             <x-ui.card class="p-5">
-                <h2 class="card-title">Seguridad</h2>
-                <div class="mt-4">
-                    <label class="form-label" for="user-password">Contraseña {{ $isEdit ? '(opcional)' : '*' }}</label>
-                    <x-ui.input id="user-password" name="password" type="password" :required="! $isEdit" />
-                    <p class="form-help">{{ $isEdit ? 'Déjala vacía para conservar la contraseña actual.' : 'Mínimo 8 caracteres.' }}</p>
-                    <x-input-error :messages="$errors->get('password')" />
-                </div>
-            </x-ui.card>
-
-            <div class="sticky bottom-3 z-20 rounded-2xl border border-slate-200 bg-white p-3 shadow-panel">
-                <div class="flex flex-wrap items-center justify-end gap-2">
-                    <a href="{{ route('admin.users.index') }}" class="btn btn-secondary">Cancelar</a>
-                    <button type="submit" name="after_save" value="stay" class="btn btn-secondary" data-loading-label="Guardando...">Guardar y seguir</button>
-                    <button type="submit" name="after_save" value="index" class="btn btn-primary" data-loading-label="Guardando...">Guardar y volver</button>
-                    <button type="submit" name="after_save" value="new" class="btn btn-secondary" data-loading-label="Guardando...">Guardar y nuevo</button>
-                </div>
-            </div>
-        </div>
-
-        <aside class="space-y-4 xl:sticky xl:top-24 xl:self-start">
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Resumen</h2>
-                <div class="mt-3 space-y-2 text-sm">
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Modo</span>
-                        <span class="font-medium text-slate-900">{{ $isEdit ? 'Edición' : 'Creación' }}</span>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="form-label" for="user-name">Nombre *</label>
+                        <x-ui.input id="user-name" name="name" :value="old('name', $user->name)" maxlength="120" required />
+                        <x-input-error :messages="$errors->get('name')" />
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Rol</span>
-                        <span x-show="role === 'admin'" x-cloak><x-admin.role-badge role="admin" /></span>
-                        <span x-show="role === 'distributor'" x-cloak><x-admin.role-badge role="distributor" /></span>
+                    <div>
+                        <label class="form-label" for="user-email">Correo *</label>
+                        <x-ui.input id="user-email" name="email" type="email" :value="old('email', $user->email)" maxlength="160" autocapitalize="none" autocomplete="off" required />
+                        <p class="form-help">Con este correo inicia sesión.</p>
+                        <x-input-error :messages="$errors->get('email')" />
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Empresa</span>
-                        <span class="font-medium text-slate-900" x-text="role === 'admin' ? 'Sin empresa' : ({{ json_encode((bool) $selectedDistributorId) }} ? 'Vinculada' : 'Sin vínculo')"></span>
+                    <div>
+                        <label class="form-label" for="user-role">Rol *</label>
+                        @if($isMe)
+                            <input type="hidden" name="role" value="admin">
+                            <p id="user-role" class="text-sm font-medium text-slate-900">Administrador</p>
+                            <p class="form-help">No puedes cambiar tu propio rol: perderías el acceso a este panel.</p>
+                        @else
+                            <x-ui.select id="user-role" name="role" x-model="role" required>
+                                <option value="distributor" @selected($role === 'distributor')>Cliente</option>
+                                <option value="admin" @selected($role === 'admin')>Administrador</option>
+                            </x-ui.select>
+                            <p class="form-help" x-text="role === 'admin' ? 'Entra a este panel y puede cambiar todo.' : 'Entra al catálogo, ve sus precios y hace pedidos.'"></p>
+                        @endif
+                        <x-input-error :messages="$errors->get('role')" />
                     </div>
-                    @if($isEdit)
-                        <div class="flex items-center justify-between">
-                            <span class="text-slate-500">Pedidos</span>
-                            <span class="font-medium text-slate-900">{{ number_format((int) ($user->orders_count ?? 0)) }}</span>
+                    @unless($isMe)
+                        <div x-show="role === 'distributor'" @if($role !== 'distributor') x-cloak @endif>
+                            <label class="form-label" for="user-company">Empresa *</label>
+                            <x-ui.select id="user-company" name="distributor_id" x-bind:required="role === 'distributor'">
+                                <option value="">Elige una empresa</option>
+                                @foreach($companies as $company)
+                                    <option value="{{ $company->id }}" @selected($selectedCompany === $company->id)>{{ $company->name }}</option>
+                                @endforeach
+                            </x-ui.select>
+                            <p class="form-help">
+                                {{ $companies->isEmpty() ? 'Todas las empresas activas ya tienen cuenta.' : 'Solo aparecen empresas activas que no tienen cuenta.' }}
+                                <a href="{{ route('admin.distributors.create') }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Crear empresa</a>
+                            </p>
+                            <x-input-error :messages="$errors->get('distributor_id')" />
                         </div>
-                    @endif
+                    @endunless
                 </div>
+
+                @unless($isEdit)
+                    <p class="mt-5 border-t border-slate-200 pt-4 text-sm text-slate-600">Le enviaremos un correo con un enlace para que escriba su propia contraseña. Sirve durante {{ $invitationDays }} días.</p>
+                @endunless
             </x-ui.card>
 
-            <x-ui.card class="p-5">
-                <h2 class="card-title">Recomendaciones</h2>
-                <ul class="mt-3 space-y-2 text-sm text-slate-600">
-                    <li>Usa cuentas admin solo para personal interno.</li>
-                    <li>Vincula la empresa correcta antes de habilitar cuentas comerciales.</li>
-                    <li>El estado operativo de la empresa se gestiona desde Empresas distribuidoras.</li>
-                </ul>
-            </x-ui.card>
-        </aside>
-    </form>
+            <div class="product-save">
+                <p class="min-w-0 text-sm text-slate-600" data-unsaved-note hidden>Tienes cambios sin guardar</p>
+                <button type="submit" class="btn btn-primary ml-auto justify-center" data-loading-label="Guardando…">{{ $isEdit ? 'Guardar cambios' : 'Crear cuenta e invitar' }}</button>
+            </div>
+        </form>
+
+        @if($isEdit)
+            <aside class="min-w-0 space-y-4">
+                <x-ui.card class="p-5">
+                    <h2 class="card-title">Acceso</h2>
+                    <p class="mt-2 text-sm text-slate-600">
+                        @if($user->last_login_at)
+                            Última entrada: <span class="font-medium text-slate-900">{{ $user->last_login_at->format('d/m/Y H:i') }}</span>
+                        @else
+                            Sin entradas registradas.
+                        @endif
+                    </p>
+                    @if($user->is_active && $user->email_verified_at === null)
+                        <p class="mt-1 text-sm text-slate-600">
+                            @if($invitationSentAt === null)
+                                No ha confirmado su correo. Con la invitación lo confirma y escribe su contraseña.
+                            @elseif($invitationSentAt->copy()->addDays($invitationDays)->isPast())
+                                La invitación venció el {{ $invitationSentAt->copy()->addDays($invitationDays)->format('d/m/Y') }}.
+                            @else
+                                Invitación enviada el {{ $invitationSentAt->format('d/m/Y H:i') }}. Falta que escriba su contraseña.
+                            @endif
+                        </p>
+                    @elseif(! $user->is_active)
+                        <p class="mt-1 text-sm text-slate-600">Está desactivada: no puede entrar al portal.</p>
+                    @endif
+
+                    <div class="mt-3 space-y-2">
+                        @if($isMe)
+                            <p class="text-sm text-slate-600">Es tu cuenta. Tu contraseña se cambia en <a href="{{ route('profile.edit') }}" class="focus-ring rounded font-semibold text-brand-dark hover:underline">Mi perfil</a>.</p>
+                        @else
+                            <x-admin.users.link-form :user="$user" :invitation-sent-at="$invitationSentAt" class="btn btn-secondary w-full justify-center" />
+                            <x-admin.users.access-form :user="$user" class="btn {{ $user->is_active ? 'btn-secondary' : 'btn-primary' }} w-full justify-center" />
+                        @endif
+                    </div>
+                </x-ui.card>
+
+                @if($user->distributor)
+                    <x-ui.card class="p-5">
+                        <h2 class="card-title">Empresa</h2>
+                        <p class="mt-2 text-sm font-medium text-slate-900">{{ $user->distributor->name }}</p>
+                        <p class="text-sm text-slate-600">{{ $user->distributor->nit ? 'NIT '.$user->distributor->nit : 'Sin NIT' }}</p>
+                        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
+                            <a href="{{ route('admin.distributors.edit', $user->distributor) }}" class="focus-ring rounded text-brand-dark hover:underline">Ver empresa</a>
+                            @if($user->orders_count > 0)
+                                <a href="{{ route('admin.orders.index', ['distributor_id' => $user->distributor_id]) }}" class="focus-ring rounded text-brand-dark hover:underline">Ver pedidos</a>
+                            @endif
+                        </div>
+                    </x-ui.card>
+                @endif
+
+                @if(! $isMe && $user->orders_count === 0)
+                    <div class="px-1">
+                        <x-admin.users.delete-form :user="$user" class="focus-ring rounded text-sm font-medium text-red-700 hover:underline" />
+                    </div>
+                @endif
+            </aside>
+        @endif
+    </div>
 </x-app-layout>

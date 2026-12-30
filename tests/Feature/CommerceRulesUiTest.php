@@ -48,15 +48,12 @@ class CommerceRulesUiTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.settings.commerce.edit'))
             ->assertOk()
-            ->assertSee('Pedidos mínimos')
-            ->assertSee('Define el valor mínimo que debe alcanzar un pedido para poder finalizar la compra.')
-            ->assertSee('Exigir pedido mínimo para Cliente Plata')
-            ->assertSee('Exigir pedido mínimo para Cliente Oro')
-            ->assertSee('Activación de precios Oro')
-            ->assertSee('Exigir monto mínimo para activar precios Oro')
-            ->assertSee('Total calculado con precios Oro')
-            ->assertSee('Total calculado con precios Plata')
-            ->assertSee('Guardar reglas comerciales');
+            ->assertSee('Pedido mínimo Plata')
+            ->assertSee('Pedido mínimo Oro')
+            ->assertSee('Precios Oro')
+            ->assertSee('con precios Oro')
+            ->assertSee('con precios Plata')
+            ->assertSee('Guardar cambios');
     }
 
     public function test_admin_commerce_page_shows_disabled_state_copy_and_history_rules(): void
@@ -73,11 +70,10 @@ class CommerceRulesUiTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.settings.commerce.edit'))
             ->assertOk()
-            ->assertSee('Los clientes de este nivel pueden comprar sin pedido mínimo')
-            ->assertSee('Pedido mínimo Plata')
-            ->assertSee('Activo — $500.000', false)
-            ->assertSee('Inactivo')
-            ->assertSee('Candidato Oro');
+            ->assertSee('Un cliente Plata necesita $500.000 para hacer un pedido.')
+            ->assertSee('Un cliente Oro puede pedir cualquier monto.')
+            ->assertSee('Un cliente Oro tiene precios Oro desde $1.000.000. Por debajo, paga precios Plata.')
+            ->assertSee('Aplica a 0 empresas Plata activas.');
     }
 
     public function test_admin_validation_errors_appear_next_to_fields(): void
@@ -226,6 +222,35 @@ class CommerceRulesUiTest extends TestCase
             ->assertDontSee('Precio Oro aplicado');
     }
 
+    public function test_gold_cart_explains_the_minimum_that_blocks_it(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $distributor = Distributor::factory()->gold()->create();
+        $user = User::factory()->create(['distributor_id' => $distributor->id]);
+        $product = Product::factory()->create(['price' => 96_000, 'stock' => 20, 'is_active' => true]);
+
+        $this->actingAs($user);
+        app(CartService::class)->add($product, 1);
+
+        foreach ([true, false] as $threshold) {
+            $this->publishRules($admin, [
+                'goldMinOrderEnabled' => true,
+                'goldMinOrderAmount' => 500_000,
+                'goldPricingThresholdEnabled' => $threshold,
+            ]);
+
+            $page = $this->actingAs($user)
+                ->get(route('cart.index'))
+                ->assertOk()
+                ->assertSee('Completa el pedido mínimo')
+                ->assertSee('El pedido mínimo para Cliente Oro es de $500.000.')
+                ->assertDontSee('Si continúas ahora')
+                ->assertDontSee('Continuar al checkout');
+
+            $threshold ? $page->assertSee('Activa tus precios Oro') : $page->assertDontSee('Activa tus precios Oro');
+        }
+    }
+
     public function test_gold_cart_960k_still_pays_silver_on_gold_candidate_basis(): void
     {
         $admin = User::factory()->admin()->create();
@@ -253,6 +278,7 @@ class CommerceRulesUiTest extends TestCase
             ->assertOk()
             ->assertSee('Activa tus precios Oro')
             ->assertSee('$40.000')
+            ->assertSee('Con precios Oro tu pedido suma $960.000. El total de $1.010.000 que ves es con precios Plata.')
             ->assertSee('Si continúas ahora, este pedido se procesará con precios Plata.')
             ->assertSee('commerce-progress', false)
             ->assertSee('Precio Plata aplicado')

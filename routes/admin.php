@@ -11,6 +11,7 @@ use App\Modules\Admin\Http\Controllers\OrderAdminController;
 use App\Modules\Admin\Http\Controllers\ProductAdminController;
 use App\Modules\Admin\Http\Controllers\ProductImportController;
 use App\Modules\Admin\Http\Controllers\ProductMediaController;
+use App\Modules\Admin\Http\Controllers\TierTextsAdminController;
 use App\Modules\Admin\Http\Controllers\UserAdminController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +23,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::post('stock/sync', [DashboardController::class, 'syncStock'])->name('contapyme.sync');
 
         Route::patch('categories/{category}/status', [CategoryAdminController::class, 'setStatus'])->name('categories.status');
+        Route::patch('categories/{category}/move', [CategoryAdminController::class, 'move'])->name('categories.move');
         Route::resource('categories', CategoryAdminController::class)->except('show');
 
         Route::get('catalog-banners', [CatalogBannerAdminController::class, 'index'])->name('catalog-banners.index');
@@ -56,10 +58,15 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::post('distributors/identity-requests/{identityRequest}/approve', [CompanyIdentityRequestAdminController::class, 'approve'])->name('distributors.identity-requests.approve');
         Route::post('distributors/identity-requests/{identityRequest}/reject', [CompanyIdentityRequestAdminController::class, 'reject'])->name('distributors.identity-requests.reject');
         Route::resource('distributors', DistributorAdminController::class)->except('show');
+        Route::patch('users/{user}/access', [UserAdminController::class, 'setAccess'])->name('users.access');
+        Route::post('users/{user}/link', [UserAdminController::class, 'sendLink'])->middleware('throttle:20,1')->name('users.link');
         Route::resource('users', UserAdminController::class)->except('show');
 
         Route::get('settings/commerce', [CommerceSettingsAdminController::class, 'edit'])->name('settings.commerce.edit');
         Route::patch('settings/commerce', [CommerceSettingsAdminController::class, 'update'])->name('settings.commerce.update');
+        Route::get('settings/commerce/gold-texts', [TierTextsAdminController::class, 'edit'])->name('settings.commerce.texts.edit');
+        Route::patch('settings/commerce/gold-texts', [TierTextsAdminController::class, 'update'])->name('settings.commerce.texts.update');
+        Route::get('settings/commerce/advisors', [CommercialAdvisorAdminController::class, 'index'])->name('settings.commerce.advisors.index');
         Route::post('settings/commerce/advisors', [CommercialAdvisorAdminController::class, 'store'])->name('settings.commerce.advisors.store');
         Route::patch('settings/commerce/advisors/{advisor}', [CommercialAdvisorAdminController::class, 'update'])->name('settings.commerce.advisors.update');
         Route::patch('settings/commerce/advisors/{advisor}/active', [CommercialAdvisorAdminController::class, 'setActive'])->name('settings.commerce.advisors.active');

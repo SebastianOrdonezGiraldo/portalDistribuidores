@@ -236,7 +236,7 @@ View contract:
                 </aside>
             </form>
 
-            <form id="cart-clear-form" action="{{ route('cart.update') }}" method="POST" class="hidden" data-confirm="Se quitarán todos los productos del carrito. No se puede deshacer.">
+            <form id="cart-clear-form" action="{{ route('cart.update') }}" method="POST" class="hidden" data-confirm-danger data-confirm="Se quitarán todos los productos del carrito. No se puede deshacer.">
                 @csrf
                 @method('PATCH')
                 @foreach($items as $item)

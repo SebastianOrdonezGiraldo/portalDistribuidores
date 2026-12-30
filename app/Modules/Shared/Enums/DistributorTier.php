@@ -2,6 +2,8 @@
 
 namespace App\Modules\Shared\Enums;
 
+use App\Modules\Shared\Support\TierTexts;
+
 enum DistributorTier: string
 {
     case Silver = 'plata';
@@ -39,7 +41,8 @@ enum DistributorTier: string
         /** @var array<string, mixed> $presentation */
         $presentation = config('commerce.presentation.'.$this->value, []);
 
-        return $presentation;
+        // Some of these texts are edited by the administrator.
+        return app(TierTexts::class)->applyTo($this, $presentation);
     }
 
     public function badgeLabel(): string

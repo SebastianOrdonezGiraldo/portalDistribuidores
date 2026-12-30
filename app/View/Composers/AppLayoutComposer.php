@@ -3,16 +3,14 @@
 namespace App\View\Composers;
 
 use App\Modules\Admin\Services\PendingTasksService;
-use App\Modules\Categories\Models\Category;
+use App\Modules\Categories\Queries\CategoryTreeQuery;
 use App\Modules\Orders\Pricing\DistributorTierResolver;
 use App\Modules\Orders\Services\AdvisorProvider;
 use App\Modules\Orders\Services\Cart\CartService;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 /**
- * Shared data for layouts.app: cart count, header/footer categories,
+ * Shared data for layouts.app: cart count, footer categories,
  * admin pending tasks, tier, advisor and support contact.
  */
 class AppLayoutComposer
@@ -26,38 +24,14 @@ class AppLayoutComposer
         $view->with([
             'navCartCount' => $count,
             'cartCount' => $count,
-            'footerTopCategories' => $this->cached('footer_top_categories', fn () => Category::active()
-                ->withCount('products')
-                ->orderByDesc('products_count')
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->limit(4)
-                ->get(['id', 'name'])),
-            'headerQuickCategories' => $this->cached('header_quick_categories', fn () => Category::active()
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->limit(8)
-                ->get(['id', 'name'])),
+            'footerTopCategories' => CategoryTreeQuery::flatten(app(CategoryTreeQuery::class)->execute())
+                ->sortByDesc('products_count')
+                ->take(4),
             'adminPendingTasks' => $adminPendingTasks,
             'adminPendingCount' => $pendingTasks->badgeCount($adminPendingTasks),
             'distributorTier' => app(DistributorTierResolver::class)->resolve(auth()->user()),
             'currentAdvisor' => app(AdvisorProvider::class)->forUser(auth()->user()),
             ...SupportContactData::forView(),
         ]);
-    }
-
-    /**
-     * In testing environment, skip caching to avoid stale data between tests.
-     *
-     * @param  callable(): Collection<int, Category>  $query
-     * @return Collection<int, Category>
-     */
-    private function cached(string $key, callable $query): Collection
-    {
-        if (app()->environment('testing')) {
-            return $query();
-        }
-
-        return Cache::remember($key, 3600, $query);
     }
 }

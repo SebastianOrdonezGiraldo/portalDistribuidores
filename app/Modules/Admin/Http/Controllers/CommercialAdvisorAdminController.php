@@ -4,12 +4,30 @@ namespace App\Modules\Admin\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Admin\Http\Requests\SaveCommercialAdvisorRequest;
+use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Orders\Models\CommercialAdvisor;
+use App\Modules\Shared\Enums\DistributorStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class CommercialAdvisorAdminController extends Controller
 {
+    public function index(): View
+    {
+        return view('admin.settings.advisors', [
+            'advisors' => CommercialAdvisor::query()
+                ->withCount('activeDistributors')
+                ->orderByDesc('is_active')
+                ->orderBy('name')
+                ->get(),
+            'withoutAdvisor' => Distributor::query()
+                ->where('status', DistributorStatus::Active)
+                ->whereNull('commercial_advisor_id')
+                ->count(),
+        ]);
+    }
+
     public function store(SaveCommercialAdvisorRequest $request): RedirectResponse
     {
         $advisor = CommercialAdvisor::query()->create($request->validated());
@@ -45,7 +63,7 @@ class CommercialAdvisorAdminController extends Controller
     private function backToSettings(string $status): RedirectResponse
     {
         return redirect()
-            ->to(route('admin.settings.commerce.edit').'#asesores')
+            ->route('admin.settings.commerce.advisors.index')
             ->with('status', $status);
     }
 }

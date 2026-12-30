@@ -123,6 +123,22 @@ class CatalogSearchEngineTest extends TestCase
         $this->assertSame(['Venda Elastica'], $this->searchNames(['term' => 'hospitalario']));
     }
 
+    public function test_multi_word_terms_match_one_synonym_of_the_category(): void
+    {
+        $this->category->synonyms()->createMany([['term' => 'pistolas de masaje'], ['term' => 'equipos de percusion']]);
+        $this->product('Percutor Mini');
+        $this->product('Funda para pistola de masaje', ['category_id' => Category::factory()->create()->id]);
+
+        // A match in the name goes first; linking words and plurals do not matter.
+        $this->assertSame(['Funda para pistola de masaje', 'Percutor Mini'], $this->searchNames(['term' => 'pistola de masaje']));
+        $this->assertSame(['Percutor Mini'], $this->searchNames(['term' => 'Equipo para percusión']));
+        $this->assertSame(['Percutor Mini'], $this->searchNames(['term' => 'para masaje pistolas']));
+
+        // Words from two different synonyms are not a match, nor are linking words alone.
+        $this->assertSame([], $this->searchNames(['term' => 'pistolas percusion']));
+        $this->assertSame([], $this->searchNames(['term' => 'de los']));
+    }
+
     public function test_like_wildcards_in_the_term_are_matched_literally(): void
     {
         $this->product('Repuesto REF_2');

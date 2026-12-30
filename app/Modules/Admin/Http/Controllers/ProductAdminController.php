@@ -130,7 +130,7 @@ class ProductAdminController extends Controller
             'stockOptions' => $indexOptions['stock'],
             'sortOptions' => $indexOptions['sort'],
             'perPageOptions' => $indexOptions['per_page'],
-            'categories' => Category::active()->orderBy('name')->get(['id', 'name']),
+            'categories' => Category::query()->orderBy('name')->get(['id', 'name', 'is_active']),
             'tabs' => $tabs,
             'activeFiltersCount' => $activeFiltersCount,
             'contapymeSyncStatus' => $syncState->status(),
@@ -268,7 +268,7 @@ class ProductAdminController extends Controller
                 'priceChanges' => $product->priceChanges()->limit(30)->get(),
                 'indexContextQuery' => $this->resolveIndexQuery($request->query(), true),
             ],
-            $this->formViewData(),
+            $this->formViewData($product),
         ));
     }
 
@@ -801,10 +801,14 @@ class ProductAdminController extends Controller
     /**
      * @return array{categories: Collection, variantAttributes: Collection}
      */
-    private function formViewData(): array
+    private function formViewData(?Product $product = null): array
     {
         return [
-            'categories' => Category::active()->orderBy('name')->get(),
+            // The product keeps its category even while it is hidden from the menu.
+            'categories' => Category::query()
+                ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $product?->category_id))
+                ->orderBy('name')
+                ->get(),
             'variantAttributes' => ProductAttribute::query()->with('values')->orderBy('name')->get(),
         ];
     }

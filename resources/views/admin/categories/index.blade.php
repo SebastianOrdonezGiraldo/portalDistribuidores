@@ -1,106 +1,149 @@
+{{--
+View contract:
+- Source: App\Modules\Admin\Http\Controllers\CategoryAdminController::index.
+- Expects: $categories (list() rows: depth, in_menu, parent_name, is_first, is_last), $tabs (tab => count), $show, $q, $canMove.
+- Owns: list of categories in the order of the store menu. With a search or a tab there are no arrows and each subcategory names its parent.
+- Scripts: resources/js/admin/category-order.js moves the rows without reloading; without it each arrow is a normal form.
+- Styles: resources/css/admin/categories.css.
+--}}
 <x-app-layout>
+    @php
+        $tabLabels = ['all' => 'Todas', 'visible' => 'Visibles', 'hidden' => 'Ocultas', 'empty' => 'Sin productos'];
+    @endphp
+
     <x-slot name="header">
-        <x-ui.page-header title="Categorías" subtitle="Estructura jerárquica del catálogo con control operativo y taxonomía de búsqueda.">
-            <x-slot name="meta">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="stat-pill">Resultados: {{ number_format($metrics['filtered_total']) }}</span>
-                    <span class="stat-pill">Activas: {{ number_format($metrics['active_categories']) }}</span>
-                    <span class="stat-pill">Con productos: {{ number_format($metrics['with_products']) }}</span>
-                    <span class="stat-pill">Sinónimos: {{ number_format($metrics['synonyms']) }}</span>
-                    <span class="stat-pill">Filtros activos: {{ $activeFiltersCount }}</span>
-                </div>
-            </x-slot>
+        <x-ui.page-header title="Categorías" subtitle="Aparecen en el menú de la tienda en este mismo orden.">
             <x-slot name="actions">
-                <a href="{{ route('admin.categories.create') }}" class="btn btn-primary w-full justify-center sm:w-auto">Nueva categoría</a>
+                <a href="{{ route('admin.categories.create') }}" class="btn btn-primary justify-center">Nueva categoría</a>
             </x-slot>
         </x-ui.page-header>
     </x-slot>
 
-    <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <x-ui.kpi-card label="Categorías Totales" :value="number_format($metrics['total_categories'])" hint="Nodos registrados en taxonomía" />
-        <x-ui.kpi-card label="Activas" :value="number_format($metrics['active_categories'])" hint="Visibles en flujo comercial" />
-        <x-ui.kpi-card label="Con Productos" :value="number_format($metrics['with_products'])" hint="Categorías con catálogo asignado" />
-        <x-ui.kpi-card label="Sinónimos" :value="number_format($metrics['synonyms'])" hint="Términos de búsqueda asociados" />
-    </section>
+    <nav class="order-tabs" aria-label="Filtrar categorías">
+        @foreach($tabs as $tab => $count)
+            @continue($count === 0 && $tab !== 'all' && $tab !== $show)
+            <a href="{{ route('admin.categories.index', array_filter(['q' => $q, 'show' => $tab === 'all' ? null : $tab])) }}"
+               class="btn {{ $tab === $show ? 'btn-primary' : 'btn-secondary' }} !px-3 !py-1.5 text-xs"
+               @if($tab === $show) aria-current="page" @endif>
+                {{ $tabLabels[$tab] }} <span class="ml-1 opacity-80">{{ $count }}</span>
+            </a>
+        @endforeach
+    </nav>
 
-    <x-ui.filter-bar method="GET" action="{{ route('admin.categories.index') }}" class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-        <div class="xl:col-span-2">
-            <label class="form-label" for="categories-q">Buscar</label>
-            <x-ui.input id="categories-q" name="q" :value="$filters['q']" placeholder="Nombre, slug o sinónimo" />
-        </div>
-
-        <div>
-            <label class="form-label" for="categories-status">Estado</label>
-            <x-ui.select id="categories-status" name="status">
-                <option value="">Todos</option>
-                @foreach($statusOptions as $status)
-                    <option value="{{ $status }}" @selected($filters['status'] === $status)>{{ $status === 'active' ? 'Activas' : 'Inactivas' }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="categories-with-products">Productos asociados</label>
-            <x-ui.select id="categories-with-products" name="with_products">
-                <option value="">Todos</option>
-                @foreach($withProductsOptions as $option)
-                    <option value="{{ $option }}" @selected($filters['with_products'] === $option)>{{ $option === 'yes' ? 'Con productos' : 'Sin productos' }}</option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div>
-            <label class="form-label" for="categories-sort">Orden</label>
-            <x-ui.select id="categories-sort" name="sort">
-                @foreach($sortOptions as $option)
-                    <option value="{{ $option }}" @selected($filters['sort'] === $option)>
-                        @if($option === 'tree') Jerárquico
-                        @elseif($option === 'name_asc') Nombre A-Z
-                        @elseif($option === 'name_desc') Nombre Z-A
-                        @elseif($option === 'updated_desc') Actualización reciente
-                        @else Actualización antigua
-                        @endif
-                    </option>
-                @endforeach
-            </x-ui.select>
-        </div>
-
-        <div class="xl:col-span-5 flex flex-col gap-3 border-t border-slate-200 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <p class="w-full text-xs text-slate-500">Modo jerárquico con subcategorías anidadas y acciones rápidas.</p>
-            <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                <x-ui.button type="submit" variant="primary" class="w-full justify-center sm:w-auto">Aplicar</x-ui.button>
-                <a href="{{ route('admin.categories.index') }}" class="btn btn-secondary w-full justify-center sm:w-auto">Limpiar</a>
+    <x-ui.filter-bar method="GET" action="{{ route('admin.categories.index') }}" class="mt-3 !p-4">
+        @if($show !== 'all')
+            <input type="hidden" name="show" value="{{ $show }}">
+        @endif
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+            <div>
+                <label class="form-label" for="categories-q">Buscar</label>
+                <x-ui.input id="categories-q" name="q" :value="$q" maxlength="120" placeholder="Nombre o sinónimo" />
             </div>
+            <x-ui.button type="submit" variant="primary" class="justify-center">Buscar</x-ui.button>
         </div>
     </x-ui.filter-bar>
 
-    <section class="mt-4">
+    <p class="mt-4 text-sm text-slate-600">
+        <strong class="text-slate-900">{{ $categories->count() === 1 ? '1 categoría' : $categories->count().' categorías' }}</strong>
+        @unless($canMove)
+            · <a href="{{ route('admin.categories.index') }}" class="focus-ring rounded font-medium text-brand-dark hover:underline">Quitar filtros</a>
+        @endunless
+        <span data-category-order-status role="status" class="ml-1"></span>
+    </p>
+
+    <section class="mt-3">
         @if($categories->isEmpty())
-            <x-ui.empty-state title="No hay categorías para este filtro" description="Ajusta filtros o crea una categoría nueva para continuar.">
+            <x-ui.empty-state title="No se encontraron categorías" description="{{ $canMove ? 'Crea la primera para organizar el catálogo.' : 'Prueba con otra búsqueda o quita los filtros.' }}">
                 <x-slot name="action">
-                    <a href="{{ route('admin.categories.create') }}" class="btn btn-primary">Crear categoría</a>
+                    @if($canMove)
+                        <a href="{{ route('admin.categories.create') }}" class="btn btn-primary">Nueva categoría</a>
+                    @else
+                        <a href="{{ route('admin.categories.index') }}" class="btn btn-primary">Ver todas las categorías</a>
+                    @endif
                 </x-slot>
             </x-ui.empty-state>
         @else
-            <x-ui.table>
-                <thead>
-                    <tr>
-                        <th>Nombre</th>
-                        <th>Slug</th>
-                        <th>Estado</th>
-                        <th>Productos</th>
-                        <th>Sinónimos</th>
-                        <th>Orden</th>
-                        <th>Actualización</th>
-                        <th class="text-right">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($categories as $category)
-                        @include('admin.categories._node', ['category' => $category, 'depth' => 0])
-                    @endforeach
-                </tbody>
-            </x-ui.table>
+            <div class="table-wrap category-list" @if($canMove) data-category-list @endif>
+                <table class="table-base">
+                    <thead>
+                        <tr>
+                            <th>Categoría</th>
+                            <th>Productos</th>
+                            <th>Sinónimos</th>
+                            <th>En la tienda</th>
+                            @if($canMove)
+                                <th>Orden</th>
+                            @endif
+                            <th class="text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($categories as $category)
+                            @php
+                                $editUrl = route('admin.categories.edit', $category);
+                                $depth = $canMove ? $category->depth : 0;
+                                $synonymsCount = $category->synonyms->count();
+                            @endphp
+                            <tr data-category-row data-parent="{{ (int) $category->parent_id }}" data-depth="{{ $category->depth }}" @if($depth > 0) style="--category-depth: {{ $depth }}" @endif>
+                                <td class="category-list__name">
+                                    <a href="{{ $editUrl }}" class="category-list__link focus-ring rounded font-medium text-slate-900 hover:underline">{{ $category->name }}</a>
+                                    @if(! $canMove && $category->parent_name)
+                                        <p class="text-xs text-slate-500">En {{ $category->parent_name }}</p>
+                                    @endif
+                                </td>
+                                <td class="category-list__products whitespace-nowrap text-sm">
+                                    @if($category->products_count > 0)
+                                        <a href="{{ route('admin.products.index', ['category_id' => $category->id]) }}" class="focus-ring rounded font-medium text-brand-dark hover:underline" aria-label="Ver los productos de {{ $category->name }}">{{ $category->products_count === 1 ? '1 producto' : $category->products_count.' productos' }}</a>
+                                    @else
+                                        <span class="text-slate-500">Sin productos</span>
+                                    @endif
+                                </td>
+                                <td class="category-list__synonyms whitespace-nowrap text-sm {{ $synonymsCount > 0 ? 'text-slate-700' : 'text-slate-500' }}">{{ $synonymsCount > 0 ? $synonymsCount : 'Ninguno' }}</td>
+                                <td class="category-list__state"><x-admin.categories.state :category="$category" /></td>
+                                @if($canMove)
+                                    <td class="category-list__order">
+                                        <form action="{{ route('admin.categories.move', $category) }}" method="POST" class="flex" data-category-move>
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" name="direction" value="up" class="product-row-action-icon" aria-label="Subir {{ $category->name }}" @disabled($category->is_first)><x-ui.icon name="chevron-down" class="h-4 w-4 rotate-180" /></button>
+                                            <button type="submit" name="direction" value="down" class="product-row-action-icon" aria-label="Bajar {{ $category->name }}" @disabled($category->is_last)><x-ui.icon name="chevron-down" class="h-4 w-4" /></button>
+                                        </form>
+                                    </td>
+                                @endif
+                                <td class="category-list__actions">
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a href="{{ $editUrl }}" class="category-list__open btn btn-secondary px-3 text-sm" aria-label="Abrir {{ $category->name }}">Abrir</a>
+                                        <details data-action-menu class="relative inline-block text-left">
+                                            <summary class="product-row-action-icon cursor-pointer" aria-label="Más acciones de {{ $category->name }}"><x-ui.icon name="more" class="h-5 w-5" /></summary>
+                                            <div class="absolute right-0 z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-1 shadow-panel">
+                                                <a href="{{ $editUrl }}" class="action-item md:hidden">Abrir</a>
+                                                @if($category->products_count > 0)
+                                                    <a href="{{ route('admin.products.index', ['category_id' => $category->id]) }}" class="action-item">Ver productos</a>
+                                                @endif
+                                                @if($category->in_menu)
+                                                    <a href="{{ route('catalog.index', ['category_id' => $category->id]) }}" class="action-item">Ver en la tienda</a>
+                                                @endif
+                                                @if($canMove && ! ($category->is_first && $category->is_last))
+                                                    <form action="{{ route('admin.categories.move', $category) }}" method="POST" data-category-move>
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" name="direction" value="first" class="action-item">Mover al principio</button>
+                                                        <button type="submit" name="direction" value="last" class="action-item">Mover al final</button>
+                                                    </form>
+                                                @endif
+                                                <x-admin.categories.visibility-form :category="$category" class="action-item" />
+                                                @if($category->products_count === 0 && $category->children->isEmpty())
+                                                    <x-admin.categories.delete-form :category="$category" class="action-item action-item--danger" />
+                                                @endif
+                                            </div>
+                                        </details>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
         @endif
     </section>
 </x-app-layout>

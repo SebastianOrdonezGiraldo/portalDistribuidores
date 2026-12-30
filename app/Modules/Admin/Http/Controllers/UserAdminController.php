@@ -6,29 +6,52 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Admin\Http\Requests\StoreUserRequest;
 use App\Modules\Admin\Http\Requests\UpdateUserRequest;
+use App\Modules\AuthAccess\Enums\NoticeResult;
 use App\Modules\AuthAccess\Models\Distributor;
+use App\Modules\AuthAccess\Queries\AccessAccountSearch;
+use App\Modules\AuthAccess\Services\AccessAccountService;
+use App\Modules\AuthAccess\Services\AccountInvitationService;
+use App\Modules\Shared\Enums\DistributorStatus;
 use App\Modules\Shared\Enums\UserRole;
+use App\Modules\Shared\Exceptions\DomainException;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class UserAdminController extends Controller
 {
+    private const LIST_SESSION_KEY = 'admin.users.list_query';
+
+    private const PER_PAGE = 30;
+
+    /** Filters of each tab of the list. */
+    private const INDEX_TABS = [
+        'all' => [],
+        'admins' => ['role' => 'admin'],
+        'clients' => ['role' => 'distributor'],
+        'unconfirmed' => ['state' => 'unconfirmed'],
+        'inactive' => ['state' => 'inactive'],
+    ];
+
+    public function __construct(
+        private readonly AccessAccountService $accounts,
+        private readonly AccountInvitationService $invitations,
+    ) {}
+
     /**
-     * Listar usuarios.
+     * Listar cuentas de acceso.
      *
      * @group Admin
      *
      * @authenticated
      *
-     * @queryParam q string Busqueda por nombre o email. Example: admin
-     * @queryParam role string Rol. Example: admin
-     * @queryParam distributor_link string linked o unlinked. Example: linked
-     * @queryParam distributor_id integer ID de distribuidor. Example: 7
-     * @queryParam sort string Orden. Example: newest
-     * @queryParam per_page integer Tamano de pagina. Example: 15
+     * @queryParam q string Nombre, correo o empresa. Example: ana
+     * @queryParam role string admin o distributor. Example: admin
+     * @queryParam state string unconfirmed (activas con el correo sin confirmar) o inactive. Example: inactive
+     * @queryParam sort string newest, oldest, name o last_login. Example: newest
      *
      * @response 200 {"content":"Vista HTML de usuarios"}
      * @response 403 {"message":"No autorizado"}
@@ -38,134 +61,87 @@ class UserAdminController extends Controller
     {
         $this->authorize('viewAny', User::class);
 
-        $roleOptions = array_map(
-            static fn (UserRole $role) => $role->value,
-            UserRole::cases()
-        );
-        $distributorLinkOptions = ['linked', 'unlinked'];
-        $sortOptions = ['newest', 'oldest', 'name_asc', 'name_desc', 'email_asc', 'email_desc'];
-        $perPageOptions = [15, 30, 60];
-
-        $filters = $request->validate([
+        $filters = array_merge(['q' => null, 'role' => null, 'state' => null, 'sort' => 'newest'], array_filter($request->validate([
             'q' => ['nullable', 'string', 'max:120'],
-            'role' => ['nullable', 'string', Rule::in($roleOptions)],
-            'distributor_link' => ['nullable', 'string', Rule::in($distributorLinkOptions)],
-            'distributor_id' => ['nullable', 'integer', 'exists:distributors,id'],
-            'sort' => ['nullable', 'string', Rule::in($sortOptions)],
-            'per_page' => ['nullable', 'integer', Rule::in($perPageOptions)],
-        ]);
+            'role' => ['nullable', 'string', Rule::enum(UserRole::class)],
+            'state' => ['nullable', 'string', Rule::in(['unconfirmed', 'inactive'])],
+            'sort' => ['nullable', 'string', Rule::in(['newest', 'oldest', 'name', 'last_login'])],
+        ]), 'filled'));
 
-        $filters = array_merge([
-            'q' => null,
-            'role' => null,
-            'distributor_link' => null,
-            'distributor_id' => null,
-            'sort' => 'newest',
-            'per_page' => 15,
-        ], $filters);
-
-        $filteredQuery = User::query()
+        $users = User::query()
             ->with('distributor')
-            ->when(! empty($filters['q']), function ($query) use ($filters) {
-                $term = trim((string) $filters['q']);
-
-                $query->where(function ($inner) use ($term) {
-                    $inner
-                        ->where('name', 'like', "%{$term}%")
-                        ->orWhere('email', 'like', "%{$term}%");
-                });
-            })
-            ->when(! empty($filters['role']), fn ($query) => $query->where('role', $filters['role']))
-            ->when(! empty($filters['distributor_id']), fn ($query) => $query->where('distributor_id', $filters['distributor_id']))
-            ->when($filters['distributor_link'] === 'linked', fn ($query) => $query->whereNotNull('distributor_id'))
-            ->when($filters['distributor_link'] === 'unlinked', fn ($query) => $query->whereNull('distributor_id'));
-
-        $users = (clone $filteredQuery)
             ->withCount('orders')
+            ->when($filters['q'], fn ($query, string $term) => AccessAccountSearch::apply($query, $term))
+            ->when($filters['role'], fn ($query, string $role) => $query->where('role', $role))
+            ->when($filters['state'] === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->when($filters['state'] === 'unconfirmed', fn ($query) => $query->where('is_active', true)->whereNull('email_verified_at'))
             ->when($filters['sort'] === 'newest', fn ($query) => $query->latest())
             ->when($filters['sort'] === 'oldest', fn ($query) => $query->oldest())
-            ->when($filters['sort'] === 'name_asc', fn ($query) => $query->orderBy('name'))
-            ->when($filters['sort'] === 'name_desc', fn ($query) => $query->orderByDesc('name'))
-            ->when($filters['sort'] === 'email_asc', fn ($query) => $query->orderBy('email'))
-            ->when($filters['sort'] === 'email_desc', fn ($query) => $query->orderByDesc('email'))
-            ->paginate((int) $filters['per_page'])
+            ->when($filters['sort'] === 'name', fn ($query) => $query->orderByRaw('lower(name)'))
+            ->when($filters['sort'] === 'last_login', fn ($query) => $query->orderByRaw('last_login_at is null, last_login_at desc'))
+            ->orderBy('id')
+            ->paginate(self::PER_PAGE)
             ->withQueryString();
 
-        $metrics = [
-            'total_users' => (clone $filteredQuery)->count(),
-            'admin_users' => (clone $filteredQuery)->where('role', UserRole::Admin->value)->count(),
-            'distributor_users' => (clone $filteredQuery)->where('role', UserRole::Distributor->value)->count(),
-            'linked_distributor' => (clone $filteredQuery)->whereNotNull('distributor_id')->count(),
-            'unlinked_accounts' => (clone $filteredQuery)->whereNull('distributor_id')->count(),
-            'verified_users' => (clone $filteredQuery)->whereNotNull('email_verified_at')->count(),
-        ];
-
-        $activeFiltersCount = collect([
-            $filters['q'],
-            $filters['role'],
-            $filters['distributor_link'],
-            $filters['distributor_id'],
-            $filters['sort'] !== 'newest' ? $filters['sort'] : null,
-        ])->filter(fn ($value) => filled($value))->count();
+        $request->session()->put(self::LIST_SESSION_KEY, $request->query());
 
         return view('admin.users.index', [
             'users' => $users,
             'filters' => $filters,
-            'roleOptions' => $roleOptions,
-            'distributorLinkOptions' => $distributorLinkOptions,
-            'sortOptions' => $sortOptions,
-            'perPageOptions' => $perPageOptions,
-            'metrics' => $metrics,
-            'activeFiltersCount' => $activeFiltersCount,
-            'distributors' => Distributor::query()->orderBy('name')->get(['id', 'name']),
+            'tabs' => $this->indexTabs($filters),
+            'invitationDates' => $this->invitations->sentDates(array_values($users->getCollection()->whereNull('email_verified_at')->pluck('email')->all())),
         ]);
+    }
+
+    /**
+     * The counts are always of every account, whatever the search or the open tab.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, array{filters: array<string, string>, count: int, current: bool}>
+     */
+    private function indexTabs(array $filters): array
+    {
+        $state = 'case when not is_active then \'inactive\' when email_verified_at is null then \'unconfirmed\' else \'ready\' end';
+        $groups = User::query()->toBase()->selectRaw("role, {$state} as state, count(*) as total")->groupByRaw("role, {$state}")->get();
+        $applied = array_filter(Arr::only($filters, ['role', 'state']));
+
+        return collect(self::INDEX_TABS)->map(function (array $tab) use ($groups, $applied): array {
+            $matches = $groups;
+
+            foreach ($tab as $column => $value) {
+                $matches = $matches->where($column, $value);
+            }
+
+            return ['filters' => $tab, 'count' => (int) $matches->sum('total'), 'current' => $tab === $applied];
+        })->all();
     }
 
     public function create(Request $request): View
     {
         $this->authorize('create', User::class);
 
-        $preselectedRole = in_array(
-            $request->query('role'),
-            array_column(UserRole::cases(), 'value'),
-            true
-        )
-            ? $request->query('role')
-            : null;
-
-        $preselectedDistributorId = null;
-
-        if ($preselectedRole === UserRole::Distributor->value) {
-            $preselectedDistributorId = Distributor::query()
-                ->whereKey($request->integer('distributor_id'))
-                ->exists()
-                    ? $request->integer('distributor_id')
-                    : null;
-        }
+        $companies = $this->companiesWithoutAccount();
+        $role = $request->query('role') === UserRole::Admin->value ? UserRole::Admin : UserRole::Distributor;
 
         return view('admin.users.form', [
-            'user' => new User,
-            'distributors' => Distributor::query()->where('status', 'active')->orderBy('name')->get(),
-            'roles' => UserRole::cases(),
-            'preselectedRole' => $preselectedRole,
-            'preselectedDistributorId' => $preselectedDistributorId,
+            'user' => new User(['role' => $role]),
+            'companies' => $companies,
+            'companyId' => $role === UserRole::Distributor ? $companies->find($request->integer('distributor_id'))?->id : null,
+            'listUrl' => $this->listUrl(),
+            'invitationDays' => AccountInvitationService::daysValid(),
         ]);
     }
 
     /**
-     * Crear usuario.
+     * Crear cuenta de acceso.
+     *
+     * Envia una invitacion para que la persona escriba su propia contrasena.
      *
      * @group Admin
      *
      * @authenticated
      *
-     * @bodyParam name string required Nombre. Example: Admin Import
-     * @bodyParam email string required Correo unico. Example: admin@example.com
-     * @bodyParam password string required Contrasena minima de 8 caracteres. Example: secret123
-     * @bodyParam role string required Rol. Example: distributor
-     * @bodyParam distributor_id integer ID requerido si rol es distributor. Example: 7
-     *
-     * @response 302 {"redirect":"admin.users.index|admin.users.edit|admin.users.create"}
+     * @response 302 {"redirect":"admin.users.edit"}
      * @response 403 {"message":"No autorizado"}
      * @response 422 {"message":"Datos invalidos"}
      */
@@ -173,16 +149,13 @@ class UserAdminController extends Controller
     {
         $this->authorize('create', User::class);
 
-        $payload = $request->validated();
-        $payload['password'] = Hash::make($payload['password']);
+        $data = $request->account();
+        $user = $this->invitations->open($data['name'], $data['email'], $data['role'], $data['distributor_id']);
+        $redirect = redirect()->route('admin.users.edit', $user);
 
-        if (($payload['role'] ?? null) === UserRole::Admin->value) {
-            $payload['distributor_id'] = null;
-        }
-
-        $user = User::create($payload);
-
-        return $this->redirectAfterSave($request, $user, true);
+        return $this->invitations->send($user) === NoticeResult::Sent
+            ? $redirect->with('status', "Cuenta creada. Enviamos la invitación a {$user->email}.")
+            : $redirect->with('warning', "La cuenta quedó creada, pero el correo a {$user->email} no salió. Vuelve a enviar la invitación.");
     }
 
     public function edit(User $user): View
@@ -191,19 +164,16 @@ class UserAdminController extends Controller
 
         return view('admin.users.form', [
             'user' => $user->loadCount('orders')->load('distributor'),
-            'distributors' => Distributor::query()
-                ->where('status', 'active')
-                ->orWhere('id', $user->distributor_id)
-                ->orderBy('name')
-                ->get(),
-            'roles' => UserRole::cases(),
-            'preselectedRole' => null,
-            'preselectedDistributorId' => null,
+            'companies' => $this->companiesWithoutAccount()->when($user->distributor, fn ($companies, Distributor $company) => $companies->prepend($company)),
+            'companyId' => $user->distributor_id,
+            'listUrl' => $this->listUrl(),
+            'invitationDays' => AccountInvitationService::daysValid(),
+            'invitationSentAt' => $user->email_verified_at === null ? $this->invitations->sentAt($user) : null,
         ]);
     }
 
     /**
-     * Actualizar usuario.
+     * Actualizar cuenta de acceso.
      *
      * @group Admin
      *
@@ -211,13 +181,7 @@ class UserAdminController extends Controller
      *
      * @urlParam user integer required ID de usuario. Example: 12
      *
-     * @bodyParam name string required Nombre. Example: Admin Import
-     * @bodyParam email string required Correo unico. Example: admin@example.com
-     * @bodyParam password string Nueva contrasena opcional. Example: secret123
-     * @bodyParam role string required Rol. Example: distributor
-     * @bodyParam distributor_id integer ID requerido si rol es distributor. Example: 7
-     *
-     * @response 302 {"redirect":"admin.users.index|admin.users.edit|admin.users.create"}
+     * @response 302 {"redirect":"admin.users.edit"}
      * @response 403 {"message":"No autorizado"}
      * @response 404 {"message":"Usuario no encontrado"}
      * @response 422 {"message":"Datos invalidos"}
@@ -226,25 +190,87 @@ class UserAdminController extends Controller
     {
         $this->authorize('update', $user);
 
-        $payload = $request->validated();
-
-        if (($payload['role'] ?? null) === UserRole::Admin->value) {
-            $payload['distributor_id'] = null;
+        try {
+            $this->accounts->update($user, $request->account(), $this->admin($request));
+        } catch (DomainException $exception) {
+            return back()->withInput()->withErrors(['role' => $exception->getMessage()]);
         }
 
-        if (! empty($payload['password'])) {
-            $payload['password'] = Hash::make($payload['password']);
-        } else {
-            unset($payload['password']);
-        }
-
-        $user->update($payload);
-
-        return $this->redirectAfterSave($request, $user, false);
+        return redirect()->route('admin.users.edit', $user)->with('status', 'Cambios guardados.');
     }
 
     /**
-     * Eliminar usuario.
+     * Desactivar o reactivar una cuenta.
+     *
+     * @group Admin
+     *
+     * @authenticated
+     *
+     * @urlParam user integer required ID de usuario. Example: 12
+     *
+     * @bodyParam is_active boolean required Si la persona puede entrar. Example: false
+     *
+     * @response 302 {"redirect":"back"}
+     * @response 403 {"message":"No autorizado"}
+     */
+    public function setAccess(Request $request, User $user): RedirectResponse
+    {
+        $this->authorize('update', $user);
+
+        $request->validate(['is_active' => ['required', 'boolean']]);
+
+        if ($request->boolean('is_active')) {
+            $this->accounts->reactivate($user);
+
+            return $user->isDistributor() && $user->distributor?->isActive() === false
+                ? back()->with('warning', "Cuenta reactivada, pero {$user->name} no podrá entrar hasta que su empresa esté activa.")
+                : back()->with('status', "{$user->name} puede entrar de nuevo.");
+        }
+
+        try {
+            $this->accounts->deactivate($user, $this->admin($request));
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('status', "{$user->name} ya no puede entrar al portal.");
+    }
+
+    /**
+     * Enviar la invitacion o el enlace para cambiar la contrasena.
+     *
+     * @group Admin
+     *
+     * @authenticated
+     *
+     * @urlParam user integer required ID de usuario. Example: 12
+     *
+     * @response 302 {"redirect":"back"}
+     * @response 403 {"message":"No autorizado"}
+     */
+    public function sendLink(User $user): RedirectResponse
+    {
+        $this->authorize('update', $user);
+
+        try {
+            $result = $this->accounts->sendLink($user);
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        if ($result !== NoticeResult::Sent) {
+            return back()->with('error', "El correo a {$user->email} no salió. Inténtalo de nuevo en unos minutos.");
+        }
+
+        return back()->with('status', $user->email_verified_at === null
+            ? "Enviamos la invitación a {$user->email}."
+            : "Enviamos a {$user->email} el enlace para cambiar su contraseña.");
+    }
+
+    /**
+     * Eliminar cuenta de acceso.
+     *
+     * Solo cuentas sin pedidos: las demas se desactivan.
      *
      * @group Admin
      *
@@ -255,34 +281,41 @@ class UserAdminController extends Controller
      * @response 302 {"redirect":"admin.users.index|back"}
      * @response 403 {"message":"No autorizado"}
      * @response 404 {"message":"Usuario no encontrado"}
-     * @response 422 {"message":"No puedes eliminar tu propio usuario administrador."}
      */
-    public function destroy(User $user): RedirectResponse
+    public function destroy(Request $request, User $user): RedirectResponse
     {
         $this->authorize('delete', $user);
 
-        if ((int) auth()->id() === (int) $user->id) {
-            return back()->with('error', 'No puedes eliminar tu propio usuario administrador.');
+        try {
+            $this->accounts->delete($user, $this->admin($request));
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
         }
 
-        $user->delete();
-
-        return redirect()->route('admin.users.index')->with('status', 'Usuario eliminado.');
+        return redirect()->to($this->listUrl())->with('status', 'Cuenta eliminada.');
     }
 
-    private function redirectAfterSave(Request $request, User $user, bool $created): RedirectResponse
+    private function admin(Request $request): User
     {
-        $status = $created ? 'Usuario creado.' : 'Usuario actualizado.';
-        $afterSave = (string) $request->input('after_save', 'index');
+        /** @var User $admin */
+        $admin = $request->user();
 
-        if ($afterSave === 'stay') {
-            return redirect()->route('admin.users.edit', $user)->with('status', $status);
-        }
+        return $admin;
+    }
 
-        if ($afterSave === 'new') {
-            return redirect()->route('admin.users.create')->with('status', $status.' Puedes crear otro.');
-        }
+    /** @return Collection<int, Distributor> */
+    private function companiesWithoutAccount(): Collection
+    {
+        return Distributor::query()
+            ->where('status', DistributorStatus::Active->value)
+            ->doesntHave('user')
+            ->orderBy('name')
+            ->get(['id', 'name', 'contact_name', 'contact_email']);
+    }
 
-        return redirect()->route('admin.users.index')->with('status', $status);
+    /** The list as the admin left it: search, tab and page. */
+    private function listUrl(): string
+    {
+        return route('admin.users.index', (array) session(self::LIST_SESSION_KEY, []));
     }
 }

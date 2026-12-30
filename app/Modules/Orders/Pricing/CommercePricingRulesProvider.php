@@ -25,12 +25,20 @@ final class CommercePricingRulesProvider
             return $this->resolveFresh();
         }
 
-        /** @var array<string, mixed> $payload */
-        $payload = Cache::remember(self::CACHE_KEY, now()->addDay(), function (): array {
-            return $this->toCachePayload($this->resolveFresh());
-        });
+        $payload = Cache::get(self::CACHE_KEY);
 
-        return $this->fromPayload($payload);
+        if (is_array($payload) && isset($payload['rule_id'])) {
+            return $this->fromPayload($payload);
+        }
+
+        $rules = $this->resolveFresh();
+
+        // Config values are only a stopgap: keeping them would hide the real rules for a day.
+        if ($rules->ruleId !== null) {
+            Cache::put(self::CACHE_KEY, $this->toCachePayload($rules), now()->addDay());
+        }
+
+        return $rules;
     }
 
     public function forId(int $id): CommercePricingRules
@@ -66,12 +74,14 @@ final class CommercePricingRulesProvider
             }
 
             return $this->fromModel($latest);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            report($exception);
+
             return $this->fromConfig();
         }
     }
 
-    private function fromModel(CommercePricingRule $rule): CommercePricingRules
+    public function fromModel(CommercePricingRule $rule): CommercePricingRules
     {
         $fallback = $this->fromConfig();
 

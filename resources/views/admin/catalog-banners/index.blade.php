@@ -59,7 +59,7 @@
                                     <p class="truncate text-sm font-bold text-slate-900">{{ $banner->title }}</p>
                                     <p class="mt-0.5 text-xs text-slate-500">{{ $banner->image_width ?: '—' }} × {{ $banner->image_height ?: '—' }} px</p>
                                 </div>
-                                <form method="POST" action="{{ route('admin.catalog-banners.destroy', $banner) }}" data-confirm="¿Seguro que quieres eliminar el banner &laquo;{{ $banner->title }}&raquo;? Esta acción no se puede deshacer.">
+                                <form method="POST" action="{{ route('admin.catalog-banners.destroy', $banner) }}" data-confirm-danger data-confirm="¿Seguro que quieres eliminar el banner &laquo;{{ $banner->title }}&raquo;? Esta acción no se puede deshacer.">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="inline-flex h-9 items-center rounded-lg border border-red-200 bg-white px-3 text-xs font-bold text-red-700 transition hover:border-red-300 hover:bg-red-50 focus-ring">Eliminar</button>

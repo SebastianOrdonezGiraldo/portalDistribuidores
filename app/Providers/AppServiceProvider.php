@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\User;
 use App\Modules\Admin\Policies\DistributorPolicy;
 use App\Modules\Admin\Policies\UserPolicy;
+use App\Modules\AuthAccess\Mail\PasswordResetMail;
 use App\Modules\AuthAccess\Models\Distributor;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductDocument;
@@ -22,7 +23,9 @@ use App\Modules\Orders\Pricing\CommercePricingRulesProvider;
 use App\Modules\Orders\Pricing\DistributorPriceCalculator;
 use App\Modules\Shared\Contracts\InventorySyncInterface;
 use App\Modules\Shared\Contracts\SearchEngineInterface;
+use App\Modules\Shared\Support\TierTexts;
 use App\Modules\StockAlerts\Services\StockAlertService;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Scoutapm\Laravel\Providers\ScoutApmServiceProvider;
@@ -46,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(InventorySyncInterface::class, ContaPymeInventoryService::class);
 
         $this->app->scoped(StockAlertService::class);
+        $this->app->scoped(TierTexts::class);
 
         // Fresh resolve on every injection so long-running workers never keep stale rules.
         $this->app->bind(
@@ -64,10 +68,14 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Register model policies and cross-cutting gates.
+     * Register model policies, cross-cutting gates and the password email.
      */
     public function boot(): void
     {
+        ResetPassword::toMailUsing(
+            fn (User $user, string $token) => (new PasswordResetMail($user, $token))->to($user->email),
+        );
+
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(Category::class, CategoryPolicy::class);
         Gate::policy(Order::class, OrderPolicy::class);
