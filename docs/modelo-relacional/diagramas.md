@@ -527,7 +527,7 @@ flowchart LR
 
     subgraph r2["Cloudflare R2"]
         direction TB
-        PUB[("AWS_BUCKET<br/>visibility public<br/>fotos y banners")]
+        PUB[("AWS_BUCKET<br/>visibility public<br/>fotos")]
         PRI[("PRIVATE_BUCKET<br/>visibility private<br/>documentos y PDFs")]
     end
 

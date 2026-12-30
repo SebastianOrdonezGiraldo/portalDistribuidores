@@ -137,13 +137,6 @@ View contract:
                     </x-ui.sidebar-link>
                 </div>
 
-                <p class="sidebar-section-label mt-5">Marketing</p>
-                <div class="mt-2 space-y-0.5">
-                    <x-ui.sidebar-link icon="image" :href="route('admin.catalog-banners.index')" :active="request()->routeIs('admin.catalog-banners.*')">
-                        Banners de login
-                    </x-ui.sidebar-link>
-                </div>
-
                 <p class="sidebar-section-label mt-5">Configuración</p>
                 <div class="mt-2 space-y-0.5">
                     <x-ui.sidebar-link icon="rules" :href="route('admin.settings.commerce.edit')" :active="request()->routeIs('admin.settings.commerce.*')">
