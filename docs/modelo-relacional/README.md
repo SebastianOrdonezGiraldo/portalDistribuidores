@@ -54,7 +54,7 @@ cadena de documentos hacia R2 — están en [`diagramas.md`](diagramas.md).
 | `product_photos` | `id` | Fotos, con bandera `is_primary` y dimensiones cacheadas |
 | `product_documents` | `id` | Ficha técnica, manual, INVIMA, guía rápida, calibración — uno por `type` |
 | `product_videos` | `id` | URLs de video asociadas al producto |
-| `catalog_banners` | `id` | Banners del catálogo por `placement` |
+| `catalog_banners` | `id` | Sin uso: el módulo de banners se quitó en diciembre de 2026 |
 
 ### Empresas y acceso
 
