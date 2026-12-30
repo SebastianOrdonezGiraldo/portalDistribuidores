@@ -91,3 +91,8 @@ estados, inventario asociado, PDF de cotizacion y notificaciones por correo.
   corrige la guia. El contacto es el asesor asignado hoy, no el del dia del pedido.
 - Detalle de pedido sin login: solo sesion `orders.guest_access`. El magic
   link de comprobante es la puerta publica cross-device (token hasheado).
+- `Support/OrderAccess` decide quien abre un pedido o genera su enlace de comprobante.
+- `cart_fingerprint` incluye los precios: si cambian con el checkout abierto, el cliente
+  vuelve a el con lo que escribio y confirma el total nuevo.
+- `php artisan payments:prune-upload-links` corre a diario y borra los enlaces de
+  comprobante 30 dias despues de vencer. `--dry-run` solo cuenta.

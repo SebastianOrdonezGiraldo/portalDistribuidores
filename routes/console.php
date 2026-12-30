@@ -51,6 +51,12 @@ Schedule::command('contapyme:prune-runs')
     ->onOneServer()
     ->withoutOverlapping(30);
 
+Schedule::command('payments:prune-upload-links')
+    ->dailyAt('03:40')
+    ->name('payments-prune-upload-links')
+    ->onOneServer()
+    ->withoutOverlapping(30);
+
 Schedule::command('payments:remind-review')
     ->everyTenMinutes()
     ->name('payments-remind-review')

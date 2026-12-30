@@ -107,6 +107,23 @@ class TechSheetDownloadLimitTest extends TestCase
         $this->assertDatabaseCount('document_downloads', 2);
     }
 
+    public function test_a_missing_file_does_not_spend_a_download(): void
+    {
+        Storage::fake('public');
+        Storage::fake('private');
+
+        ['product' => $product, 'document' => $document] = $this->createTechSheetDocument();
+        Storage::disk($document->storageDisk())->delete($document->path);
+
+        $this->actingAs($this->createDistributorUser())
+            ->from(route('products.show', $product))
+            ->get(route('documents.tech-sheet.download', $document))
+            ->assertRedirect(route('products.show', $product))
+            ->assertSessionHasErrors();
+
+        $this->assertDatabaseCount('document_downloads', 0);
+    }
+
     public function test_distributor_can_download_manual_without_consuming_quota(): void
     {
         Storage::fake('public');
