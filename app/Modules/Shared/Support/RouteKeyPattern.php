@@ -23,7 +23,6 @@ final class RouteKeyPattern
     public const BIGINT_PARAMETERS = [
         'advisor',
         'branch',
-        'catalogBanner',
         'category',
         'distributor',
         'document',

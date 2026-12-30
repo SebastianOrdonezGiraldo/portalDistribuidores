@@ -55,7 +55,6 @@ class RouteModelBindingConstraintsTest extends TestCase
             'invima download' => ['get', '/documents/invima/abc'],
             'quick guide download' => ['get', '/documents/quick-guide/abc'],
             'calibration document download' => ['get', '/documents/calibration-document/abc'],
-            'admin catalog banner delete' => ['delete', '/admin/catalog-banners/abc'],
             'admin product edit' => ['get', '/admin/products/abc/edit'],
             'admin category edit' => ['get', '/admin/categories/abc/edit'],
             'admin distributor edit' => ['get', '/admin/distributors/abc/edit'],
@@ -186,6 +185,5 @@ class RouteModelBindingConstraintsTest extends TestCase
         $this->assertSame([], $unconstrained);
         $this->assertArrayHasKey('order', $checked);
         $this->assertArrayHasKey('productDocument', $checked);
-        $this->assertArrayHasKey('catalogBanner', $checked);
     }
 }

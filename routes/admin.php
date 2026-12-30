@@ -1,6 +1,5 @@
 <?php
 
-use App\Modules\Admin\Http\Controllers\CatalogBannerAdminController;
 use App\Modules\Admin\Http\Controllers\CategoryAdminController;
 use App\Modules\Admin\Http\Controllers\CommerceSettingsAdminController;
 use App\Modules\Admin\Http\Controllers\CommercialAdvisorAdminController;
@@ -25,10 +24,6 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::patch('categories/{category}/status', [CategoryAdminController::class, 'setStatus'])->name('categories.status');
         Route::patch('categories/{category}/move', [CategoryAdminController::class, 'move'])->name('categories.move');
         Route::resource('categories', CategoryAdminController::class)->except('show');
-
-        Route::get('catalog-banners', [CatalogBannerAdminController::class, 'index'])->name('catalog-banners.index');
-        Route::post('catalog-banners', [CatalogBannerAdminController::class, 'store'])->name('catalog-banners.store');
-        Route::delete('catalog-banners/{catalogBanner}', [CatalogBannerAdminController::class, 'destroy'])->name('catalog-banners.destroy');
 
         Route::get('products/check-sku', [ProductAdminController::class, 'checkSku'])
             ->middleware(['throttle:api-endpoints', 'suspicious_automation'])

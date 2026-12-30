@@ -15,7 +15,16 @@ class ProfileUpdateRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:120'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'name.required' => 'Escribe tu nombre.',
+            'name.max' => 'Escribe un nombre de máximo 120 caracteres.',
         ];
     }
 }

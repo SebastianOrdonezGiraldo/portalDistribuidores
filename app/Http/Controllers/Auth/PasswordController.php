@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\AuthAccess\Rules\CurrentPassword;
+use App\Modules\AuthAccess\Services\AccountChangeNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -14,7 +17,8 @@ class PasswordController extends Controller
     /**
      * Cambiar contrasena del usuario autenticado.
      *
-     * Valida la contrasena actual y actualiza con la nueva.
+     * Valida la contrasena actual y actualiza con la nueva. Cierra la cuenta en los demas
+     * equipos y avisa por correo.
      *
      * @group Autenticacion
      *
@@ -26,18 +30,26 @@ class PasswordController extends Controller
      * @response 302 {"redirect":"back", "status":"Contrasena cambiada"}
      * @response 422 {"message":"current_password", "errors":{"current_password":["La contrasena actual es incorrecta."]}}
      */
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, AccountChangeNotifier $notifier): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+
         $validated = $request->validateWithBag('updatePassword', [
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'string', Password::defaults()],
+            'current_password' => ['bail', 'required', 'string', new CurrentPassword($user)],
+            'password' => ['required', 'string', 'different:current_password', Password::defaults()],
+        ], [
+            'current_password.required' => 'Escribe tu contraseña actual.',
+            'password.different' => 'Elige una contraseña distinta a la actual.',
         ]);
 
-        $request->user()->forceFill([
+        $user->forceFill([
             'password' => Hash::make($validated['password']),
             'remember_token' => Str::random(60),
         ])->save();
 
-        return back()->with('status', 'Contraseña cambiada. Úsala la próxima vez que entres.');
+        $notifier->passwordChanged($user);
+
+        return back()->with('status', 'Contraseña cambiada. Cerramos tu cuenta en los demás equipos.');
     }
 }

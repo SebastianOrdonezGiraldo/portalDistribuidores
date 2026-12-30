@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AddServerTiming;
+use App\Http\Middleware\EndSessionsAfterPasswordChange;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\NormalizeAndValidateInput;
 use App\Http\Middleware\ThrottleAiGenerationRequests;
@@ -38,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             AddServerTiming::class,
+            EndSessionsAfterPasswordChange::class,
             EnsureActiveUser::class,
             ThrottleAiGenerationRequests::class,
         ]);

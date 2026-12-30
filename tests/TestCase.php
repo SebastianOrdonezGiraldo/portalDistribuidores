@@ -2,10 +2,22 @@
 
 namespace Tests;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * Like a real login, whoever acts next does not inherit the password mark of the previous
+     * account (EndSessionsAfterPasswordChange would sign them out).
+     */
+    public function be(Authenticatable $user, $guard = null)
+    {
+        $this->app['session']->forget('password_hash_'.($guard ?? config('auth.defaults.guard')));
+
+        return parent::be($user, $guard);
+    }
+
     /**
      * Adds the checkout identity (idempotency key and cart fingerprint) that the
      * current checkout page renders, like a browser submitting that form. When

@@ -43,7 +43,7 @@
         <form method="POST" action="{{ route('profile.email.store') }}" class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-slate-700" data-loading-form data-email-unverified>
             @csrf
             <input type="hidden" name="email" value="{{ $user->email }}">
-            <p>Falta confirmar este correo. Mientras tanto no puedes recibir avisos de productos agotados.</p>
+            <p>Falta confirmar este correo.@if($user->isDistributor()) Mientras tanto no puedes recibir avisos de productos agotados.@endif</p>
             <button type="submit" class="btn btn-secondary mt-3" data-loading-label="Enviando...">Enviarme un código</button>
         </form>
     @endunless
