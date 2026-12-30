@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Models\User;
+use App\Modules\AuthAccess\Rules\CurrentPassword;
+use App\Modules\AuthAccess\Services\AccountChangeNotifier;
 use App\Modules\AuthAccess\Services\PendingEmailChange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +16,10 @@ use Illuminate\Support\Str;
  */
 class ProfileEmailController extends Controller
 {
-    public function __construct(private readonly PendingEmailChange $change) {}
+    public function __construct(
+        private readonly PendingEmailChange $change,
+        private readonly AccountChangeNotifier $notifier,
+    ) {}
 
     /**
      * Pedir cambio de correo de acceso.
@@ -48,8 +53,8 @@ class ProfileEmailController extends Controller
         $request->merge(['email' => $email]);
         $request->validateWithBag('email', [
             'email' => RegisteredUserController::emailRules(),
-            'current_password' => ['required', 'current_password'],
-        ]);
+            'current_password' => ['bail', 'required', 'string', new CurrentPassword($user)],
+        ], ['current_password.required' => 'Escribe tu contraseña actual.']);
 
         return $this->send($user, $email);
     }
@@ -78,8 +83,13 @@ class ProfileEmailController extends Controller
             return $this->back()->withErrors(['email' => RegisteredUserController::EMAIL_EXISTS], 'email');
         }
 
+        $previousEmail = $user->email;
         $user->forceFill(['email' => $pending['email'], 'email_verified_at' => now()])->save();
         $this->change->forget();
+
+        if (Str::lower($previousEmail) !== Str::lower($user->email)) {
+            $this->notifier->emailChanged($user, $previousEmail);
+        }
 
         return $this->back()->with('status', 'Correo confirmado. Entras al portal con '.$user->email.'.');
     }

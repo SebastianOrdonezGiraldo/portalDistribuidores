@@ -45,6 +45,11 @@ relacionados con activacion o verificacion de cuentas.
 - `Services/AccountInvitationService` crea la cuenta de un cliente sin contrasena y le
   envia un enlace de un solo uso (broker `invitations`, 7 dias). El correo no va a la
   cola para que el token no quede guardado en `jobs`.
+- `Rules/CurrentPassword` valida la contrasena de quien tiene la sesion abierta y frena
+  los intentos por cuenta. Usala en lugar de la regla `current_password` de Laravel.
+- Cambiar o recuperar la contrasena cierra la cuenta en los demas equipos
+  (`App\Http\Middleware\EndSessionsAfterPasswordChange`) y `Services/AccountChangeNotifier`
+  avisa por correo. Un cambio de correo se avisa al correo anterior.
 - `Services/DistributorHistory` guarda en `distributor_changes` quien cambio estado,
   nivel, asesor, Razon Social o NIT. Se dispara desde el modelo: un `update()` masivo
   por consulta no queda registrado.

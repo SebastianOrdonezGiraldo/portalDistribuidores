@@ -18,7 +18,7 @@ View contract:
                 @method('patch')
                 <label class="form-label" for="name">Nombre completo</label>
                 <div class="flex flex-col gap-2 sm:flex-row">
-                    <x-ui.input id="name" name="name" :value="old('name', $user->name)" required maxlength="255" autocomplete="name" class="flex-1" />
+                    <x-ui.input id="name" name="name" :value="old('name', $user->name)" required maxlength="120" autocomplete="name" class="flex-1" />
                     <button type="submit" class="btn btn-secondary justify-center" data-loading-label="Guardando...">Guardar</button>
                 </div>
                 <x-input-error :messages="$errors->get('name')" />
@@ -38,6 +38,7 @@ View contract:
 
         <x-ui.card class="p-5">
             <h2 class="card-title">Contraseña</h2>
+            <p class="mt-1 text-sm text-slate-600">Al cambiarla, tu cuenta se cierra en los demás equipos.</p>
 
             <form method="post" action="{{ route('password.update') }}" class="mt-4 space-y-4" data-loading-form>
                 @csrf
