@@ -197,6 +197,42 @@ class CheckoutReviewTest extends TestCase
         $this->assertSame('2 caja', UnitLabel::format(2, 'caja'));
     }
 
+    public function test_a_price_change_is_confirmed_before_creating_the_order(): void
+    {
+        $page = $this->checkout();
+        $data = [
+            'idempotency_key' => $page->viewData('checkoutKey'),
+            'cart_fingerprint' => $page->viewData('cartFingerprint'),
+            'checkout_intent' => 'quote',
+            'company_name' => 'Fisio SAS',
+            'company_nit' => '900123456',
+            'contact_name' => 'Ana',
+            'contact_email' => 'ana@example.test',
+            'phone' => '3001112233',
+            'company_address' => 'Bodega escrita a mano',
+            'city' => 'Cali',
+            'department' => 'Valle del Cauca',
+            'notes' => 'Entregar en la tarde',
+        ];
+        $this->product->update(['price' => 60_000, 'silver_price' => 70_000]);
+        app()->forgetInstance(CartService::class);
+
+        $this->post(route('orders.store'), $data)->assertRedirect(route('checkout.show'));
+        $this->assertSame(0, Order::query()->count());
+        app()->forgetInstance(CartService::class);
+
+        // What the customer typed is still there and the new total is on screen.
+        $page = $this->checkout()
+            ->assertSee('los precios de tu carrito cambiaron')
+            ->assertSee('Bodega escrita a mano')
+            ->assertSee('Entregar en la tarde')
+            ->assertSee('$210.000');
+        app()->forgetInstance(CartService::class);
+
+        $this->post(route('orders.store'), [...$data, 'cart_fingerprint' => $page->viewData('cartFingerprint')])->assertSessionHasNoErrors();
+        $this->assertSame(210_000.0, (float) Order::query()->sole()->total_amount);
+    }
+
     private function checkout(): TestResponse
     {
         return $this->get(route('checkout.show'))->assertOk();

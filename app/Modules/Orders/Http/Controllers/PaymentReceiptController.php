@@ -7,7 +7,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
-use App\Modules\Orders\Support\GuestOrderAccess;
+use App\Modules\Orders\Support\OrderAccess;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
 use App\Modules\Shared\Enums\PaymentStatus;
 use App\Modules\Shared\Exceptions\DomainException;
@@ -45,7 +45,7 @@ class PaymentReceiptController extends Controller
                 'order' => $order,
                 'state' => 'token_expired',
                 'plainToken' => null,
-                'canRegenerate' => Auth::check() || $this->hasGuestAccess($order),
+                'canRegenerate' => OrderAccess::allows($order),
                 'maxSizeLabel' => PaymentReceiptUploadLimits::maxSizeLabel(),
             ]);
         }
@@ -127,7 +127,9 @@ class PaymentReceiptController extends Controller
         PaymentUploadTokenService $tokenService,
         OrderPaymentService $paymentService,
     ): RedirectResponse {
-        if (! Auth::check() && ! $this->hasGuestAccess($order)) {
+        if (! OrderAccess::allows($order)) {
+            abort_if(Auth::check(), 403);
+
             return redirect()->guest(route('login'))
                 ->with('status', 'Inicia sesión para generar un nuevo enlace de comprobante.');
         }
@@ -152,10 +154,5 @@ class PaymentReceiptController extends Controller
         return redirect()
             ->route('orders.payment-receipt.show', ['order' => $order, 'token' => $plain])
             ->with('status', 'Nuevo enlace generado. Úsalo desde tu celular para subir el comprobante.');
-    }
-
-    private function hasGuestAccess(Order $order): bool
-    {
-        return GuestOrderAccess::sessionGrants($order);
     }
 }

@@ -17,6 +17,7 @@ use App\Modules\Orders\Services\Payment\OrderPaymentService;
 use App\Modules\Orders\Services\Payment\PaymentReceiptUploadService;
 use App\Modules\Orders\Services\Payment\PaymentUploadTokenService;
 use App\Modules\Orders\Support\GuestOrderAccess;
+use App\Modules\Orders\Support\OrderAccess;
 use App\Modules\Orders\Support\OrderLinks;
 use App\Modules\Orders\Support\PaymentReceiptUploadLimits;
 use App\Modules\Shared\Enums\OrderStatus;
@@ -114,7 +115,8 @@ class OrderController extends Controller
         if (! hash_equals($cartService->fingerprint(), $postedFingerprint)) {
             return redirect()
                 ->route('checkout.show')
-                ->withErrors('Tu carrito cambió desde que abriste el checkout. Revisa el resumen y confirma de nuevo.');
+                ->withErrors('Los productos o los precios de tu carrito cambiaron. Revisa el total y confirma de nuevo.')
+                ->withInput();
         }
 
         $requiresApproval = $user !== null && $user->orderRequiresApproval();
@@ -377,36 +379,7 @@ class OrderController extends Controller
 
     private function canAccessOrder(Order $order): bool
     {
-        $user = Auth::user();
-
-        if ($user?->isAdmin()) {
-            return true;
-        }
-
-        if ($user?->isDistributor() && $user->distributor_id === $order->distributor_id) {
-            return true;
-        }
-
-        if ($user && $order->user_id === $user->id) {
-            return true;
-        }
-
-        if (GuestOrderAccess::sessionGrants($order)) {
-            return true;
-        }
-
-        // Guest orders also carry the hash of the session that placed them, so the
-        // same browser keeps access if its session payload was lost/overwritten. The
-        // link is only honoured within one session lifetime from the order: an
-        // expired or abandoned session id cannot recover the order later. Logging
-        // in/out revokes it (GuestOrderAccess::revokeForSession), durably: an order
-        // committed after the revocation is refused too.
-        return $user === null
-            && $order->user_id === null
-            && is_string($order->guest_session_hash)
-            && $order->created_at->greaterThan(now()->subMinutes((int) config('session.lifetime', 120)))
-            && hash_equals($order->guest_session_hash, GuestOrderAccess::hashFor(session()->getId()))
-            && ! GuestOrderAccess::isRevoked($order->guest_session_hash);
+        return OrderAccess::allows($order);
     }
 
     private function unauthorizedOrderAccessResponse(): RedirectResponse

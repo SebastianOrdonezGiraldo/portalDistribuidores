@@ -14,6 +14,7 @@ use App\Modules\Orders\Support\PaymentDeadline;
 use App\Modules\Shared\Enums\OrderStatus;
 use App\Modules\Shared\Enums\PaymentMethod;
 use App\Modules\Shared\Enums\PaymentStatus;
+use App\Modules\Shared\Enums\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -181,6 +182,58 @@ class OrderPaymentStepsTest extends TestCase
             ->post(route('orders.payment-receipt.store', $order), ['token' => $token, 'receipt' => UploadedFile::fake()->image('pago.jpg')])
             ->assertOk()
             ->assertSee('Avisarle a Stefania por WhatsApp');
+    }
+
+    public function test_another_company_cannot_get_an_upload_link(): void
+    {
+        $order = $this->payOrder(['payment_reservation_expires_at' => now()->subHour()]);
+        $token = app(PaymentUploadTokenService::class)->issue($order);
+        $stranger = User::factory()->create(['distributor_id' => Distributor::factory()->create()->id]);
+
+        $this->actingAs($stranger)->post(route('orders.payment-receipt.regenerate', $order))->assertForbidden();
+
+        $this->assertTrue($order->fresh()->payment_reservation_expires_at->isPast());
+        $this->assertDatabaseCount('payment_upload_tokens', 1);
+        $this->assertNotNull(app(PaymentUploadTokenService::class)->findUsableForOrder($order, $token));
+    }
+
+    public function test_the_company_and_the_admin_can_renew_an_expired_link(): void
+    {
+        $order = $this->payOrder();
+        $expired = app(PaymentUploadTokenService::class)->issue($order);
+        $this->travel(21)->minutes();
+        $page = route('orders.payment-receipt.show', ['order' => $order, 'token' => $expired]);
+
+        $this->get($page)->assertOk()->assertDontSee('Generar nuevo enlace');
+        $this->post(route('orders.payment-receipt.regenerate', $order))->assertRedirect(route('login'));
+
+        $admin = User::factory()->create(['role' => UserRole::Admin, 'distributor_id' => null]);
+
+        foreach ([$this->user, $admin] as $user) {
+            $this->actingAs($user)->get($page)->assertOk()->assertSee('Generar nuevo enlace');
+            $link = $this->post(route('orders.payment-receipt.regenerate', $order))->assertRedirectContains('token=')->headers->get('Location');
+            $this->get($link)->assertOk()->assertSee('name="receipt"', false);
+        }
+    }
+
+    public function test_old_upload_links_are_deleted_and_recent_ones_stay(): void
+    {
+        $order = $this->payOrder();
+        $tokens = app(PaymentUploadTokenService::class);
+        $this->travel(-40)->days();
+        $tokens->issue($order);
+        $this->travelBack();
+        Carbon::setTestNow('2026-12-22 15:32:00');
+        $recent = $tokens->issue($order);
+        $this->travel(1)->days();
+
+        $this->artisan('payments:prune-upload-links --dry-run')->expectsOutput('Enlaces por borrar: 1')->assertSuccessful();
+        $this->assertDatabaseCount('payment_upload_tokens', 2);
+        $this->artisan('payments:prune-upload-links', ['--days' => '0'])->assertFailed();
+        $this->artisan('payments:prune-upload-links')->expectsOutput('Enlaces borrados: 1')->assertSuccessful();
+
+        $this->assertDatabaseCount('payment_upload_tokens', 1);
+        $this->assertNotNull($tokens->findByPlainToken($recent));
     }
 
     private function assignAdvisor(string $name, string $whatsapp): void

@@ -43,6 +43,9 @@ mensual cuando corresponde y registra descargas auditables.
 
 ## Notas actuales
 
+- `DocumentFileFinder` evita que el producto muestre un documento cuyo archivo no
+  existe. Guarda la respuesta 1 dia si existe y 10 minutos si falta; si el
+  almacenamiento no responde, el documento se sigue mostrando.
 - `DocumentType::protectedValues()` es la fuente compartida para tipos protegidos.
 - No agregues botones de documento solo en Blade; tambien revisa ruta, policy,
   enum, upload/admin y pruebas.

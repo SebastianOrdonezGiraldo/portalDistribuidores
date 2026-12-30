@@ -349,7 +349,8 @@ class CartService
     }
 
     /**
-     * Fingerprint of the resolved lines, to detect a cart changed after checkout rendered.
+     * Fingerprint of the resolved lines and their prices, to detect a cart that no longer
+     * matches what checkout showed.
      */
     public function fingerprint(): string
     {
@@ -359,6 +360,7 @@ class CartService
                 $line['variant']?->id !== null ? (int) $line['variant']->id : null,
                 (int) $line['qty'],
                 (string) $line['unit_label'],
+                (int) round($line['unit_price'] * 100),
             ])
             ->all());
     }

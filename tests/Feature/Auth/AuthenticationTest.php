@@ -160,4 +160,11 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
         $response->assertRedirect('/');
     }
+
+    public function test_opening_a_logout_link_does_not_close_the_session(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/logout')->assertMethodNotAllowed();
+
+        $this->assertAuthenticated();
+    }
 }

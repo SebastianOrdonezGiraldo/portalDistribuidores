@@ -4,13 +4,13 @@ namespace App\Modules\Documents\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Models\ProductDocument;
+use App\Modules\Documents\Services\DocumentFileFinder;
 use App\Modules\Documents\Services\TechSheetDownloadService;
 use App\Modules\Shared\Enums\DocumentType;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -44,6 +44,7 @@ class TechSheetDownloadController extends Controller
         Request $request,
         ProductDocument $productDocument,
         TechSheetDownloadService $downloadService,
+        DocumentFileFinder $fileFinder,
     ): StreamedResponse|RedirectResponse {
         $productDocument->loadMissing('product');
 
@@ -57,6 +58,7 @@ class TechSheetDownloadController extends Controller
 
         $user = $request->user();
         $now = CarbonImmutable::now();
+        $distributor = null;
 
         if ($productDocument->shouldTrackDownloads() && $user?->isDistributor()) {
             $distributor = $user->distributor;
@@ -71,8 +73,6 @@ class TechSheetDownloadController extends Controller
 
                 return back()->withErrors("Límite mensual alcanzado. Te quedan {$remaining} de {$limit} este mes.");
             }
-
-            $downloadService->registerDownload($distributor, $productDocument, $now);
         }
 
         $disk = Storage::disk($productDocument->storageDisk());
@@ -83,15 +83,18 @@ class TechSheetDownloadController extends Controller
         }
 
         if (! $this->safeExists($disk, $path)) {
-            $publicDisk = Storage::disk('public');
+            $disk = Storage::disk('public');
 
-            if ($this->safeExists($publicDisk, $path)) {
-                return $publicDisk->download($path, $productDocument->filename);
+            if (! $this->safeExists($disk, $path)) {
+                $fileFinder->rememberMissing($productDocument);
+
+                return back()->withErrors('Este documento no está disponible por ahora. Escríbele a tu asesor y te lo envía.');
             }
+        }
 
-            $documentLabel = Str::lower($productDocument->typeLabel());
-
-            return back()->withErrors("No fue posible recuperar el {$documentLabel} solicitado.");
+        // Only a file that is really delivered counts against the monthly limit.
+        if ($distributor !== null) {
+            $downloadService->registerDownload($distributor, $productDocument, $now);
         }
 
         return $disk->download($path, $productDocument->filename);

@@ -13,6 +13,8 @@ use App\Modules\Shared\Enums\UserRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 class TechSheetDownloadLimitTest extends TestCase
@@ -105,6 +107,23 @@ class TechSheetDownloadLimitTest extends TestCase
         $firstResponse->assertOk()->assertDownload('a.pdf');
         $secondResponse->assertOk()->assertDownload('a.pdf');
         $this->assertDatabaseCount('document_downloads', 2);
+    }
+
+    public function test_a_missing_file_does_not_spend_a_download(): void
+    {
+        Storage::fake('public');
+        Storage::fake('private');
+
+        ['product' => $product, 'document' => $document] = $this->createTechSheetDocument();
+        Storage::disk($document->storageDisk())->delete($document->path);
+
+        $this->actingAs($this->createDistributorUser())
+            ->from(route('products.show', $product))
+            ->get(route('documents.tech-sheet.download', $document))
+            ->assertRedirect(route('products.show', $product))
+            ->assertSessionHasErrors();
+
+        $this->assertDatabaseCount('document_downloads', 0);
     }
 
     public function test_distributor_can_download_manual_without_consuming_quota(): void
@@ -293,6 +312,56 @@ class TechSheetDownloadLimitTest extends TestCase
             ->assertSee(route('documents.quick-guide.download', $quickGuide), false)
             ->assertDontSeeText('Documento de calibracion')
             ->assertDontSee(route('documents.calibration-document.download', $calibrationDocument), false);
+    }
+
+    public function test_product_page_hides_a_document_whose_file_is_missing(): void
+    {
+        Storage::fake('public');
+        Storage::fake('private');
+
+        ['product' => $product, 'document' => $techSheet] = $this->createTechSheetDocument();
+        $this->attachProtectedDocument($product, DocumentType::Manual->value, 'manual.pdf');
+        Storage::disk('private')->delete($techSheet->path);
+        $this->actingAs($this->createDistributorUser());
+
+        $this->get(route('products.show', $product))
+            ->assertOk()
+            ->assertSee('Descargar manual')
+            ->assertDontSee('Descargar ficha técnica')
+            ->assertDontSeeText('descargas restantes');
+
+        // Restored at the same path: it comes back when the short memory ends.
+        Storage::disk('private')->put($techSheet->path, 'PDF');
+        $this->travel(11)->minutes();
+        $this->get(route('products.show', $product))->assertSee('Descargar ficha técnica');
+    }
+
+    public function test_product_page_does_not_ask_storage_on_every_visit(): void
+    {
+        Storage::fake('public');
+        Storage::fake('private');
+
+        ['product' => $product, 'document' => $document] = $this->createTechSheetDocument();
+        $this->get(route('products.show', $product))->assertSee('Descargar ficha técnica');
+
+        // Lost later: still offered from memory until someone tries to download it.
+        Storage::disk('private')->delete($document->path);
+        $this->get(route('products.show', $product))->assertSee('Descargar ficha técnica');
+        $this->get(route('documents.tech-sheet.download', $document))->assertSessionHasErrors();
+        $this->get(route('products.show', $product))->assertDontSee('Descargar ficha técnica');
+    }
+
+    public function test_product_page_keeps_the_document_when_storage_does_not_answer(): void
+    {
+        Storage::fake('public');
+        Storage::fake('private');
+
+        ['product' => $product] = $this->createTechSheetDocument();
+        $disk = Mockery::mock(Storage::disk('private'))->makePartial();
+        $disk->shouldReceive('exists')->andThrow(new RuntimeException('timeout'));
+        Storage::set('private', $disk);
+
+        $this->get(route('products.show', $product))->assertOk()->assertSee('Descargar ficha técnica');
     }
 
     /**
